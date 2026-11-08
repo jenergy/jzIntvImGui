@@ -83,12 +83,9 @@ static bool condition_bool_dummy(void **val) {
 
 static string print_bool(const char *key, void **val) {
     string key_ = key;
-    int *casted = reinterpret_cast<int *>((int **) (*val));
-    int val_ = reinterpret_cast<int>(*casted);
-    int bool_val = val_ & 1;
-    if (bool_val != 0) {
-        bool_val = 1;
-    }
+    // The field is a bool (1 byte): read it as a bool. Before it was read as an int (4 bytes from a
+    // misaligned address, also covering the next fields), which only worked on little-endian CPUs.
+    int bool_val = *(static_cast<bool *>(*val)) ? 1 : 0;
     ostringstream s;
     s << key_ << " = " << bool_val;
     return s.str();
