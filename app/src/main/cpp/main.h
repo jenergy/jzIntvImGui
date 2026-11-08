@@ -39,9 +39,8 @@
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
-#define DEAR_IMGUI_VERSION "1.84"
+#define DEAR_IMGUI_VERSION IMGUI_VERSION // from imgui.h (was a fixed "1.84")
 #define DEAR_IMGUI_URL "https://github.com/ocornut/imgui"
-#define LIBSDL2_VERSION "2.0.12"
 #define LIBSDL2_URL "https://www.libsdl.org/"
 
 

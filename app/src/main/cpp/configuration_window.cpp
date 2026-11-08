@@ -207,8 +207,8 @@ static bool clickableTextUrl(const char *label, const char *url, ImVec4 vColor, 
     ImGui::PushStyleColor(ImGuiCol_Text, col);
     ImGui::RenderTextClipped(p0, p1, label, NULL, &label_size, style.ButtonTextAlign, &bb);
     ImGui::PopStyleColor(1);
-#if defined(WIN32) || defined(ANDROID)
-    // Cannot open url from here web browser on Linux..why? :-(
+#ifndef __SWITCH__
+    // Windows: ShellExecute, Linux: SDL_OpenURL (before: nothing), Android: Java (plat_*.cpp)
     if (pressed) {
         openUrl(url);
     }
@@ -293,7 +293,10 @@ static void show_info_and_thanks() {
 
     string libsdlTitle = "libSDL";
     libsdlTitle.append(" (V. ");
-    libsdlTitle.append(LIBSDL2_VERSION);
+    // The SDL really in use (on Linux the one of the system), before a fixed "2.0.12"
+    SDL_version sdl_version;
+    SDL_GetVersion(&sdl_version);
+    libsdlTitle.append(to_string(sdl_version.major) + "." + to_string(sdl_version.minor) + "." + to_string(sdl_version.patch));
     libsdlTitle.append(")");
     string libsdlDesc = "A cross-platform development library designed to provide low level access to audio, keyboard, mouse, joystick, and graphics hardware via OpenGL and Direct3D.";
     add_section_info_thanks(libsdlTitle, libsdlDesc, LIBSDL2_URL, false, 2);
