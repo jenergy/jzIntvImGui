@@ -228,7 +228,7 @@ static void load_configuration() {
     sprintf(properties_file_name, "%s%s", app_conf->root_folder_for_configuration, "jzIntvImGui.ini");
     if (exist_file(properties_file_name)) {
         size_t file_data_size;
-        char *file_data = (char *) ImFileLoadToMemory(properties_file_name, "rb", &file_data_size);
+        char *file_data = (char *) ImFileLoadToMemory(properties_file_name, "rb", &file_data_size, 1); // 1 = add a final 0
         try {
             if (file_data != nullptr) {
                 LoadIniSettingsFromMemory(file_data, file_data_size);

@@ -1022,8 +1022,9 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
     if (ini_size == 0) {
         ini_size = strlen(ini_data);
     }
-    string buffer = ini_data;
-    buffer[ini_size] = 0;
+    // ini_data (from ImFileLoadToMemory) is NOT null-terminated: copy exactly ini_size bytes.
+    // Before, 'string buffer = ini_data' read past the end of the buffer until it met a 0.
+    string buffer(ini_data, ini_size);
     char *buf = strdup(buffer.c_str());
     char *const buf_end = buf + ini_size;
 

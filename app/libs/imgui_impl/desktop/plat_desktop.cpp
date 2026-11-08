@@ -128,13 +128,16 @@ void get_window_size(int *w, int *h) {
 }
 
 void clean(int mode) {
-    if (mode == AFTER_EMULATION || mode == EXITING) {
+    // Dear ImGui's OpenGL objects and the GL context must be released BEFORE the window is destroyed:
+    // destroying the last OpenGL window lets SDL unload the OpenGL library, so after the game the glad
+    // function pointers pointed to unmapped memory and ImGui_ImplSdlGL3_Shutdown() crashed (wild jump).
+    if (mode == BEFORE_EMULATION || mode == EXITING) {
         shutdownGui();
         ImGui::DestroyContext();
         SDL_GL_DeleteContext(ctx);
-    }
-    if (mode == BEFORE_EMULATION || mode == EXITING) {
+        ctx = NULL;
         SDL_DestroyWindow(window);
+        window = NULL;
     }
     if (mode == AFTER_EMULATION || mode == EXITING) {
         SDL_Quit();
