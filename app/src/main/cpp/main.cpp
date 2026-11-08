@@ -747,6 +747,28 @@ void apply_style(int val) {
     colors[ImGuiCol_HeaderHovered] = colors[ImGuiCol_HeaderActive];
 }
 
+// Loads the custom font of the options (if any) into custom_font. Its size comes from style.FontSizeBase.
+static void load_custom_font() {
+    if (strcmp(app_config_struct.font_filename, "")) {
+        ImGuiIO &io = ImGui::GetIO();
+        char fileName[FILENAME_MAX];
+        sprintf(fileName, "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Fonts", app_config_struct.font_filename);
+        if (!exist_file(fileName)) {
+            ADD_POPUP("Font not found", "Unable to find font file specified in ini file: " << fileName);
+        } else {
+            // With ImFontFlags_NoLoadError Dear ImGui returns NULL for a font it can't load (before: an exception
+            // added inside Dear ImGui 1.84).
+            ImFontConfig font_cfg;
+            font_cfg.Flags |= ImFontFlags_NoLoadError;
+            custom_font = io.Fonts->AddFontFromFileTTF(fileName, 0.0f, &font_cfg);
+            if (custom_font == nullptr) {
+                app_config_struct.custom_font_loaded = false;
+                ADD_POPUP("Font not valid", "Unable to load font file:" << fileName);
+            }
+        }
+    }
+}
+
 static void add_style() {
     ImGuiStyle &style = ImGui::GetStyle();
     // Size of every font (Dear ImGui >= 1.92: dynamic fonts). Before: a change inside Dear ImGui's imgui_draw.cpp
@@ -764,24 +786,7 @@ static void add_style() {
     style.ButtonTextAlign = ImVec2(0, 0.5);
     style.SelectableTextAlign = ImVec2(0, 0.5);
 
-    if (strcmp(app_config_struct.font_filename, "")) {
-        ImGuiIO &io = ImGui::GetIO();
-        char fileName[FILENAME_MAX];
-        sprintf(fileName, "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Fonts", app_config_struct.font_filename);
-        if (!exist_file(fileName)) {
-            ADD_POPUP("Font not found", "Unable to find font file specified in ini file: " << fileName);
-        } else {
-            // With ImFontFlags_NoLoadError Dear ImGui returns NULL for a font it can't load (before: an exception
-            // added inside Dear ImGui 1.84). The size comes from style.FontSizeBase (see add_style()).
-            ImFontConfig font_cfg;
-            font_cfg.Flags |= ImFontFlags_NoLoadError;
-            custom_font = io.Fonts->AddFontFromFileTTF(fileName, 0.0f, &font_cfg);
-            if (custom_font == nullptr) {
-                app_config_struct.custom_font_loaded = false;
-                ADD_POPUP("Font not valid", "Unable to load font file:" << fileName);
-            }
-        }
-    }
+    load_custom_font();
     apply_style();
 }
 
@@ -1287,8 +1292,14 @@ void resume_gui() {
     init_gui();
 }
 
-// It seems that Dear Imgui don't allow to change font, hacking..
+// Called between two frames when the font size or the font file has changed in the options.
+// Dear ImGui >= 1.92 has dynamic fonts: the size is just style.FontSizeBase and fonts can be added/removed at any
+// time. Before (Dear ImGui 1.84) the window and the Dear ImGui context were destroyed and created again
+// (suspend_gui() + resume_gui()), and sometimes a restart was needed to really see the new font.
 void refresh_for_font_change() {
+    if (custom_font != nullptr) {
+        ImGui::GetIO().Fonts->RemoveFont(custom_font);
+    }
     custom_font = nullptr;
     app_config_struct.custom_font_loaded = false;
     font_size = app_config_struct.font_size;
@@ -1297,8 +1308,8 @@ void refresh_for_font_change() {
     app_config_struct.window_width = gui_util_str.act_window_width;
     app_config_struct.window_height = gui_util_str.act_window_height;
     Log(LOG_INFO) << "Font data changed, setting reference size: " << gui_util_str.reference_window_width << "x" << gui_util_str.reference_window_height;
-    suspend_gui();
-    resume_gui();
+    ImGui::GetStyle().FontSizeBase = (float) app_config_struct.font_size;
+    load_custom_font();
 }
 
 void Push_buttons_size(bool original) {
