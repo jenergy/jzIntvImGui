@@ -747,6 +747,27 @@ void apply_style(int val) {
     colors[ImGuiCol_HeaderHovered] = colors[ImGuiCol_HeaderActive];
 }
 
+#ifdef __ANDROID__
+// Adds a place to the "Storage" group of the places pane of the file dialog, only once.
+// Before (ImGuiFileDialog 0.5.6): addForcedBookmark(), a function added inside the library.
+static void add_storage_place(const char *name, const char *path) {
+    ImGuiFileDialog *dlg = ImGuiFileDialog::Instance();
+    if (dlg->GetPlacesGroupPtr("Storage") == nullptr) {
+        dlg->AddPlacesGroup("Storage", 0, false, true);
+    }
+    auto group = dlg->GetPlacesGroupPtr("Storage");
+    if (group == nullptr) {
+        return;
+    }
+    for (const auto &place : group->places) {
+        if (place.name == name) {
+            return;
+        }
+    }
+    group->AddPlace(name, path, false);
+}
+#endif
+
 // Loads the custom font of the options (if any) into custom_font. Its size comes from style.FontSizeBase.
 static void load_custom_font() {
     if (strcmp(app_config_struct.font_filename, "")) {
@@ -1512,10 +1533,10 @@ static int start_gui() {
             else {
 #ifdef __ANDROID__
                 if (!is_memory_empty(app_config_struct.internal_sd_path)) {
-                    ImGuiFileDialog::Instance()->addForcedBookmark("Internal SD", app_config_struct.internal_sd_path);
+                    add_storage_place("Internal SD", app_config_struct.internal_sd_path);
                 }
                 if (!is_memory_empty(app_config_struct.external_sd_path)) {
-                   ImGuiFileDialog::Instance()->addForcedBookmark("External SD", app_config_struct.external_sd_path);
+                   add_storage_place("External SD", app_config_struct.external_sd_path);
                 }
 #endif
                 int left_gap_pixels = 0;
@@ -1539,6 +1560,11 @@ static int start_gui() {
                     // action if OK
                     if (ImGuiFileDialog::Instance()->IsOk()) {
                         std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
+                        // ImGuiFileDialog >= 0.6: when choosing a folder GetFilePathName() is always empty; the
+                        // folder is GetCurrentPath() (the current folder, or the folder selected in the list)
+                        if (filePathName.empty()) {
+                            filePathName = ImGuiFileDialog::Instance()->GetCurrentPath();
+                        }
                         std::string filePath = ImGuiFileDialog::Instance()->GetCurrentPath();
                         strcpy(app_config_struct.dialog_reference, filePathName.c_str());
                         // action

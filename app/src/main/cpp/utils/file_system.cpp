@@ -269,11 +269,23 @@ int openfilename(const char *initial_folder, char *selected, char **filter_descr
 
 #else
 #include <ImGuiFileDialog.h>
+
+// Opens the file dialog (ImGuiFileDialog >= 0.6): modal, only the "name" column, no "create directory" button.
+// Before (ImGuiFileDialog 0.5.6) columns and button were removed by changes inside the library.
+static void open_file_dialog(const char *title, const char *filters, const string &init_folder) {
+    IGFD::FileDialogConfig config;
+    config.path = init_folder;
+    config.flags = ImGuiFileDialogFlags_Modal |
+                   ImGuiFileDialogFlags_HideColumnType | ImGuiFileDialogFlags_HideColumnSize | ImGuiFileDialogFlags_HideColumnDate |
+                   ImGuiFileDialogFlags_DisableCreateDirectoryButton;
+    ImGuiFileDialog::Instance()->OpenDialog("ChooseDlgKey", title, filters, config);
+}
+
 int browse_folder(const char *initial_folder, char *selected) {
     int res = 1;
     string init_folder = initial_folder;
     init_folder.append("/");
-    ImGuiFileDialog::Instance()->OpenModal("ChooseDlgKey", "Choose Folder", NULL, init_folder);
+    open_file_dialog("Choose Folder", nullptr, init_folder);
     return res;
 }
 
@@ -294,7 +306,7 @@ int openfilename(const char *initial_folder, char *selected, char **filter_descr
             free(tmp3);
         }
     }
-    ImGuiFileDialog::Instance()->OpenModal("ChooseDlgKey", "Choose File", filters.empty() ? "All files (*.*){.*}" : filters.c_str(), init_folder);
+    open_file_dialog("Choose File", filters.empty() ? "All files (*.*){.*}" : filters.c_str(), init_folder);
     return res;
 }
 

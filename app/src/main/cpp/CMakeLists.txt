@@ -146,6 +146,8 @@ include_directories(${CPP_FOLDER} ${CPP_FOLDER}/jzintv)
 
 # Dear ImGui >= 1.90: files that include imgui_internal.h need the math operators defined before imgui.h
 add_definitions(-DIMGUI_DEFINE_MATH_OPERATORS)
+# ImGuiFileDialog >= 0.6: our settings (igfd_config.h) instead of changes inside the library
+add_definitions(-DCUSTOM_IMGUIFILEDIALOG_CONFIG=\"igfd_config.h\")
 
 #############
 #  LibSDL2  #
