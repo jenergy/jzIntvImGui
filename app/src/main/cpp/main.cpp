@@ -1564,7 +1564,11 @@ static int start_gui() {
         refresh_for_text = false;
     }
 
-    // Cleanup
+    // Cleanup. The OpenGL textures must be deleted while the GL context still exists (clean() destroys it):
+    // before, free_all() deleted them after clean(EXITING) and crashed when closing the app.
+    // clear_*_textures() zero the texture ids, so the later calls in free_all() do nothing.
+    clear_general_textures();
+    clear_roms_textures(&roms_list_struct);
     clean(EXITING);
     return 0;
 }
