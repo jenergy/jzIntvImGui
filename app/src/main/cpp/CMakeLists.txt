@@ -144,6 +144,9 @@ endif ()
 set(CPP_FOLDER ${LIBS_FOLDER}/../src/main/cpp)
 include_directories(${CPP_FOLDER} ${CPP_FOLDER}/jzintv)
 
+# Dear ImGui >= 1.90: files that include imgui_internal.h need the math operators defined before imgui.h
+add_definitions(-DIMGUI_DEFINE_MATH_OPERATORS)
+
 #############
 #  LibSDL2  #
 #############
@@ -262,6 +265,13 @@ file(GLOB IMGUI_FILES
         ${IMGUI_PATH}/*.cpp
         ${IMGUI_IMPL_PATH}/*.cpp
         )
+if (NOT ANDROID)
+    # Official Dear ImGui backends for Windows and Linux: platform SDL2, renderer OpenGL3
+    list(APPEND IMGUI_FILES
+            ${IMGUI_PATH}/backends/imgui_impl_sdl2.cpp
+            ${IMGUI_PATH}/backends/imgui_impl_opengl3.cpp)
+endif ()
+list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_PATH}/backends)
 
 list(APPEND SOURCE_FILES ${IMGUI_FILES})
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_PATH})

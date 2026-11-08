@@ -1454,12 +1454,12 @@ namespace IGFD
 			if (m_InputPathActivated)
 			{
 				auto gio = ImGui::GetIO();
-				if (ImGui::IsKeyReleased(gio.KeyMap[ImGuiKey_Enter]))
+				if (ImGui::IsKeyReleased(ImGuiKey_Enter) /* Dear ImGui 1.93: no io.KeyMap */)
 				{
 					SetPath(std::string(InputPathBuffer));
 					m_InputPathActivated = false;
 				}
-				if (ImGui::IsKeyReleased(gio.KeyMap[ImGuiKey_Escape]))
+				if (ImGui::IsKeyReleased(ImGuiKey_Escape) /* Dear ImGui 1.93: no io.KeyMap */)
 				{
 					m_InputPathActivated = false;
 				}

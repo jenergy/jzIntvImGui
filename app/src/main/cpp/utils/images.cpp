@@ -227,9 +227,9 @@ void manage_image_window(ImVec2 size,
     ImGui::SetCursorPos(ImVec2(pos.x + (float) ((size.x - act_image_width) / 2), pos.y + (float) ((size.y - act_image_height) / 2)));
 
     if ((game_image_texture != (GLuint) -1)) {
-        ImGui::Image((void *) (intptr_t) game_image_texture, ImVec2(act_image_width, act_image_height));
+        ImGui::Image((ImTextureID) (intptr_t) game_image_texture, ImVec2(act_image_width, act_image_height));
     } else if (empty_game_image_texture != 0) {
-        ImGui::Image((void *) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height));
+        ImGui::Image((ImTextureID) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height));
     } else {
         ImGui::Text("Image not available");
     }
@@ -238,7 +238,7 @@ void manage_image_window(ImVec2 size,
 void draw_background(ImVec2 vec) {
     if (background_image_texture != 0) {
         const ImVec4 col_v4(0.0f, 0.0f, 1.0f, 0.7f);
-        ImGui::Image((void *) (intptr_t) background_image_texture, vec, ImVec2(0, 0), ImVec2(1, 1), col_v4);
+        ImGui::ImageWithBg((ImTextureID) (intptr_t) background_image_texture, vec, ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0), col_v4);
     }
 }
 
@@ -270,7 +270,7 @@ void draw_loading(ImVec2 vec) {
     }
     if (app_config_struct.mobile_mode && black_image_texture != 0) {
         const ImVec4 col_v4(0.0f, 0.0f, 1.0f, 0.7f);
-        ImGui::Image((void *) (intptr_t) black_image_texture, vec);
+        ImGui::Image((ImTextureID) (intptr_t) black_image_texture, vec);
     }
 
     if (loading_bt_image_texture[bt_index] != 0) {
@@ -281,9 +281,9 @@ void draw_loading(ImVec2 vec) {
         vec.y = vec.x / 7.05;
         ImGui::SetCursorPos(curPos);
         if (app_config_struct.mobile_mode) {
-            ImGui::Image((void *) (intptr_t) loading_bt_image_texture[bt_index], vec);
+            ImGui::Image((ImTextureID) (intptr_t) loading_bt_image_texture[bt_index], vec);
         } else {
-            ImGui::Image((void *) (intptr_t) loading_bt_image_texture[bt_index], vec, ImVec2(0, 0), ImVec2(1, 1), col_v4);
+            ImGui::ImageWithBg((ImTextureID) (intptr_t) loading_bt_image_texture[bt_index], vec, ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0), col_v4);
         }
     }
 

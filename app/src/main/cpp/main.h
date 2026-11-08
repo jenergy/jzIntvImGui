@@ -6,11 +6,12 @@
 #include <vector>
 #include <cstdio>
 #include <algorithm>
-#include <imgui.h>
-
-#define IMGUI_DEFINE_PLACEMENT_NEW
+// Dear ImGui >= 1.90 wants IMGUI_DEFINE_MATH_OPERATORS defined BEFORE imgui.h (also set by CMakeLists.txt)
+#ifndef IMGUI_DEFINE_MATH_OPERATORS
 #define IMGUI_DEFINE_MATH_OPERATORS
-
+#endif
+#define IMGUI_DEFINE_PLACEMENT_NEW
+#include <imgui.h>
 #include <imgui_internal.h>
 #include <iostream>
 #include <sstream>

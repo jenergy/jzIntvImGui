@@ -576,7 +576,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         }
         if (!gui_util_str.show_loading) {
             if (custom_font != nullptr) {
-                ImGui::PushFont(custom_font);
+                ImGui::PushFont(custom_font, 0.0f); // 0 = keep the current size
                 app_config_struct.custom_font_loaded = true;
             }
         }
@@ -740,10 +740,18 @@ void apply_style(int val) {
             apply_custom_style();
             break;
     }
+    // jzIntvImGui look: highlighted and hovered items (list of games, combos, file dialog) always use the
+    // "Active" colour. Before Dear ImGui 1.93 this was a change inside Dear ImGui's Selectable().
+    ImVec4 *colors = ImGui::GetStyle().Colors;
+    colors[ImGuiCol_Header] = colors[ImGuiCol_HeaderActive];
+    colors[ImGuiCol_HeaderHovered] = colors[ImGuiCol_HeaderActive];
 }
 
 static void add_style() {
     ImGuiStyle &style = ImGui::GetStyle();
+    // Size of every font (Dear ImGui >= 1.92: dynamic fonts). Before: a change inside Dear ImGui's imgui_draw.cpp
+    // gave the default font the size of the options.
+    style.FontSizeBase = (float) app_config_struct.font_size;
     style.FrameBorderSize = 1;
     style.FrameRounding = 4;
     style.WindowBorderSize = 1;
@@ -763,10 +771,12 @@ static void add_style() {
         if (!exist_file(fileName)) {
             ADD_POPUP("Font not found", "Unable to find font file specified in ini file: " << fileName);
         } else {
-            try {
-                custom_font = io.Fonts->AddFontFromFileTTF(fileName, app_config_struct.font_size);
-            } catch (...) {
-                custom_font = nullptr;
+            // With ImFontFlags_NoLoadError Dear ImGui returns NULL for a font it can't load (before: an exception
+            // added inside Dear ImGui 1.84). The size comes from style.FontSizeBase (see add_style()).
+            ImFontConfig font_cfg;
+            font_cfg.Flags |= ImFontFlags_NoLoadError;
+            custom_font = io.Fonts->AddFontFromFileTTF(fileName, 0.0f, &font_cfg);
+            if (custom_font == nullptr) {
                 app_config_struct.custom_font_loaded = false;
                 ADD_POPUP("Font not valid", "Unable to load font file:" << fileName);
             }
@@ -1356,23 +1366,23 @@ int get_key_pressed() {
     // 8:scroll_page_up
     // 9:search_by_letter
     ImGuiIO &io = ImGui::GetIO();
-    if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_RIGHT)) {
+    if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
         return 1;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_LEFT)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
         return 2;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_DOWN)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
         return 3;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_UP)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
         return 4;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(SDL_SCANCODE_RETURN)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(ImGuiKey_Enter)) {
         return check_last_key_released(5);
-    } else if (ImGui::IsKeyReleased(SDL_SCANCODE_TAB)) {
+    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab)) {
         return check_last_key_released(TAB_KEY_INDEX);
-    } else if (ImGui::IsKeyReleased(SDL_SCANCODE_TAB)) {
+    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab)) {
         return check_last_key_released(TAB_KEY_INDEX);
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_PAGEDOWN)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
         return 7;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(SDL_SCANCODE_PAGEUP)) {
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
         return 8;
     } else if (!gui_util_str.show_config_window && io.InputQueueCharacters.Size > 0) {
         return 9;
@@ -1470,7 +1480,7 @@ static int start_gui() {
         }
         manage_new_frame();
         if (custom_font != nullptr) {
-            ImGui::PushFont(custom_font);
+            ImGui::PushFont(custom_font, 0.0f); // 0 = keep the current size
             app_config_struct.custom_font_loaded = true;
         }
 

@@ -201,7 +201,8 @@ static bool clickableTextUrl(const char *label, const char *url, ImVec4 vColor, 
         }
     }
 
-    window->DrawList->AddLine(ImVec2(p0.x, p1.y), ImVec2(p1.x - style.FramePadding.x, p1.y), ImGui::GetColorU32(col));
+    // Dear ImGui 1.93: AddLine() no more adds +0.5 px; AddLineH/V with the same coordinates look as before
+    window->DrawList->AddLineH(p0.x, p1.x - style.FramePadding.x, p1.y, ImGui::GetColorU32(col));
 #endif
     ImGui::PushStyleColor(ImGuiCol_Text, col);
     ImGui::RenderTextClipped(p0, p1, label, NULL, &label_size, style.ButtonTextAlign, &bb);
@@ -607,7 +608,7 @@ static bool draw_component(int component_type,
 
     ImGui::PushStyleColor(ImGuiCol_Text, green_col);
     ImVec2 message_pos = ImGui::GetCursorPos();
-    message_pos.y += (ImGui::GetCurrentWindowRead()->DC.LastItemRect.Max.y - ImGui::GetCurrentWindowRead()->DC.LastItemRect.Min.y) / 2;
+    message_pos.y += ImGui::GetItemRectSize().y / 2; // was DC.LastItemRect.Max.y - Min.y
     ImGui::SetCursorPos(message_pos);
     int diff_y = (app_config_struct.font_size - app_config_struct.buttons_size);
     ImVec2 alignment_size;
@@ -717,7 +718,9 @@ static bool draw_component(int component_type,
                 }
 
                 ImGui::PushItemWidth(next_width);
-                ImGui::InputTextMultiline(label, reference, size, ImVec2(next_width, 0), 0, NULL, NULL, true, &init_multiline);
+                // Word wrap by Dear ImGui (>= 1.92.3). Before: the wrap written by hand inside Dear ImGui 1.84
+                // (extra parameters wrap_text, init), slow with big fonts in landscape (point 6 of the todo list).
+                ImGui::InputTextMultiline(label, reference, size, ImVec2(next_width, 0), ImGuiInputTextFlags_WordWrap);
                 ImGui::PopItemWidth();
                 break;
             case SINGLE_LINE_TYPE:
@@ -1180,7 +1183,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
         float act_text_size_y = ImGui::CalcTextSize(tmp[i].c_str(), NULL, true).y;
         ImGui::Text("%s", tmp[i].c_str());
         if (i == 0) {
-            text_rect = win->DC.LastItemRect;
+            text_rect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); // was win->DC.LastItemRect
         }
         act_title_pos.y += (float) act_text_size_y;
         ImGui::SetCursorPos(act_title_pos);
@@ -1194,7 +1197,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
     ImVec2 end_line_1;
     end_line_1.x = start_line_1.x + NUM_PIXELS_BEFORE_SECTION_NAME;
     end_line_1.y = start_line_1.y;
-    win->DrawList->AddLine(start_line_1, end_line_1, ImGui::GetColorU32(border_col));
+    win->DrawList->AddLineH(start_line_1.x, end_line_1.x, start_line_1.y, ImGui::GetColorU32(border_col));
 
     // Second line
     ImVec2 start_line_2;
@@ -1206,7 +1209,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
         end_line_2.x -= app_config_struct.scrollbar_size;
     }
     end_line_2.y = start_line_2.y;
-    win->DrawList->AddLine(start_line_2, end_line_2, ImGui::GetColorU32(border_col));
+    win->DrawList->AddLineH(start_line_2.x, end_line_2.x, start_line_2.y, ImGui::GetColorU32(border_col));
 
     // Do specific section stuff
     ImVec2 offs = ImGui::GetCursorPos();
@@ -1221,7 +1224,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
     ImVec2 end_line_3;
     end_line_3.x = start_line_1.x;
     end_line_3.y = *pos_y + gui_util_str.border.y;
-    win->DrawList->AddLine(start_line_3, end_line_3, ImGui::GetColorU32(border_col));
+    win->DrawList->AddLineV(start_line_3.x, start_line_3.y, end_line_3.y, ImGui::GetColorU32(border_col));
 
     // Fourth line
     ImVec2 start_line_4;
@@ -1230,7 +1233,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
     ImVec2 end_line_4;
     end_line_4.x = end_line_2.x;
     end_line_4.y = end_line_3.y;
-    win->DrawList->AddLine(start_line_4, end_line_4, ImGui::GetColorU32(border_col));
+    win->DrawList->AddLineV(start_line_4.x, start_line_4.y, end_line_4.y, ImGui::GetColorU32(border_col));
 
     // Fifth line
     ImVec2 start_line_5;
@@ -1239,7 +1242,7 @@ static void draw_section(string section, ImVec4 border_col, int zindex, bool gen
     ImVec2 end_line_5;
     end_line_5.x = end_line_4.x;
     end_line_5.y = end_line_4.y;
-    win->DrawList->AddLine(start_line_5, end_line_5, ImGui::GetColorU32(border_col));
+    win->DrawList->AddLineH(start_line_5.x, end_line_5.x, start_line_5.y, ImGui::GetColorU32(border_col));
 
     ostringstream s;
     s << "Offset_" << section;
@@ -1907,7 +1910,7 @@ void manage_key_pressed_config() {
     static int last_char = 0;
     static bool last_char_released = true;
 
-    last_char_released = last_char == 0 || !ImGui::IsKeyDown(last_char);
+    last_char_released = last_char == 0 || !ImGui::IsKeyDown((ImGuiKey) last_char);
     if (last_char_released && last_char != 0) {
         last_char = 0;
     }

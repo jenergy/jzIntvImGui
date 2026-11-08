@@ -2,7 +2,8 @@
 #include "SDL.h"
 #include "logger.h"
 #include <glad/glad.h>
-#include "imgui_impl_sdl_gl3.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_opengl3.h"
 #include "main.h"
 
 static SDL_Window *window;
@@ -23,6 +24,29 @@ static newFrame_t *newFrame;
 static shutdown_t *shutdownGui;
 
 extern char *get_curr_folder();
+
+// Official Dear ImGui backends (1.93): platform = SDL2, renderer = OpenGL3.
+// Before: the SDL+GL3 example of Dear ImGui 1.60 (imgui_impl_sdl_gl3.cpp).
+static bool init_imgui_sdl2_opengl3(SDL_Window *w, const char *glsl_version) {
+    bool ok = ImGui_ImplSDL2_InitForOpenGL(w, ctx);
+    // The context is OpenGL 3.3 core (see createCtx)
+    return ImGui_ImplOpenGL3_Init(glsl_version != NULL ? glsl_version : "#version 330 core") && ok;
+}
+
+static bool process_event_sdl2(SDL_Event *event) {
+    return ImGui_ImplSDL2_ProcessEvent(event);
+}
+
+static void new_frame_sdl2_opengl3(SDL_Window *) {
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame(); // the old backend called it inside its NewFrame()
+}
+
+static void shutdown_sdl2_opengl3() {
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+}
 
 SDL_GLContext get_context() {
     return ctx;
@@ -87,10 +111,10 @@ static SDL_GLContext createCtx(SDL_Window *w) {
                   << ", R" << r << "G" << g << "B" << b << "A" << a << ", depth bits: " << depth;
 
     SDL_GL_MakeCurrent(w, ctx);
-    initImgui = ImGui_ImplSdlGL3_Init;
-    processEvent = ImGui_ImplSdlGL3_ProcessEvent;
-    newFrame = ImGui_ImplSdlGL3_NewFrame;
-    shutdownGui = ImGui_ImplSdlGL3_Shutdown;
+    initImgui = init_imgui_sdl2_opengl3;
+    processEvent = process_event_sdl2;
+    newFrame = new_frame_sdl2_opengl3;
+    shutdownGui = shutdown_sdl2_opengl3;
     Log(LOG_INFO) << "Finished initialization";
     return ctx;
 }
@@ -99,7 +123,7 @@ void render() {
     glClearColor(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui::Render();
-    ImGui_ImplSdlGL3_RenderDrawData(ImGui::GetDrawData());
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
 }
 

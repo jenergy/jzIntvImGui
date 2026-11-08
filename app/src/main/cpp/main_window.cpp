@@ -130,19 +130,22 @@ static bool list_is_dirty() {
 }
 
 long start_millis = 0;
+
+// Dear ImGui >= 1.87 has no io.KeysDown[] indexed by SDL scancode any more: the typed character is mapped
+// to its ImGuiKey (letters and digits, the only characters used by the search; ImGuiKey_None otherwise).
+static int imgui_key_from_char(ImWchar c) {
+    if (c >= 'a' && c <= 'z') return ImGuiKey_A + (c - 'a');
+    if (c >= 'A' && c <= 'Z') return ImGuiKey_A + (c - 'A');
+    if (c >= '0' && c <= '9') return ImGuiKey_0 + (c - '0');
+    return ImGuiKey_None;
+}
+
 void search_by_name(bool *change_rom, int *num_jump, int *last_char, bool *last_char_released) {
     static ostringstream oss;
 
     ImGuiIO &io = ImGui::GetIO();
     ImWchar c = io.InputQueueCharacters[0];
-    int act_char;
-    for (int i = 0; i < IM_ARRAYSIZE(io.KeysDown); i++) {
-        SDL_Keycode x = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(i));
-        if ((int) c == (int) x) {
-            act_char = i;
-            break;
-        }
-    }
+    int act_char = imgui_key_from_char(c); // before: left uninitialized when no scancode matched
     bool concat = true;
     if (act_char == *last_char && !(*last_char_released)) {
         concat = false;
@@ -208,7 +211,7 @@ static void send_linux_fake_event() {
 void manage_key_pressed_main(bool any_popup_visible) {
     static int last_char = 0;
     static bool last_char_released = true;
-    last_char_released = last_char == 0 || !ImGui::IsKeyDown(last_char);
+    last_char_released = last_char == 0 || !ImGui::IsKeyDown((ImGuiKey) last_char);
     if (last_char_released && last_char != 0) {
         last_char = 0;
     }
@@ -605,7 +608,7 @@ static void draw_left_right_splitter() {
     if (list_is_dirty()) {
         ImGuiContext &g = *GImGui;
         ImGuiWindow *window = g.CurrentWindow;
-        ImRect rect = window->DC.LastItemRect;
+        ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); // was window->DC.LastItemRect
         ImVec2 pos = ImGui::GetCursorPos();
         rect.Min.x -= pos.x;
         rect.Min.x -= gui_util_str.main_window_pos.x;
@@ -627,7 +630,7 @@ static void draw_up_down_splitter() {
     if (list_is_dirty() || gui_util_str.update_graphic_child) {
         ImGuiContext &g = *GImGui;
         ImGuiWindow *window = g.CurrentWindow;
-        ImRect rect = window->DC.LastItemRect;
+        ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); // was window->DC.LastItemRect
         ImVec2 pos = ImGui::GetCursorPos();
         rect.Min.y -= pos.y;
         rect.Min.y -= gui_util_str.main_window_pos.y;
@@ -751,14 +754,18 @@ static void draw_left_child() {
                 if (app_config_struct.mobile_mode) {
                     bool stop_highlight = (gui_util_str.roms_list_scrollable.is_dragging ||
                                            gui_util_str.roms_list_scrollable.is_auto_scrolling);
-                    selectable_res = ImGui::Selectable(label,
-                                                       // While scrolling, don't highlight selected
-                                                       !stop_highlight && gui_util_str.rom_index_selected == i,
-                                                       mobile_selectable_flags,
-                                                       gui_util_str.selectable_imvec,
-                                                       // Don't highlight mouse position
-                                                       true
-                                                       );
+                    // While scrolling, don't highlight selected
+                    bool is_selected = !stop_highlight && gui_util_str.rom_index_selected == i;
+                    // Don't highlight the item under the finger: only the selected item is coloured.
+                    // Before Dear ImGui 1.93 this was an extra parameter added to Dear ImGui's Selectable().
+                    if (!is_selected) {
+                        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+                        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+                    }
+                    selectable_res = ImGui::Selectable(label, is_selected, mobile_selectable_flags, gui_util_str.selectable_imvec);
+                    if (!is_selected) {
+                        ImGui::PopStyleColor(2);
+                    }
                 } else {
                     selectable_res = ImGui::Selectable(label,
                                                        gui_util_str.rom_index_selected == i,
