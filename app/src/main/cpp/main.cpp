@@ -1329,7 +1329,11 @@ void refresh_for_font_change() {
     app_config_struct.window_width = gui_util_str.act_window_width;
     app_config_struct.window_height = gui_util_str.act_window_height;
     Log(LOG_INFO) << "Font data changed, setting reference size: " << gui_util_str.reference_window_width << "x" << gui_util_str.reference_window_height;
+    // Dear ImGui 1.93 writes the current font size back into style.FontSizeBase, so a new value set between two
+    // frames is lost: _NextFrameFontSizeBase is applied by the next NewFrame() (same as the "FontSizeBase" slider
+    // of Dear ImGui's demo; their comment: "Temporary hack until we finish remaining work").
     ImGui::GetStyle().FontSizeBase = (float) app_config_struct.font_size;
+    ImGui::GetStyle()._NextFrameFontSizeBase = (float) app_config_struct.font_size;
     load_custom_font();
 }
 
