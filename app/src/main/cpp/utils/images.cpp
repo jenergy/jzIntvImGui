@@ -1,5 +1,6 @@
 #include "main.h"
 #include "includes_specific.h"
+#define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
 static GLuint game_image_texture;
@@ -57,6 +58,26 @@ static bool LoadTextureFromFile(const char *filename, GLuint *out_texture, int *
     *out_height = image_height;
 
     return true;
+}
+
+// Loads an image file into a 32 bit RGBA SDL surface with stb_image (used for the on-screen controls,
+// before with SDL2_image's IMG_Load()). Returns NULL, with the reason in SDL_GetError(), on failure.
+SDL_Surface *load_surface_from_file(const char *filename) {
+    int width = 0;
+    int height = 0;
+    unsigned char *data = stbi_load(filename, &width, &height, NULL, 4);
+    if (data == NULL) {
+        SDL_SetError("%s", stbi_failure_reason());
+        return NULL;
+    }
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_RGBA32);
+    if (surface != NULL) {
+        for (int y = 0; y < height; y++) {
+            memcpy((Uint8 *) surface->pixels + y * surface->pitch, data + (size_t) y * width * 4, (size_t) width * 4);
+        }
+    }
+    stbi_image_free(data);
+    return surface;
 }
 
 static void load_image(struct app_config_struct_t *app_conf, GLuint *out_texture, int *width, int *height, char *file_name) {

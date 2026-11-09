@@ -1,5 +1,4 @@
 #include "main.h"
-#include "SDL_image.h"
 
 extern bool screen_is_portrait;
 int act_map = 0;
@@ -1572,7 +1571,7 @@ bool Control::normalize_from_delta(Control *parent_control) {
 
 static SDL_Texture *IMG_LoadTexture_custom(SDL_Renderer *renderer, const char *file) {
     SDL_Texture *texture = nullptr;
-    SDL_Surface *surface = IMG_Load(file);
+    SDL_Surface *surface = load_surface_from_file(file);
     if (surface) {
         SDL_SetColorKey(surface, SDL_TRUE, SDL_MapRGB(surface->format, 0xFF, 0xFF, 0xFF));
         texture = SDL_CreateTextureFromSurface(renderer, surface);

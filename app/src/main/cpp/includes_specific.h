@@ -19,7 +19,8 @@ extern jobject assetManager;
 #else
 #include <imgui_impl_sdl2.h>
 #include <imgui_impl_opengl3.h>
-#include <glad/glad.h>
+// Only OpenGL 1.1 functions are called directly (textures, clear): the system OpenGL library exports them
+#include <SDL_opengl.h>
 #endif
 
 #elif __SWITCH__

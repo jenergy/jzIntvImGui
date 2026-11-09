@@ -34,7 +34,7 @@ android {
     }
     sourceSets {
         main {
-            java.srcDirs += ['libs/SDL2-2.0.12/android-project/app/src/main/java']
+            java.srcDirs += ['libs/SDL2-2.32.10/android-project/app/src/main/java']
             assets.srcDirs += ['bin']
         }
     }

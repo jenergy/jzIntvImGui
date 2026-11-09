@@ -133,7 +133,6 @@ if (ANDROID)
 else ()
     if (UNIX)
         find_package(OpenGL REQUIRED)
-        find_package(glfw3)
         add_definitions(-DUSE_SDL2 -DLINUX -DDOSTMP -DDIRECT_INTV2PC)
     else ()
         add_definitions(-DUSE_SDL2 -DWIN32 -DDOSTMP -DDIRECT_INTV2PC)
@@ -156,19 +155,16 @@ if (ANDROID)
     #################
     #  From sources #
     #################
-    set(SDL2_FOLDER_STRING SDL2-2.0.12)
+    set(SDL2_FOLDER_STRING SDL2-2.32.10)
     set(SDL2_FOLDER ${LIBS_FOLDER}/${SDL2_FOLDER_STRING})
     set(SDL2_INCLUDE_DIR ${SDL2_FOLDER}/include)
-    if (ANDROID)
-        set(SDL2_LIBRARY SDL2 SDL2main)
-    else ()
-        # Da tenere se si vorranno compilare i sorgenti da WIN
-        if (WIN32)
-            set(SDL2_LIBRARY SDL2 SDL2main)
-            list(APPEND TARGET_LINK_LIBRARIES mingw32)
-        endif ()
-    endif ()
+    # Only the shared libSDL2.so loaded by SDLActivity: no static library, no test library
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
     add_subdirectory(${SDL2_FOLDER} buildSdl2)
+    # SDL2 >= 2.0.18 links the Android system libraries PRIVATE: the app links the ones it uses itself
+    set(SDL2_LIBRARY SDL2 SDL2main GLESv2 log android)
 else ()
     ##########################
     ## From precompiled lib  #
@@ -182,7 +178,8 @@ else ()
     if (WIN32)
         set_property(TARGET SDL2 PROPERTY IMPORTED_LOCATION "${SDL2_LIB_DIR}/libSDL2.a")
         set_property(TARGET SDL2main PROPERTY IMPORTED_LOCATION "${SDL2_LIB_DIR}/libSDL2main.a")
-        set(SDL2_LIBRARY mingw32 SDL2main SDL2 winmm imm32 version setupapi)
+        # Static SDL2: the system libraries are the "Libs.private" of lib/pkgconfig/sdl2.pc
+        set(SDL2_LIBRARY mingw32 SDL2main SDL2 m dinput8 dxguid dxerr8 user32 gdi32 winmm imm32 ole32 oleaut32 shell32 setupapi version uuid)
     else ()
         find_package(SDL2 REQUIRED)
         list(APPEND SDL2_LIBRARY ${SDL2_LIBRARIES} dl)
@@ -190,58 +187,6 @@ else ()
 endif ()
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${SDL2_INCLUDE_DIR})
 list(APPEND TARGET_LINK_LIBRARIES ${SDL2_LIBRARY})
-
-###################
-#  LibSDL2_image  #
-###################
-if (ANDROID)
-    #################
-    #  From sources #
-    #################
-    set(SDL2_IMAGE_FOLDER_STRING SDL2_image-2.0.5)
-    set(SDL2_IMAGE_FOLDER ${LIBS_FOLDER}/${SDL2_IMAGE_FOLDER_STRING})
-    set(SDL2_IMAGE_INCLUDE_DIR ${SDL2_IMAGE_FOLDER})
-    file(GLOB SDL_IMAGE_SOURCES ${SDL2_IMAGE_FOLDER}/*.c)
-    list(APPEND SOURCE_FILES ${SDL_IMAGE_SOURCES})
-    add_library(SDL2_image SHARED ${SDL_IMAGE_SOURCES})
-    target_link_libraries(SDL2_image SDL2)
-    include_directories(${SDL2_INCLUDE_DIR})
-
-    ############
-    #  LibPng  #
-    ############
-    set(LIB_PNG_FOLDER ${SDL2_IMAGE_FOLDER}/external/libpng-1.6.37)
-    add_subdirectory(${LIB_PNG_FOLDER} buildSdl2_png)
-    add_definitions(-DLOAD_PNG)
-    target_link_libraries(SDL2_image png)
-    list(APPEND TARGET_LINK_LIBRARIES png)
-    include_directories(${LIB_PNG_FOLDER})
-
-else ()
-    ##########################
-    ## From precompiled lib  #
-    ##########################
-    set(SDL2_IMAGE_FOLDER_STRING SDL2_image-Precompiled)
-    set(SDL2_IMAGE_FOLDER ${LIBS_FOLDER}/${SDL2_IMAGE_FOLDER_STRING})
-    set(SDL2_IMAGE_INCLUDE_DIR "${SDL2_IMAGE_FOLDER}/include/SDL2")
-    set(SDL2_IMAGE_LIB_DIR "${SDL2_IMAGE_FOLDER}/lib")
-
-    add_library(SDL2_image STATIC IMPORTED)
-
-    if (WIN32)
-        set(SDL2_IMAGE_DLL_DIR "${SDL2_IMAGE_FOLDER}/bin")
-        add_library(png SHARED "${SDL2_IMAGE_DLL_DIR}/libpng16-16.dll")
-        set_target_properties(png PROPERTIES LINKER_LANGUAGE CXX)
-        set_property(TARGET SDL2_image PROPERTY IMPORTED_LOCATION "${SDL2_IMAGE_LIB_DIR}/libSDL2_image.a")
-        set(SDL2_IMAGE_LIBRARY SDL2_image png)
-    else ()
-        set(SDL2_image_DIR ${LIBS_FOLDER}/cmake)
-        find_package(SDL2_image REQUIRED)
-        list(APPEND SDL2_IMAGE_LIBRARY ${SDL2_IMAGE_LIBRARIES})
-    endif ()
-endif ()
-list(APPEND TARGET_INCLUDE_DIRECTORIES ${SDL2_IMAGE_INCLUDE_DIR})
-list(APPEND TARGET_LINK_LIBRARIES ${SDL2_IMAGE_LIBRARY})
 
 ###############
 #  Dear ImGui #
@@ -280,22 +225,17 @@ list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_PATH})
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_IMPL_PATH})
 list(APPEND TARGET_COMPILE_DEFINITIONS ${GL_PROFILES})
 
-#########
-#  GLM  #
-#########
-set(GLM_FOLDER_STRING glm-0.9.9.8)
-set(GLM_PATH ${LIBS_FOLDER}/${GLM_FOLDER_STRING})
-add_subdirectory(${GLM_PATH} buildGlm)
-include_directories(${GLM_PATH})
-
-##########
-#  Glad  #
-##########
-set(GLAD_FOLDER_STRING glad)
-set(GLAD_PATH ${LIBS_FOLDER}/${GLAD_FOLDER_STRING})
-add_library(glad ${GLAD_PATH}/src/glad.c)
-include_directories(${GLAD_PATH}/include)
-list(APPEND TARGET_LINK_LIBRARIES glad)
+############
+#  OpenGL  #
+############
+# Only OpenGL 1.1 functions are called directly (SDL_opengl.h); Dear ImGui's OpenGL3 backend has its own loader
+if (NOT ANDROID)
+    if (WIN32)
+        list(APPEND TARGET_LINK_LIBRARIES opengl32)
+    else ()
+        list(APPEND TARGET_LINK_LIBRARIES OpenGL::GL)
+    endif ()
+endif ()
 
 if (WIN32)
     ################
@@ -322,7 +262,6 @@ if (ANDROID)
 else ()
     add_executable(jzIntvImGui ${SOURCE_FILES} configuration_window.cpp)
     if (WIN32)
-        add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL2_IMAGE_DLL_DIR}/libpng16-16.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
         add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DLL_DIALOG_DIR}/WinDialog.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
         add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBS_FOLDER}/Win32/zlib1.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
         add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBS_FOLDER}/Win32/libstdc++-6.dll" $<TARGET_FILE_DIR:jzIntvImGui>)

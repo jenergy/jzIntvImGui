@@ -58,7 +58,6 @@
 #define ROM_AVAILABLE_STATUS_UNKNOWN 2   // Yellow
 #define NO_GAME_IMAGE_X 300
 #define NO_GAME_IMAGE_Y 300
-#define STB_IMAGE_IMPLEMENTATION
 #define WRONG_FONT_TITLE "Wrong font"
 #define ADD_JZINTV_COMMAND(list, opt, optspace, argument, isargumentpath) {std::stringstream command_variable; add_jzintv_command(list, opt, optspace, command_variable << argument, isargumentpath);}
 
@@ -478,6 +477,7 @@ extern std::string get_formatted_path(const char* path, bool keep_final_slash = 
 extern void load_images(struct app_config_struct_t *app_conf);
 extern void clear_general_textures();
 extern void clear_roms_textures(struct roms_list_struct_t *roms_list_struct);
+extern SDL_Surface *load_surface_from_file(const char *filename);
 extern void draw_background(ImVec2 vec);
 extern void draw_loading(ImVec2 vec);
 extern void manage_image_window(ImVec2 size,

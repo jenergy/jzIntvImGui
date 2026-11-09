@@ -1,7 +1,7 @@
 #include "imgui.h"
 #include "SDL.h"
 #include "logger.h"
-#include <glad/glad.h>
+#include <SDL_opengl.h>
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_opengl3.h"
 #include "main.h"
@@ -78,11 +78,6 @@ static SDL_GLContext createCtx(SDL_Window *w) {
         Log(LOG_ERROR) << "Could not create context! SDL reports error: " << SDL_GetError();
         return ctx;
     }
-    if (!gladLoadGLLoader((GLADloadproc) SDL_GL_GetProcAddress)) {
-        Log(LOG_ERROR) << "[ERROR] Couldn't initialize glad" << std::endl;
-    } else {
-        Log(LOG_INFO) << "[INFO] glad initialized\n";
-    }
     ImGui::CreateContext();
     int major, minor, mask;
     int r, g, b, a, depth;
@@ -153,8 +148,9 @@ void get_window_size(int *w, int *h) {
 
 void clean(int mode) {
     // Dear ImGui's OpenGL objects and the GL context must be released BEFORE the window is destroyed:
-    // destroying the last OpenGL window lets SDL unload the OpenGL library, so after the game the glad
-    // function pointers pointed to unmapped memory and ImGui_ImplSdlGL3_Shutdown() crashed (wild jump).
+    // destroying the last OpenGL window lets SDL unload the OpenGL library, so after the game the OpenGL
+    // function pointers (then glad's, now those of Dear ImGui's own loader) pointed to unmapped memory and
+    // the backend shutdown crashed (wild jump).
     if (mode == BEFORE_EMULATION || mode == EXITING) {
         shutdownGui();
         ImGui::DestroyContext();

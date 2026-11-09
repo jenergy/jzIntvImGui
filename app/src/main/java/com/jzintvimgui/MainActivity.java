@@ -435,10 +435,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     }
 
     protected String[] getLibraries() {
+        // SDL2 >= 2.0.18 has hidapi inside libSDL2.so; SDL2_image is no longer used (images loaded with stb_image)
         return new String[]{
-                "hidapi",
                 "SDL2",
-                "SDL2_image",
                 // "SDL2_mixer",
                 // "SDL2_net",
                 // "SDL2_ttf",
