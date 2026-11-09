@@ -385,12 +385,13 @@ LOCAL int legacy_apply_bincfg(bc_cfgfile_t *bc, legacy_t *l, void *cpu,
             }
         }
 
+        /* jzIntvImGui: the pages have been copied into their own images, so */
+        /* the work buffers are freed always (before only on failure: 3 MB  */
+        /* lost at every launch inside jzIntvImGui).                         */
+        free(all_data);
+        free(all_init);
         if (failed)
-        {
-            free(all_data);
-            free(all_init);
             goto fail;
-        }
     }
 
 

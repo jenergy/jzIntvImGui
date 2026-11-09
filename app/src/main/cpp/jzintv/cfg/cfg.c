@@ -983,14 +983,19 @@ int cfg_init(cfg_t *cfg, int argc, char * argv_orig[])
             if (!palette_file) 
             {
                 jzp_printf("Unable to locate palette '%s'\n", gfx_palette);
+                CONDFREE(gfx_palette);
                 return -10;
             } else if (palette_load_file(palette_file, &cfg->palette))
             {
                 jzp_printf("Unable to parse palette '%s'\n", gfx_palette);
+                lzoe_fclose(palette_file);
+                CONDFREE(gfx_palette);
                 return -10;
             }
             lzoe_fclose(palette_file);
         }
+        /* jzIntvImGui: the name is not needed anymore (before never freed) */
+        CONDFREE(gfx_palette);
     } else
     {
         int idx = cfg->pal_mode ? PALETTE_DEFAULT_PAL : PALETTE_DEFAULT_NTSC; 
