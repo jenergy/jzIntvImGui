@@ -164,7 +164,7 @@ if (ANDROID)
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     add_subdirectory(${SDL2_FOLDER} buildSdl2)
     # SDL2 >= 2.0.18 links the Android system libraries PRIVATE: the app links the ones it uses itself
-    set(SDL2_LIBRARY SDL2 SDL2main GLESv2 log android)
+    set(SDL2_LIBRARY SDL2 SDL2main GLESv3 log android)
 else ()
     ##########################
     ## From precompiled lib  #
@@ -197,7 +197,6 @@ set(IMGUI_IMPL_ROOT_PATH ${LIBS_FOLDER}/imgui_impl)
 
 if (ANDROID)
     set(IMGUI_IMPL_PATH ${IMGUI_IMPL_ROOT_PATH}/android)
-    set(GL_PROFILES "GL_PROFILE_GLES2" "GL_PROFILE_GLES3")
 else ()
     if (WIN32)
         set(IMGUI_IMPL_PATH ${IMGUI_IMPL_ROOT_PATH}/desktop)
@@ -212,18 +211,16 @@ file(GLOB IMGUI_FILES
         ${IMGUI_PATH}/*.cpp
         ${IMGUI_IMPL_PATH}/*.cpp
         )
-if (NOT ANDROID)
-    # Official Dear ImGui backends for Windows and Linux: platform SDL2, renderer OpenGL3
-    list(APPEND IMGUI_FILES
-            ${IMGUI_PATH}/backends/imgui_impl_sdl2.cpp
-            ${IMGUI_PATH}/backends/imgui_impl_opengl3.cpp)
-endif ()
+# Official Dear ImGui backends for Windows, Linux and Android: platform SDL2, renderer OpenGL3 (OpenGL ES 3 on
+# Android). The Switch builds with Makefile.switch.
+list(APPEND IMGUI_FILES
+        ${IMGUI_PATH}/backends/imgui_impl_sdl2.cpp
+        ${IMGUI_PATH}/backends/imgui_impl_opengl3.cpp)
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_PATH}/backends)
 
 list(APPEND SOURCE_FILES ${IMGUI_FILES})
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_PATH})
 list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_IMPL_PATH})
-list(APPEND TARGET_COMPILE_DEFINITIONS ${GL_PROFILES})
 
 ############
 #  OpenGL  #

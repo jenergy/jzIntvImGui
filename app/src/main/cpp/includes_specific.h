@@ -5,7 +5,9 @@
 
 #ifdef __ANDROID__
 #include <unistd.h>
-#include <SDL_opengl.h>
+#include <imgui_impl_sdl2.h>
+#include <imgui_impl_opengl3.h>
+#include <GLES3/gl3.h>
 #include <SDL.h>
 #include "jni.h"
 #include <android/asset_manager.h>

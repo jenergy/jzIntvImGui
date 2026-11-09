@@ -2,6 +2,7 @@ package com.jzintvimgui;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -15,15 +16,15 @@ import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
-import androidx.annotation.RequiresApi;
-import androidx.core.app.ActivityCompat;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
@@ -55,6 +56,11 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     private boolean hardware_keyboard_available = false;
 
     private boolean wait_for_change_configuration = false;
+
+    // True from the request of "All files access" (Android 11+) until the user is back from the settings page
+    private boolean waitingForAllFilesAccess = false;
+    // True once the settings page has really covered the app (the first onResume() after onCreate() comes before)
+    private boolean leftForAllFilesAccess = false;
 
     @Override
     protected String[] getArguments() {
@@ -217,7 +223,6 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         }, 500);
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -231,8 +236,76 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         if (permissionOk) {
             onOkPermission(false);
         } else {
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+            requestStoragePermission();
         }
+    }
+
+    // Android 11+ (targetSdk >= 30): ROMs and configuration in any folder need "All files access"
+    // (MANAGE_EXTERNAL_STORAGE), granted by the user in a page of the system settings. Before Android 11:
+    // the classic WRITE_EXTERNAL_STORAGE permission.
+    private void requestStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            waitingForAllFilesAccess = true;
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (ActivityNotFoundException e2) {
+                    // Some devices (for example Fire TV) have no such page: the permission can be given with adb
+                    waitingForAllFilesAccess = false;
+                    showNoAllFilesAccessPage();
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+        }
+    }
+
+    private void showNoAllFilesAccessPage() {
+        new AlertDialog.Builder(this)
+                .setMessage("jzIntvImGui needs the \"All files access\" permission to read the roms, but this device "
+                        + "has no settings page for it. Give it from a computer with:\n\n"
+                        + "adb shell appops set --uid " + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow\n\n"
+                        + "and start jzIntvImGui again.")
+                .setCancelable(false)
+                .setPositiveButton("Exit", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        onStop();
+                    }
+                }).show();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (waitingForAllFilesAccess) {
+            leftForAllFilesAccess = true;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForAllFilesAccess && leftForAllFilesAccess) {
+            // Back from the system settings page
+            waitingForAllFilesAccess = false;
+            leftForAllFilesAccess = false;
+            if (isStoragePermissionGranted()) {
+                onOkPermission(true);
+            } else {
+                showToastExitNoPermission();
+            }
+        }
+    }
+
+    // The SDL 2.0.12 used before was changed so that the system bars were not hidden again 2 seconds after they
+    // appeared (rehideSystemUi): same thing without touching SDL. The app manages the full screen by itself
+    // (forceFullScreen()).
+    @Override
+    public void onSystemUiVisibilityChange(int visibility) {
     }
 
     private void showToastExitNoPermission() {
@@ -309,7 +382,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     }
 
     public boolean isStoragePermissionGranted() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED) {
                 Log.v(TAG, "Permission is granted");
@@ -431,6 +506,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        if (waitingForAllFilesAccess) {
+            // The system settings page for "All files access" is in front: the app must survive
+            return;
+        }
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 

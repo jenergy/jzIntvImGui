@@ -1,17 +1,20 @@
 apply plugin: 'com.android.application'
 
 android {
-    compileSdkVersion 29
-    buildToolsVersion "30.0.2"
+    // Before in the manifest (package attribute)
+    namespace 'com.jzintvimgui'
+    compileSdk 36
+    // NDK r29 (latest stable, October 2025)
+    ndkVersion '29.0.14206865'
 
     defaultConfig {
         applicationId "com.jzintvimgui"
-        minSdkVersion 22
-        targetSdkVersion 29
+        // 22 = Android 5.1 (Fire OS 5); 36 = Android 16, required by the Play Store
+        minSdk 22
+        targetSdk 36
         versionCode 1
         versionName '2.3.7'
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 cppFlags "-std=c++11"
@@ -29,7 +32,8 @@ android {
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
-            version "3.10.2"
+            // CMake of the Android SDK (sdkmanager "cmake;3.22.1")
+            version "3.22.1"
         }
     }
     sourceSets {
@@ -38,14 +42,4 @@ android {
             assets.srcDirs += ['bin']
         }
     }
-}
-
-dependencies {
-    implementation fileTree(dir: "libs", include: ["*.jar"])
-    implementation 'androidx.appcompat:appcompat:1.2.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.0.1'
-    testImplementation 'junit:junit:4.12'
-    androidTestImplementation 'androidx.test.ext:junit:1.1.2'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.3.0'
-
 }

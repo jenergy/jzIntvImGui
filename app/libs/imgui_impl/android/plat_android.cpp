@@ -1,30 +1,20 @@
 #include "imgui.h"
 #include "SDL.h"
 #include "logger.h"
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
 #include "main.h"
-#include "imgui_impl_sdl_es2.h"
-#include "imgui_impl_sdl_es3.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_opengl3.h"
 #include "jni.h"
 #include <unistd.h>
+
+// Official Dear ImGui backends (1.93), like on the desktop: platform = SDL2, renderer = OpenGL3 with an
+// OpenGL ES 3.0 context. Before: the ES2/ES3 backends of github.com/sfalexrog/Imgui_Android (2019).
 
 static SDL_Window *window;
 static SDL_GLContext ctx;
 static ImVec4 clear_color = ImVec4(0.0f, 0.0f, 0.0f, 1.00f);
 static bool is_ok_perm = false;
-
-typedef bool(initImgui_t)(SDL_Window *);
-
-typedef bool(processEvent_t)(SDL_Event *);
-
-typedef void(newFrame_t)(SDL_Window *);
-
-typedef void(shutdown_t)();
-
-static initImgui_t *initImgui;
-static processEvent_t *processEvent;
-static newFrame_t *newFrame;
-static shutdown_t *shutdown;
 
 SDL_GLContext get_context() {
     return ctx;
@@ -39,33 +29,17 @@ SDL_Window *get_window() {
 }
 
 bool external_keyboard = false;
-void check_release_special_keys() {
-    if (external_keyboard) {
-       ImGuiIO &io = ImGui::GetIO();
-       const Uint8* kbState = SDL_GetKeyboardState(NULL);
-        if (!kbState[SDL_SCANCODE_BACKSPACE]) {
-          io.KeysDown[SDL_SCANCODE_BACKSPACE] = 0;
-        }
-        if (!kbState[SDL_SCANCODE_DELETE]) {
-          io.KeysDown[SDL_SCANCODE_DELETE] = 0;
-        }
-        if (!kbState[SDL_SCANCODE_RETURN]) {
-          io.KeysDown[SDL_SCANCODE_RETURN] = 0;
-        }
-    }
-}
 
 static SDL_GLContext createCtx(SDL_Window *w) {
-    // Prepare and create context
-//    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-//    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-//    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-//    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 5);
-//    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 6);
-//    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 5);
-//    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
-//    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-//    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+    // OpenGL ES 3.0 (Android 4.3+, every Fire TV Stick from the 4K on). 8 bits per color: before, SDL 2.0.12 was
+    // changed to force an RGBA_8888 surface (with the default attributes SDL could choose RGB_565).
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
 
     ctx = SDL_GL_CreateContext(w);
 
@@ -101,32 +75,15 @@ static SDL_GLContext createCtx(SDL_Window *w) {
                   << ", R" << r << "G" << g << "B" << b << "A" << a << ", depth bits: " << depth;
 
     SDL_GL_MakeCurrent(w, ctx);
-
-    if (major == 3) {
-        Log(LOG_INFO) << "Initializing ImGui for GLES3";
-        initImgui = ImGui_ImplSdlGLES3_Init;
-        Log(LOG_INFO) << "Setting processEvent and newFrame functions appropriately";
-        processEvent = ImGui_ImplSdlGLES3_ProcessEvent;
-        newFrame = ImGui_ImplSdlGLES3_NewFrame;
-        shutdown = ImGui_ImplSdlGLES3_Shutdown;
-    } else {
-        Log(LOG_INFO) << "Initializing ImGui for GLES2";
-        initImgui = ImGui_ImplSdlGLES2_Init;
-        Log(LOG_INFO) << "Setting processEvent and newFrame functions appropriately";
-        processEvent = ImGui_ImplSdlGLES2_ProcessEvent;
-        newFrame = ImGui_ImplSdlGLES2_NewFrame;
-        shutdown = ImGui_ImplSdlGLES2_Shutdown;
-    }
     Log(LOG_INFO) << "Finished initialization";
     return ctx;
 }
 
-extern void ImGui_ImplSdlGLES2_RenderDrawLists(ImDrawData *draw_data);
 void render() {
     glClearColor(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui::Render();
-    ImGui_ImplSdlGLES2_RenderDrawLists(ImGui::GetDrawData());
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
 }
 
@@ -137,7 +94,10 @@ int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
     window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, desired_w,
                               desired_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | maximized_flag);
     ctx = createCtx(window);
-    initImgui(window);
+    ImGui_ImplSDL2_InitForOpenGL(window, ctx);
+    // Every connected controller moves in the GUI, not only the first one (point 12 of the todo list)
+    ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);
+    ImGui_ImplOpenGL3_Init("#version 300 es");
     return true;
 }
 
@@ -146,7 +106,9 @@ void move_mouse(int x, int y) {
 }
 
 void new_frame() {
-    newFrame(window);
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame(); // the old backends called it inside their NewFrame()
 }
 
 void get_window_size(int *w, int *h) {
@@ -154,14 +116,16 @@ void get_window_size(int *w, int *h) {
 }
 
 void clean(int mode) {
-    if (mode == AFTER_EMULATION || mode == EXITING) {
-        shutdown();
+    // Same order as on the desktop: Dear ImGui and the GL context are released BEFORE the window is destroyed.
+    // Before, they were released only after the game, when their window did not exist anymore.
+    if (mode == BEFORE_EMULATION || mode == EXITING) {
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplSDL2_Shutdown();
         ImGui::DestroyContext();
         SDL_GL_DeleteContext(ctx);
-        SDL_Quit();
-    }
-    if (mode == BEFORE_EMULATION || mode == EXITING) {
+        ctx = NULL;
         SDL_DestroyWindow(window);
+        window = NULL;
     }
     if (mode == AFTER_EMULATION || mode == EXITING) {
         SDL_Quit();
@@ -173,16 +137,7 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
     *exit = false;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        processEvent(&event);
-        switch (event.type)
-        {
-            case SDL_KEYUP:
-                int key = event.key.keysym.scancode;
-                if (key == SDL_SCANCODE_BACKSPACE || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_DELETE) {
-                    check_release_special_keys();
-                }
-                break;
-        }
+        ImGui_ImplSDL2_ProcessEvent(&event);
         if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_AC_BACK || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
             *exit = !check_back_config_window();
             if (event.key.keysym.sym == SDLK_ESCAPE) {
@@ -197,6 +152,27 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
 JavaVM *javaVM = NULL;
 jclass activityClass;
 jobject activityObj;
+
+// The Java methods of MainActivity return a String. These release it (before: GetStringUTFChars() without
+// ReleaseStringUTFChars() at every call, so every string was lost).
+static char *copy_and_release_java_string(JNIEnv *env, jstring s) {
+    if (s == NULL) {
+        return strdup("");
+    }
+    const char *chars = env->GetStringUTFChars(s, NULL);
+    char *res = strdup(chars != NULL ? chars : "");
+    if (chars != NULL) {
+        env->ReleaseStringUTFChars(s, chars);
+    }
+    env->DeleteLocalRef(s);
+    return res;
+}
+
+static void release_java_string(JNIEnv *env, jstring s) {
+    if (s != NULL) {
+        env->DeleteLocalRef(s);
+    }
+}
 
 extern "C" JNIEXPORT jstring
 
@@ -225,8 +201,9 @@ JNICALL Java_com_jzintvimgui_MainActivity_setClosedSoftKeyboard(JNIEnv *env, job
 extern "C" JNIEXPORT jstring
 
 JNICALL Java_com_jzintvimgui_MainActivity_sendQuit(JNIEnv *env, jobject obj) {
-    SDL_Event event;
+    SDL_Event event = {};
     event.type = SDL_KEYDOWN;
+    event.key.state = SDL_PRESSED;
     event.key.keysym.sym = SDLK_AC_BACK;
     SDL_PushEvent(&event);
     return NULL;
@@ -237,10 +214,7 @@ char *get_root_folder_for_configuration() {
     javaVM->AttachCurrentThread(&env, NULL);
     jmethodID method = env->GetMethodID(activityClass, "getRootFolderForConfiguration", "()Ljava/lang/String;");
     jstring s = (jstring) env->CallObjectMethod(activityObj, method);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
-    return strdup(res);
+    return copy_and_release_java_string(env, s);
 }
 
 char *get_internal_sd_path() {
@@ -248,10 +222,7 @@ char *get_internal_sd_path() {
     javaVM->AttachCurrentThread(&env, NULL);
     jmethodID method = env->GetMethodID(activityClass, "getInternalSdPath", "()Ljava/lang/String;");
     jstring s = (jstring) env->CallObjectMethod(activityObj, method);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
-    return strdup(res);
+    return copy_and_release_java_string(env, s);
 }
 
 char *get_external_sd_path() {
@@ -259,10 +230,7 @@ char *get_external_sd_path() {
     javaVM->AttachCurrentThread(&env, NULL);
     jmethodID method = env->GetMethodID(activityClass, "getExternalSdPath", "()Ljava/lang/String;");
     jstring s = (jstring) env->CallObjectMethod(activityObj, method);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
-    return strdup(res);
+    return copy_and_release_java_string(env, s);
 }
 
 bool is_ok_permission() {
@@ -373,9 +341,7 @@ void openUrl(string url) {
     jmethodID method = env->GetMethodID(activityClass, "openUrl", "(Ljava/lang/String;)Ljava/lang/String;");
     jstring jStringParam = env->NewStringUTF( url.c_str() );
     jstring s = (jstring) env->CallObjectMethod(activityObj, method, jStringParam);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
+    release_java_string(env, s);
     env->DeleteLocalRef(jStringParam);
 }
 
@@ -386,9 +352,7 @@ void custom_show_message(string message) {
     jmethodID method = env->GetMethodID(activityClass, "showToast", "(Ljava/lang/String;)Ljava/lang/String;");
     jstring jStringParam = env->NewStringUTF( message.c_str() );
     jstring s = (jstring) env->CallObjectMethod(activityObj, method, jStringParam);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
+    release_java_string(env, s);
     env->DeleteLocalRef(jStringParam);
 }
 
@@ -397,9 +361,7 @@ void emulation_start() {
     javaVM->AttachCurrentThread(&env, NULL);
     jmethodID method = env->GetMethodID(activityClass, "emulationStart", "()Ljava/lang/String;");
     jstring s = (jstring) env->CallObjectMethod(activityObj, method);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
+    release_java_string(env, s);
 }
 
 void emulation_end() {
@@ -407,16 +369,11 @@ void emulation_end() {
     javaVM->AttachCurrentThread(&env, NULL);
     jmethodID method = env->GetMethodID(activityClass, "emulationEnd", "()Ljava/lang/String;");
     jstring s = (jstring) env->CallObjectMethod(activityObj, method);
-    jboolean isCopy;
-    const char *res = env->GetStringUTFChars(s, &isCopy);
-    env->DeleteLocalRef(s);
+    release_java_string(env, s);
 }
 
 void on_render() {
-    ImGuiIO &io = ImGui::GetIO();
-    io.KeysDown[SDL_SCANCODE_BACKSPACE] = 0;
-    io.KeysDown[SDL_SCANCODE_RETURN] = 0;
-    io.KeysDown[SDL_SCANCODE_DELETE] = 0;
+    // Before: release of BACKSPACE/RETURN/DELETE forced every frame (the old backend lost their key up)
 }
 
 void on_font_change() {
