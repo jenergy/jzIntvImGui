@@ -769,9 +769,7 @@ static bool draw_component(int component_type,
                 string ref2 = reference;
                 trim(ref2);
                 string selected_item = browse_item(canonical_path_formatted, ref2.c_str(), directory, filter_descriptions, filter_extensions, numFilters);
-#ifndef WIN32
                 app_config_struct.dialog_reference = reference;
-#endif
                 free(canonical_path_formatted);
                 trim(selected_item);
                 if (!selected_item.empty()) {
@@ -1685,7 +1683,6 @@ static void on_configuration_window_close(bool save, bool *refresh_for_text) {
     gui_util_str.reset_backup_data = true;
 }
 
-#ifndef WIN32
 #include <ImGuiFileDialog.h>
 bool check_back_config_window() {
      if (gui_util_str.show_config_window) {
@@ -1699,15 +1696,6 @@ bool check_back_config_window() {
      }
     return false;
 }
-#else
-bool check_back_config_window() {
-    if (gui_util_str.show_config_window) {
-        on_configuration_window_close(false, NULL);
-        return true;
-    }
-    return false;
-}
-#endif
 
 bool wait_for_click_to_reopen_keyb = false;
 

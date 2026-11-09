@@ -30,9 +30,8 @@
 
 #ifdef WIN32
 #include <direct.h>
-#else
-#include <sys/stat.h>
 #endif
+#include <sys/stat.h>
 
 #define VERSION "2.3.7"
 #define EMBEDDED_JZINTV_VERSION "jzintv-20200712"

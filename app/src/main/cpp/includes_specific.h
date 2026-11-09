@@ -1,6 +1,4 @@
-#ifndef WIN32
 #include <ImGuiFileDialog.h>
-#endif
 
 #if defined(WIN32) || defined(LINUX)
 #include <unistd.h>

@@ -172,102 +172,8 @@ char *normalize_path(const char *path, bool is_directory) {
     return val;
 }
 
-#ifdef WIN32
-
-#include <windows.h>
-#include <shellapi.h>
-
-// Uncomment if DLL is not available
-#include <shlobj.h>
-//static int CALLBACK BrowseCallbackProc(HWND hwnd, UINT uMsg, LPARAM lParam, LPARAM lpData) {
-//    if (uMsg == BFFM_INITIALIZED) {
-//        std::string tmp = (const char *) lpData;
-//        std::cout << "path: " << tmp << std::endl;
-//        SendMessage(hwnd, BFFM_SETSELECTION, TRUE, lpData);
-//    }
-//
-//    return 0;
-//}
-//
-//int browse_folder(const char *initial_folder, char *selected) {
-//    TCHAR path[MAX_PATH];
-//
-//    BROWSEINFO bi = {0};
-//    bi.lpszTitle = ("Browse for folder...");
-//    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_USENEWUI;
-//    bi.lpfn = BrowseCallbackProc;
-//    bi.lParam = (LPARAM) initial_folder;
-//
-//    LPITEMIDLIST pidl = SHBrowseForFolder(&bi);
-//
-//    if (pidl != 0) {
-//        //get the name of the folder and put it in path
-//        SHGetPathFromIDList(pidl, path);
-//
-//        //free memory used
-//        IMalloc *imalloc = 0;
-//        if (SUCCEEDED(SHGetMalloc(&imalloc))) {
-//            imalloc->Free(pidl);
-//            imalloc->Release();
-//        }
-//
-//        strcpy(selected, path);
-//        return 0;
-//    }
-//
-//    return 1;
-//}
-//
-//// Returns an empty string if dialog is canceled
-//int openfilename(const char *initial_folder, char *selected, char **filter_descriptions, char **filter_extensions, int numFilters) {
-//
-//    OPENFILENAME ofn;
-//    char fileName[MAX_PATH] = "";
-//    ZeroMemory(&ofn, sizeof(ofn));
-//
-//    ofn.lStructSize = sizeof(OPENFILENAME);
-//    ofn.hwndOwner = NULL;
-//    ofn.lpstrInitialDir = initial_folder;
-//
-//    // Filters management
-//    string oss;
-//    for (int i = 0; i < numFilters; i++) {
-//        oss.append(filter_descriptions[i]).append(" (").append(filter_extensions[i]).append(")");
-//        oss.push_back('\0');
-//        oss.append(filter_extensions[i]);
-//        oss.push_back('\0');
-//    }
-//
-//    if (numFilters > 0) {
-//        ofn.lpstrFilter = oss.c_str();
-//    }
-//
-//    ofn.lpstrFile = fileName;
-//    ofn.nMaxFile = MAX_PATH;
-//    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
-//    ofn.lpstrDefExt = "";
-//
-//    int res = 1;
-//    if (GetOpenFileName(&ofn)) {
-//        res = 0;
-//        strcpy(selected, fileName);
-//    }
-//
-//    return res;
-//}
-
-// Gestione dialog con Dll
-#include "WinDialog.h"
-
-int browse_folder(const char *initial_folder, char *selected) {
-    openDialog(initial_folder, selected, NULL, true);
-}
-
-int openfilename(const char *initial_folder, char *selected, char **filter_descriptions, char **filter_extensions, int numFilters) {
-    openDialog(initial_folder, selected, NULL, false, filter_descriptions, filter_extensions, numFilters);
-}
-
-#else
+// File and folder dialogs: ImGuiFileDialog on every platform. Before, Windows used WinDialog.dll (own project,
+// native dialogs; browse_folder()/openfilename() had no return value there).
 #include <ImGuiFileDialog.h>
 
 // Opens the file dialog (ImGuiFileDialog >= 0.6): modal, only the "name" column, no "create directory" button.
@@ -309,8 +215,6 @@ int openfilename(const char *initial_folder, char *selected, char **filter_descr
     open_file_dialog("Choose File", filters.empty() ? "All files (*.*){.*}" : filters.c_str(), init_folder);
     return res;
 }
-
-#endif
 
 std::string browse_item(std::string saved_path, const char *restore, bool directory, char **filter_descriptions, char **filter_extensions, int numFilters) {
     char selected[PATH_MAX];

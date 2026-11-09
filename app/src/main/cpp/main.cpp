@@ -415,6 +415,20 @@ static void step_loading(int w, int h) {
     }
 }
 
+// True if the entry of a folder listing is a folder. d_type is not in MinGW-w64's dirent (Windows), and on Linux it
+// can be DT_UNKNOWN on some file systems: then stat() decides.
+static bool is_folder_entry(const char *folder, struct dirent *entry) {
+#ifdef _DIRENT_HAVE_D_TYPE
+    if (entry->d_type != DT_UNKNOWN) {
+        return entry->d_type == DT_DIR;
+    }
+#endif
+    char path[FILENAME_MAX];
+    snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_struct_t *roms_list_struct_ptr, vector<rom_config_struct_t> roms_config, bool hide_unavailable) {
 
     // Non troppo corretto funzionalmente...
@@ -453,7 +467,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
 
         while ((Dirent = readdir(dir)) != nullptr) {
             step_loading(w, h);
-            if (Dirent->d_type == DT_DIR && strcmp(Dirent->d_name, ".")) {
+            if (is_folder_entry(roms_list_struct_ptr->folder, Dirent) && strcmp(Dirent->d_name, ".")) {
             } else {
                 if (strlen(Dirent->d_name) < 4) continue;
                 p = Dirent->d_name + (strlen(Dirent->d_name) - 4);
@@ -1533,7 +1547,6 @@ static int start_gui() {
             if (app_config_struct.dialog_reference == nullptr) {
                 show_configuration_window(&refresh_for_text);
             }
-#ifndef WIN32
             else {
 #ifdef __ANDROID__
                 if (!is_memory_empty(app_config_struct.internal_sd_path)) {
@@ -1580,7 +1593,6 @@ static int start_gui() {
                 ImGui::PopStyleColor();
                 Pop_buttons_size();
             }
-#endif
         }
         /////// Demo Window ////////////////////////
         if (gui_util_str.show_demo_window) {

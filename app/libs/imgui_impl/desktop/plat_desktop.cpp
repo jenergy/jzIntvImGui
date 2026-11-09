@@ -245,19 +245,8 @@ int get_default_buttons_size() {
     return 22;
 }
 
-#ifdef WIN32
-
-#include "winuser.h"
-#include "shellapi.h"
-
-void openUrl(string url) {
-    ShellExecute(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
-}
-
-#else
-
-// Linux: SDL_OpenURL() (SDL >= 2.0.14) opens the system web browser. Before, the links of the "About" tab did
-// nothing on Linux (point 1 of the todo list).
+// SDL_OpenURL() (SDL >= 2.0.14) opens the system web browser, on Windows and on Linux. Before, Windows used
+// ShellExecute() and on Linux the links of the "About" tab did nothing (point 1 of the todo list).
 void openUrl(string url) {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
     if (SDL_OpenURL(url.c_str()) != 0) {
@@ -267,8 +256,6 @@ void openUrl(string url) {
     Log(LOG_INFO) << "Unable to open url " << url << ": SDL older than 2.0.14";
 #endif
 }
-
-#endif
 
 void custom_show_message(string message) {
     Log(LOG_INFO) << message;

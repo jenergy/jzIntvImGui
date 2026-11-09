@@ -237,21 +237,15 @@ if (NOT ANDROID)
     endif ()
 endif ()
 
-if (WIN32)
-    ################
-    #  DLL_Dialog  #
-    ################
-    set(DLL_DIALOG_FOLDER_STRING WinDialog/Release)
-    set(DLL_DIALOG_DIR ${LIBS_FOLDER}/${DLL_DIALOG_FOLDER_STRING})
-    link_directories(${DLL_DIALOG_DIR})
-    list(APPEND TARGET_LINK_LIBRARIES WinDialog.dll)
-else ()
-    set(IMGUI_FILE_DIALOG_FOLDER_STRING ImGuiFileDialog)
-    set(IMGUI_FILE_DIALOG_DIR ${LIBS_FOLDER}/${IMGUI_FILE_DIALOG_FOLDER_STRING})
-    file(GLOB IMGUI_FILE_DIALOG_FILES ${IMGUI_FILE_DIALOG_DIR}/*.cpp )
-    include_directories(${IMGUI_FILE_DIALOG_DIR})
-    list(APPEND SOURCE_FILES ${IMGUI_FILE_DIALOG_FILES})
-endif ()
+#####################
+#  ImGuiFileDialog  #
+#####################
+# File and folder dialogs on every platform (before, Windows used WinDialog.dll)
+set(IMGUI_FILE_DIALOG_FOLDER_STRING ImGuiFileDialog)
+set(IMGUI_FILE_DIALOG_DIR ${LIBS_FOLDER}/${IMGUI_FILE_DIALOG_FOLDER_STRING})
+file(GLOB IMGUI_FILE_DIALOG_FILES ${IMGUI_FILE_DIALOG_DIR}/*.cpp )
+include_directories(${IMGUI_FILE_DIALOG_DIR})
+list(APPEND SOURCE_FILES ${IMGUI_FILE_DIALOG_FILES})
 
 ###########
 #  Global #
@@ -262,10 +256,9 @@ if (ANDROID)
 else ()
     add_executable(jzIntvImGui ${SOURCE_FILES} configuration_window.cpp)
     if (WIN32)
-        add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DLL_DIALOG_DIR}/WinDialog.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
-        add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBS_FOLDER}/Win32/zlib1.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
-        add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBS_FOLDER}/Win32/libstdc++-6.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
-        add_custom_command(TARGET jzIntvImGui POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBS_FOLDER}/Win32/libgcc_s_dw2-1.dll" $<TARGET_FILE_DIR:jzIntvImGui>)
+        # MinGW: libgcc, libstdc++ and winpthread linked statically, so jzIntvImGui.exe needs no DLL of the compiler
+        # (before: libstdc++-6.dll, libgcc_s_dw2-1.dll, zlib1.dll, libpng16-16.dll and WinDialog.dll next to the exe)
+        set_target_properties(jzIntvImGui PROPERTIES LINK_FLAGS "-static")
     endif ()
 endif ()
 
