@@ -534,11 +534,13 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     window_size_vec.y = act_window_height / 3;
     ImGui::SetNextWindowPos(ImVec2(act_window_width / 4, act_window_height / 3));
     ImGui::SetNextWindowSize(window_size_vec, ImGuiCond_Always);
-    ImGui::OpenPopup(p->title);
+    ImGui::OpenPopup(p->title); // called every frame: Dear ImGui keeps the already open popup open
     ImGuiWindowFlags flags = get_window_flags(true, true, true, false);
-    flags |= ImGuiWindowFlags_Popup;
-    flags |= ImGuiWindowFlags_Modal;
-    ImGui::Begin(p->title, nullptr, flags);
+    // A popup must be begun with BeginPopupModal() and closed with EndPopup(). Before: Begin() with
+    // ImGuiWindowFlags_Popup | ImGuiWindowFlags_Modal and End(), which Dear ImGui 1.93 refuses (assertion).
+    if (!ImGui::BeginPopupModal(p->title, nullptr, flags)) {
+        return false;
+    }
 
     // Messages
     ImGui::BeginChild("messagesPopup", ImVec2{0, window_size_vec.y - app_config_struct.buttons_size - 3 * gui_util_str.border.y});
@@ -562,7 +564,7 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     Pop_buttons_size();
     ImGui::EndChild();
     ImGui::SetItemDefaultFocus();
-    ImGui::End();
+    ImGui::EndPopup();
     return res;
 }
 
