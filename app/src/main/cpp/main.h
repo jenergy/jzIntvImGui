@@ -476,7 +476,6 @@ extern bool exist_folder(string pathname);
 extern char *get_file_name(string pathname);
 extern bool copy_file(string source, string destination);
 extern std::string browse_item(std::string saved_path, const char *restore, bool directory, char **filter_descriptions = NULL, char **filter_extensions = NULL, int numFilters = 0);
-extern std::string exec(const char* cmd);
 extern std::string get_formatted_path(const char* path, bool keep_final_slash = false);
 
 // Images

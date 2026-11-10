@@ -83,7 +83,7 @@ SDL_Surface *load_surface_from_file(const char *filename) {
 static void load_image(struct app_config_struct_t *app_conf, GLuint *out_texture, int *width, int *height, char *file_name) {
     char buf[FILENAME_MAX];
     *out_texture = 0;
-    sprintf(buf, "%s%s/%s", app_conf->resource_folder_absolute_path, "Images", file_name);
+    snprintf(buf, sizeof(buf), "%s%s/%s", app_conf->resource_folder_absolute_path, "Images", file_name);
     if (!exist_file(buf)) {
         ADD_WARNING("Unable to find asset file: " << buf);
     } else {
@@ -201,7 +201,7 @@ void manage_image_window(ImVec2 size,
             char *act_image_ptr = is_screenshot ? roms_list_struct->list[rom_index_selected].image_file_name : roms_list_struct->list[rom_index_selected].box_file_name;
             if (act_image_ptr != NULL) {
                 char complete_filename[FILENAME_MAX];
-                sprintf(complete_filename, "%s%s/%s", app_config_struct->resource_folder_absolute_path, sub_folder,
+                snprintf(complete_filename, sizeof(complete_filename), "%s%s/%s", app_config_struct->resource_folder_absolute_path, sub_folder,
                         (is_screenshot ? roms_list_struct->list[rom_index_selected].image_file_name : roms_list_struct->list[rom_index_selected].box_file_name));
                 if (exist_file(complete_filename)) {
                     bool res = LoadTextureFromFile(complete_filename, &game_image_texture, &game_image_width, &game_image_height);

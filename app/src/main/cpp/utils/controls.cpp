@@ -1743,7 +1743,7 @@ static SDL_Texture *IMG_LoadTexture_custom(SDL_Renderer *renderer, const char *f
 static SDL_Texture *get_texture(const char *file, SDL_Renderer *renderer, int alpha) {
     char buf[FILENAME_MAX];
     SDL_Texture *res = nullptr;
-    sprintf(buf, "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Images/Controls", file);
+    snprintf(buf, sizeof(buf), "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Images/Controls", file);
     if (!exist_file(buf)) {
         ADD_POPUP("File not found", "File not found:'" << file << "'");
     } else {

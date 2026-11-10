@@ -245,7 +245,7 @@ static void load_configuration() {
     app_config_struct_t *app_conf = &app_config_struct;
     apply_default_settings();
 
-    sprintf(properties_file_name, "%s%s", app_conf->root_folder_for_configuration, "jzIntvImGui.ini");
+    snprintf(properties_file_name, sizeof(properties_file_name), "%s%s", app_conf->root_folder_for_configuration, "jzIntvImGui.ini");
     // A save stopped between removing the old ini and renaming the new one (see write_file_ini()) leaves only the
     // complete "<ini>.tmp": take it
     const string tmp_ini = string(properties_file_name) + ".tmp";
@@ -502,7 +502,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                 if ((*p) != '.')continue;
 
                 char complete_filename[FILENAME_MAX];
-                sprintf(complete_filename, "%s/%s", roms_list_struct_ptr->folder, Dirent->d_name);
+                snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct_ptr->folder, Dirent->d_name);
                 uint32_t crc32 = file_crc32(complete_filename);
 
                 if (crc32 == app_conf->execBinCrc32) {
@@ -815,7 +815,7 @@ static void load_custom_font() {
     if (strcmp(app_config_struct.font_filename, "")) {
         ImGuiIO &io = ImGui::GetIO();
         char fileName[FILENAME_MAX];
-        sprintf(fileName, "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Fonts", app_config_struct.font_filename);
+        snprintf(fileName, sizeof(fileName), "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Fonts", app_config_struct.font_filename);
         if (!exist_file(fileName)) {
             ADD_POPUP("Font not found", "Unable to find font file specified in ini file: " << fileName);
         } else {
@@ -1272,7 +1272,7 @@ bool start_emulation(int index) {
         data = get_keyboard_hack_file(index, nullptr);
         if (!is_memory_empty(data)) {
             char file_hack[FILENAME_MAX];
-            sprintf(file_hack, "%sConfigs/%s", app_config_struct.resource_folder_absolute_path, data);
+            snprintf(file_hack, sizeof(file_hack), "%sConfigs/%s", app_config_struct.resource_folder_absolute_path, data);
             if (!exist_file(file_hack)) {
                 ADD_POPUP("File not found", "Cannot find specified hack file:\n\n" << file_hack << "\n\nCheck resources path or fix property file.");
                 return false;
@@ -1285,7 +1285,7 @@ bool start_emulation(int index) {
         data = get_palette_file(index, nullptr);
         if (!is_memory_empty(data)) {
             char file_palette[FILENAME_MAX];
-            sprintf(file_palette, "%sConfigs/%s", app_config_struct.resource_folder_absolute_path, data);
+            snprintf(file_palette, sizeof(file_palette), "%sConfigs/%s", app_config_struct.resource_folder_absolute_path, data);
             if (!exist_file(file_palette)) {
                 ADD_POPUP("File not found", "Cannot find specified palette file:\n\n" << file_palette << "\n\nCheck resources path or fix property file.");
                 return false;

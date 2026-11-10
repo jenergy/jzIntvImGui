@@ -7,6 +7,9 @@
 #include <memory>
 #include <stdexcept>
 #include <array>
+#ifdef WIN32
+#include <windows.h> // GetFullPathNameA, GetShortPathNameA
+#endif
 
 bool exist_file(const char *fileName) {
     std::ifstream infile(fileName);
@@ -53,10 +56,10 @@ char *get_absolute_path(const char *original_root_path, const char *append_path,
 
     if (!is_path_free) {
         if (normalized_append_path[0] == '/') {
-            char tmp[FILENAME_MAX];
-            memcpy(tmp, &normalized_append_path[1], strlen(normalized_append_path));
+            // was copied into a buffer of FILENAME_MAX chars (260 on Windows) with no check
+            char *tmp = strdup(&normalized_append_path[1]);
             free(normalized_append_path);
-            normalized_append_path = strdup(tmp);
+            normalized_append_path = tmp;
         }
 
         if (strlen(normalized_append_path) >= 2 && normalized_append_path[0] == '.' && normalized_append_path[1] == '.') {
@@ -86,11 +89,10 @@ char *get_absolute_path(const char *original_root_path, const char *append_path,
                 }
             }
         }
-        char complete_path[FILENAME_MAX];
-        sprintf(complete_path, "%s%s", prefix, normalized_append_path);
+        std::string complete_path = std::string(prefix) + normalized_append_path; // was a char[FILENAME_MAX] with sprintf
         free(prefix);
 
-        const std::vector<std::string> &vec = split(complete_path, "/", false);
+        const std::vector<std::string> &vec = split(complete_path.c_str(), "/", false);
         int max = vec.size();
 
         std::vector<int> vecInt;
@@ -238,46 +240,32 @@ void create_folder(string folder) {
 
 std::string get_formatted_path(const char* path, bool keep_final_slash) {
 #ifdef WIN32
-    string dos_command = "for %f in (\"";
-    dos_command.append(path);
-    dos_command.append("\") do @echo %~sf");
-
-    string res = exec(dos_command.c_str());
-
-    int len = res.length();
-    const char *resc = res.c_str();
-    while (resc[len - 1] == '\n' || resc[len - 1] == '\r') {
-        res.pop_back();
-        len = res.length();
-        resc = res.c_str();
-    }
-
-    if (!keep_final_slash) {
-        len = res.length();
-        resc = res.c_str();
-        while (resc[len - 1] == '/' || resc[len - 1] == '\\') {
-            res.pop_back();
-            len = res.length();
-            resc = res.c_str();
+    // Full path in the short 8.3 form (no spaces, for the command line of jzintv), from the Windows API: the same as
+    // "%~sf" of cmd. Before, cmd was started with popen() for every path ("for %f in (...) do @echo %~sf") and an empty
+    // output was read before its start. A path that does not exist keeps its long form.
+    string res = path;
+    std::replace(res.begin(), res.end(), '/', '\\');
+    DWORD len = GetFullPathNameA(res.c_str(), 0, NULL, NULL);
+    if (len > 0) {
+        std::vector<char> full(len);
+        if (GetFullPathNameA(res.c_str(), len, full.data(), NULL) > 0) {
+            res = full.data();
         }
     }
-
-    std::replace(res.begin(), res.end(), '/', '\\');
+    len = GetShortPathNameA(res.c_str(), NULL, 0);
+    if (len > 0) {
+        std::vector<char> short_path(len);
+        if (GetShortPathNameA(res.c_str(), short_path.data(), len) > 0) {
+            res = short_path.data();
+        }
+    }
+    if (!keep_final_slash) {
+        while (!res.empty() && res.back() == '\\') {
+            res.pop_back();
+        }
+    }
     return res;
 #else
     return path;
 #endif
-}
-
-std::string exec(const char* cmd) {
-    std::array<char, 128> buffer;
-    std::string result;
-    std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd, "r"), pclose);
-    if (!pipe) {
-        throw std::runtime_error("popen() failed!");
-    }
-    while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-        result += buffer.data();
-    }
-    return result;
 }
