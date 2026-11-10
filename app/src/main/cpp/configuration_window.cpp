@@ -850,6 +850,12 @@ static bool draw_component(int component_type,
         ImGui::PopStyleColor();
     }
 
+    // Dear ImGui >= 1.89 stops the debug builds at EndChild() if the last SetCursorPos() is not followed by an item
+    // (portrait, "Use global" checked and Reset hidden: nothing after the checkbox). The Dummy grows the child up to
+    // the cursor, as SetCursorPos() itself did in Dear ImGui 1.84.
+    if (ImGui::GetCurrentWindowRead()->DC.IsSetPos) {
+        ImGui::Dummy(ImVec2(0, 0));
+    }
     Pop_buttons_size();
     ImGui::EndChild();
     return res;
