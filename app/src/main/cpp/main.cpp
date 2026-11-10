@@ -1576,7 +1576,9 @@ static int start_gui() {
     /////////////////////////////////////////////////////////
     ///////////// Start jzintvGui ///////////////////////////
     /////////////////////////////////////////////////////////
-    memset(&roms_list_struct, 0, sizeof(roms_list_struct_t));
+    // Zeroes and an empty list. Was memset(): undefined on a struct with a std::vector (it worked only while the vector
+    // was empty, made of null pointers)
+    roms_list_struct = roms_list_struct_t{};
 
     // Main loop
     while (true) {
