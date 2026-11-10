@@ -540,28 +540,25 @@ static void get_value_from_ini(char *line, char *buf) {
     }
 }
 
+// The key is "custom_command_<n>", n from 1 to MAX_CUSTOM_COMMANDS. Before, the digits were copied into a buffer of 5
+// chars with no check ("custom_command_12345" overflowed it, "custom_command" copied a negative size) and n = 0 gave
+// the index -1 (written before the start of the vector).
 static int get_custom_command_index(char *key) {
-    char subbuff[5];
-    int start_offs = strlen(CUSTOM_COMMAND_OPTION) + 1;
-    int num_chars = strlen(key) - start_offs;
-    memcpy(subbuff, &key[start_offs], num_chars);
-    subbuff[num_chars] = 0;
-    int res = -1;
-    bool error = false;
-    try {
-        res = string_to_int(subbuff) - 1;
-        if (res >= MAX_CUSTOM_COMMANDS) {
+    string number = key + strlen(CUSTOM_COMMAND_OPTION); // key starts with CUSTOM_COMMAND_OPTION
+    uint32_t n = 0;
+    bool error = number.length() < 2 || number[0] != '_';
+    if (!error) {
+        try {
+            n = string_to_int(&number[1]);
+        }
+        catch (...) {
             error = true;
         }
     }
-    catch (...) {
-        error = true;
-    }
-    if (error) {
+    if (error || n < 1 || n > MAX_CUSTOM_COMMANDS) {
         THROW_BY_STREAM("Error, custom command index must be between 1 and " << MAX_CUSTOM_COMMANDS << ": " << key);
-        res = -1;
     }
-    return res;
+    return (int) n - 1;
 }
 
 static void add_custom_command(vector<string> *cc_vec_ptr, char *key, char *command) {
@@ -1007,14 +1004,20 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
     }
     // ini_data (from ImFileLoadToMemory) is NOT null-terminated: copy exactly ini_size bytes.
     // Before, 'string buffer = ini_data' read past the end of the buffer until it met a 0.
-    string buffer(ini_data, ini_size);
-    char *buf = strdup(buffer.c_str());
+    // All the bytes are copied, also after a 0 inside the file (damaged ini): before, strdup() stopped at the first 0
+    // and the lines after it were read and written past the end of the copy.
+    char *buf = (char *) malloc(ini_size + 1);
+    memcpy(buf, ini_data, ini_size);
+    buf[ini_size] = 0;
     char *const buf_end = buf + ini_size;
 
     uint32_t act_crc_32 = -1;
-    char section[100];
-    char key[100];
-    char value[5000]; // Enough ??
+    // section, key and value are pieces of one line: with the size of the whole ini they always fit (before, buffers of
+    // 100, 100 and 5000 chars on the stack, overflowed by a longer line)
+    vector<char> section_buffer(ini_size + 1), key_buffer(ini_size + 1), value_buffer(ini_size + 1);
+    char *section = section_buffer.data();
+    char *key = key_buffer.data();
+    char *value = value_buffer.data();
     char *line_end = NULL;
     struct rom_config_struct_t *act_rom_config = NULL;
     Control *act_control = NULL;
@@ -1055,11 +1058,20 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
                             free(actual_section);
                         }
                         actual_section = strdup(section);
+                        // the keys of a game or of a control must follow its own section
+                        act_rom_config = NULL;
+                        act_control = NULL;
+                    } else if (actual_section == NULL) {
+                        THROW_BY_STREAM("Section before [" GENERAL_SECTION "], [" CONTROLS_SECTION "] and [" GAMES_SECTION "]");
                     } else {
                         // Sub Section of actual section
                         if (!strcmp(actual_section, GAMES_SECTION)) {
+                            // As for the controls, the keys of a wrong game section are skipped (before, they went to
+                            // the previous game)
+                            skip_section = true;
                             act_crc_32 = hex_to_uint32(section);
                             act_rom_config = add_new_game_by_crc32(act_crc_32);
+                            skip_section = false;
                         } else if (!strcmp(actual_section, CONTROLS_SECTION)) {
                             skip_section = true;
                             act_control = add_new_delta_default_control_by_undecoded_event(section);
@@ -1078,11 +1090,17 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
                     if (is_empty_value) {
                         THROW_BY_STREAM("Empty value in property file");
                     }
+                    if (actual_section == NULL) {
+                        THROW_BY_STREAM("Key before [" GENERAL_SECTION "], [" CONTROLS_SECTION "] and [" GAMES_SECTION "]");
+                    }
                     if (!strcmp(actual_section, GENERAL_SECTION)) {
                         if (!set_general_value(key, value, app_conf)) {
                             THROW_BY_STREAM("Invalid key");
                         }
                     } else if (!strcmp(actual_section, GAMES_SECTION)) {
+                        if (act_rom_config == NULL) {
+                            THROW_BY_STREAM("Key outside a game section");
+                        }
                         bool is_game_key = set_game_value(key, value, act_rom_config);
                         if (!is_game_key) {
                             // Override dei controls per i singoli giochi
@@ -1091,6 +1109,9 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
                             }
                         }
                     } else if (!strcmp(actual_section, CONTROLS_SECTION)) {
+                        if (act_control == NULL) {
+                            THROW_BY_STREAM("Key outside a control section");
+                        }
                         if (!set_control_value(key, value, act_control)) {
                             THROW_BY_STREAM("Invalid key or value");
                         }

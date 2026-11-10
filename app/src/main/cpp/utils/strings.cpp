@@ -265,8 +265,9 @@ uint32_t string_to_int(char *val) {
     if (*q == '-') {
         THROW_BY_STREAM("Error converting to int (string_to_int): negative value");
     }
-    uint32_t res = strtoul(q, &p, 10);
-    if (*p != 0) {
+    // 64 bits and a check of the range: before, a number over 32 bits was cut (4294967297 was read as 1)
+    unsigned long long res = strtoull(q, &p, 10);
+    if (*p != 0 || res > UINT32_MAX) {
         THROW_BY_STREAM("Error converting to int (string_to_int): '" << val << "'");
     }
     int len = strlen_trim(val);
@@ -283,7 +284,7 @@ bool string_to_bool(char *val) {
     if (val == NULL) {
         THROW_BY_STREAM("Error converting to bool (string_to_bool): empty value");
     }
-    uint32_t res = strtoul(q, &p, 10);
+    unsigned long long res = strtoull(q, &p, 10); // 64 bits: before, 4294967297 was cut to 1 (true)
     if (*p != 0) {
         THROW_BY_STREAM("Error converting to bool (string_to_bool): '" << val << "'");
     }
@@ -310,18 +311,12 @@ uint32_t hex_to_uint32(char *val) {
 
     char *p = NULL;
     char *q = val + 2;
-    strtoul(q, &p, 16);
-    if (val == NULL) {
-        THROW_BY_STREAM("Error converting to int (hex_to_uint32): empty value");
-    }
-    if (*p != 0) {
+    // 64 bits and a check of the range: before, a number over 32 bits ("0x" and 300 digits in a damaged ini) was
+    // accepted and read with a stringstream that failed
+    unsigned long long res = strtoull(q, &p, 16);
+    if (p == q || *p != 0 || res > UINT32_MAX) {
         THROW_BY_STREAM("Error converting to int (hex_to_uint32): '" << val << "'");
     }
-
-    uint32_t res;
-    std::stringstream ssh;
-    ssh << std::hex << val;
-    ssh >> res;
-    return res;
+    return (uint32_t) res;
 }
 
