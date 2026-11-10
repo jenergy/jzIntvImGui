@@ -61,8 +61,8 @@ static char * release(void)
 {
     static char buf[32];
 
-    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit 733a0dd) */
-    snprintf(buf, 32, "%s", "20200822-mod-733a0dd");
+    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit ea0bcbb) */
+    snprintf(buf, 32, "%s", "20200822-mod-ea0bcbb");
 
     return buf;
 }
@@ -755,15 +755,45 @@ void dump_state(void)
  * ============================================================================
  */
 
+/* ------------------------------------------------------------------------ */
+/*  Save-state file format.  The file starts with a header that load_dump() */
+/*  checks BEFORE touching the machine: a file of another format (also the  */
+/*  files without header written before 2026-11-11, "format 1"), of another */
+/*  game or cut short is refused, and the running game goes on untouched.   */
+/*  Change SAVESTATE_VERSION whenever the data written below changes.       */
+/* ------------------------------------------------------------------------ */
+#define SAVESTATE_MAGIC   "JZINTVSS"
+#define SAVESTATE_VERSION (2u)
+
+typedef struct savestate_hdr
+{
+    char        magic[8];   /* SAVESTATE_MAGIC, no terminator               */
+    uint32_t    version;    /* SAVESTATE_VERSION                            */
+    uint32_t    rom_crc;    /* CRC-32 of the game file                      */
+    uint32_t    size;       /* Size of the whole file, header included      */
+} savestate_hdr_t;
+
+/* CRC-32 of the running game's file, computed again when the game changes  */
+/* (the same process may run many games, e.g. inside a frontend).            */
+static uint32_t savestate_rom_crc(void)
+{
+    static uint32_t crc = 0;
+    static char crc_fn[1024] = "";
+    const char *const fn = intv.fn_game ? intv.fn_game : "";
+
+    if (strcmp(crc_fn, fn))
+    {
+        crc = *fn ? file_crc32(fn) : 0;
+        snprintf(crc_fn, sizeof(crc_fn), "%s", fn);
+    }
+    return crc;
+}
+
 /* Path for the save-state file: $JZINTV_SAVESTATE if set, else "dump.sav".
  * altname!=0 selects a ".chk" companion file (debug verification only). */
 static const char *savestate_path(int altname)
 {
     static char buf[1200], def[1200];
-    static uint32_t crc;
-    static int have_crc = 0;
-    /* jzIntvImGui: many games in the same process: the CRC is of THIS ROM */
-    static char crc_fn[1024] = "";
     /* Priority: 1) $JZINTV_SAVESTATE = explicit full path override.            */
     const char *base = getenv("JZINTV_SAVESTATE");
     if (!base || !*base)
@@ -779,11 +809,7 @@ static const char *savestate_path(int altname)
             /*   3) <ROM's directory>/<crc>.sav  (desktop default)              */
             const char *dir = getenv("JZINTV_SAVEDIR");
             char dbuf[1024];
-            if (!have_crc || strcmp(crc_fn, fn))
-            {
-                crc = file_crc32(fn); have_crc = 1;
-                snprintf(crc_fn, sizeof(crc_fn), "%s", fn);
-            }
+            const uint32_t crc = savestate_rom_crc();
             if (dir && *dir)
                 snprintf(dbuf, sizeof(dbuf), "%s", dir);
             else
@@ -825,6 +851,14 @@ void save_state(int altname)
 
 		return;
     }
+
+    /* Header: its size field is written again once the file is complete.  */
+    savestate_hdr_t hdr;
+    memset(&hdr, 0, sizeof(hdr));
+    memcpy(hdr.magic, SAVESTATE_MAGIC, sizeof(hdr.magic));
+    hdr.version = SAVESTATE_VERSION;
+    hdr.rom_crc = savestate_rom_crc();
+    fwrite(&hdr, sizeof(hdr), 1, f);
 
     char phase[7];
     memcpy(phase, "phase_1", sizeof(phase));
@@ -1022,10 +1056,12 @@ void save_state(int altname)
     for (i=0; i<192*224 /32; i++) {
         fwrite(&intv.stic.mpl_pri[i], sizeof(intv.stic.mpl_pri[i]), 1, f);
     }
-    for (i=0; i<192*224 / 8; i++) {
+    /* xbt_img/xbt_bmp are 192x112 (format 1 wrote them as 192x224, past   */
+    /* the end of the arrays).                                              */
+    for (i=0; i<192*112 / 8; i++) {
         fwrite(&intv.stic.xbt_img[i], sizeof(intv.stic.xbt_img[i]), 1, f);
     }
-    for (i=0; i<192*224 /32; i++) {
+    for (i=0; i<192*112 /32; i++) {
         fwrite(&intv.stic.xbt_bmp[i], sizeof(intv.stic.xbt_bmp[i]), 1, f);
     }
     for (i=0; i<192*224 / 8; i++) {
@@ -1163,7 +1199,15 @@ void save_state(int altname)
     // Write periph's notion of 'now'
     fwrite(&intv.intv->periph.now, sizeof(intv.intv->periph.now), 1, f);
 
-    fclose(f);
+    /* Complete the header with the size of the file. */
+    hdr.size = (uint32_t)ftell(f);
+    fseek(f, 0, SEEK_SET);
+    fwrite(&hdr, sizeof(hdr), 1, f);
+
+    const int write_err = ferror(f);
+    if (fclose(f) || write_err)
+        jzp_printf("ERROR:  could not write the save state '%s'.\n",
+                   savestate_path(altname));
 #endif
 }
 
@@ -1228,6 +1272,36 @@ void load_dump()
         jzp_printf("couldn't open dump.sav.\n");
 
 		return;
+    }
+
+    /* -------------------------------------------------------------------- */
+    /*  Check the header before touching the machine.                       */
+    /* -------------------------------------------------------------------- */
+    {
+        savestate_hdr_t hdr;
+        const char *err = NULL;
+        long fsize;
+
+        fseek(f, 0, SEEK_END);
+        fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);
+
+        if (fread(&hdr, sizeof(hdr), 1, f) != 1 ||
+            memcmp(hdr.magic, SAVESTATE_MAGIC, sizeof(hdr.magic)))
+            err = "not a save state of this jzIntv (older format?)";
+        else if (hdr.version != SAVESTATE_VERSION)
+            err = "save state of another format version";
+        else if (hdr.rom_crc != savestate_rom_crc())
+            err = "save state of another game";
+        else if (fsize < 0 || (unsigned long)fsize != hdr.size)
+            err = "save state cut short or damaged";
+
+        if (err)
+        {
+            jzp_printf("Load refused: %s: %s\n", savestate_path(0), err);
+            fclose(f);
+            return;
+        }
     }
 
     /* Capture CURRENT machine time before loading, to rebase the state onto it. */
@@ -1432,10 +1506,10 @@ void load_dump()
     for (i=0; i<192*224 /32; i++) {
         fread(&intv.stic.mpl_pri[i], sizeof(intv.stic.mpl_pri[i]), 1, f);
     }
-    for (i=0; i<192*224 / 8; i++) {
+    for (i=0; i<192*112 / 8; i++) {
         fread(&intv.stic.xbt_img[i], sizeof(intv.stic.xbt_img[i]), 1, f);
     }
-    for (i=0; i<192*224 /32; i++) {
+    for (i=0; i<192*112 /32; i++) {
         fread(&intv.stic.xbt_bmp[i], sizeof(intv.stic.xbt_bmp[i]), 1, f);
     }
     for (i=0; i<192*224 / 8; i++) {
