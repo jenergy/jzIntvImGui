@@ -61,8 +61,8 @@ static char * release(void)
 {
     static char buf[32];
 
-    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit ea0bcbb) */
-    snprintf(buf, 32, "%s", "20200822-mod-ea0bcbb");
+    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit 8bc08d8) */
+    snprintf(buf, 32, "%s", "20200822-mod-8bc08d8");
 
     return buf;
 }
@@ -848,6 +848,7 @@ void save_state(int altname)
     {
         perror("fopen(\"dump.sav\", \"w\")");
         jzp_printf("couldn't open dump.sav.\n");
+        if (!altname) gfx_osd_message("SAVE FAILED", intv.grom_img);
 
 		return;
     }
@@ -1206,8 +1207,12 @@ void save_state(int altname)
 
     const int write_err = ferror(f);
     if (fclose(f) || write_err)
+    {
         jzp_printf("ERROR:  could not write the save state '%s'.\n",
                    savestate_path(altname));
+        if (!altname) gfx_osd_message("SAVE FAILED", intv.grom_img);
+    } else if (!altname)
+        gfx_osd_message("STATE SAVED", intv.grom_img);
 #endif
 }
 
@@ -1270,6 +1275,7 @@ void load_dump()
     {
         perror("fopen(\"dump.sav\", \"r\")");
         jzp_printf("couldn't open dump.sav.\n");
+        gfx_osd_message("NO SAVE STATE", intv.grom_img);
 
 		return;
     }
@@ -1279,7 +1285,7 @@ void load_dump()
     /* -------------------------------------------------------------------- */
     {
         savestate_hdr_t hdr;
-        const char *err = NULL;
+        const char *err = NULL, *osd = NULL;
         long fsize;
 
         fseek(f, 0, SEEK_END);
@@ -1288,17 +1294,27 @@ void load_dump()
 
         if (fread(&hdr, sizeof(hdr), 1, f) != 1 ||
             memcmp(hdr.magic, SAVESTATE_MAGIC, sizeof(hdr.magic)))
+        {
             err = "not a save state of this jzIntv (older format?)";
-        else if (hdr.version != SAVESTATE_VERSION)
+            osd = "LOAD REFUSED: OLD FORMAT";
+        } else if (hdr.version != SAVESTATE_VERSION)
+        {
             err = "save state of another format version";
-        else if (hdr.rom_crc != savestate_rom_crc())
+            osd = "LOAD REFUSED: OTHER VERSION";
+        } else if (hdr.rom_crc != savestate_rom_crc())
+        {
             err = "save state of another game";
-        else if (fsize < 0 || (unsigned long)fsize != hdr.size)
+            osd = "LOAD REFUSED: OTHER GAME";
+        } else if (fsize < 0 || (unsigned long)fsize != hdr.size)
+        {
             err = "save state cut short or damaged";
+            osd = "LOAD REFUSED: DAMAGED FILE";
+        }
 
         if (err)
         {
             jzp_printf("Load refused: %s: %s\n", savestate_path(0), err);
+            gfx_osd_message(osd, intv.grom_img);
             fclose(f);
             return;
         }
@@ -1661,6 +1677,7 @@ void load_dump()
     speed_resync(&(intv.speed));
 
 	jzp_printf("load ended\n");
+    gfx_osd_message("STATE LOADED", intv.grom_img);
 #endif
 }
 

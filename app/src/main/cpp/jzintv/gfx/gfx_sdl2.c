@@ -587,6 +587,65 @@ int gfx_check(int desire_x, int desire_y, int desire_bpp, int prescaler)
 /* ======================================================================== */
 /*  GFX_FLIP         -- Copy the texture to the display.                    */
 /* ======================================================================== */
+/* ======================================================================== */
+/*  GFX_OSD_DRAW     -- Draw the on-screen message (gfx_osd_message) at the */
+/*                      top of the game picture 'dest', as small as it can  */
+/*  be read: GROM font, each font pixel a square of s x s screen pixels     */
+/*  with s = picture height / 360 (at least 1), white on a dark box just    */
+/*  as big as the text.                                                     */
+/* ======================================================================== */
+LOCAL void gfx_osd_draw(SDL_Renderer *const rend, const SDL_Rect *const dest)
+{
+    const uint16_t *font = NULL;
+    const char *const msg = gfx_osd_text(&font);
+    if (!msg)
+        return;
+
+    const int s = dest->h >= 720 ? dest->h / 360 : 1;
+    int lines = 1, cols = 0, c = 0;
+    for (const char *p = msg; *p; p++)
+    {
+        if (*p == '\n') { lines++; c = 0; }
+        else if (++c > cols) cols = c;
+    }
+
+    const int pad = 2 * s;
+    const SDL_Rect box = { dest->x + (dest->w - cols * 8 * s) / 2 - pad,
+                           dest->y + pad,
+                           cols * 8 * s + 2 * pad, lines * 8 * s + 2 * pad };
+    SDL_SetRenderDrawBlendMode(rend, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(rend, 0, 0, 0, 192);
+    SDL_RenderFillRect(rend, &box);
+    SDL_SetRenderDrawBlendMode(rend, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(rend, 255, 255, 255, 255);
+
+    const char *p = msg;
+    for (int line = 0; line < lines; line++)
+    {
+        const char *const nl = strchr(p, '\n');
+        const int n = nl ? (int)(nl - p) : (int)strlen(p);
+        const int x0 = dest->x + (dest->w - n * 8 * s) / 2;
+        const int y0 = box.y + pad + line * 8 * s;
+
+        for (int i = 0; i < n; i++)
+        {
+            const int ch = (unsigned char)p[i];
+            if (ch < 0x20 || ch > 0x7E)     /* GROM cards 0-94 = ASCII 32-126 */
+                continue;
+            const uint16_t *const card = font + (ch - 0x20) * 8;
+            for (int row = 0; row < 8; row++)
+                for (int col = 0; col < 8; col++)
+                    if (card[row] & (0x80 >> col))
+                    {
+                        const SDL_Rect dot = { x0 + (i * 8 + col) * s,
+                                               y0 + row * s, s, s };
+                        SDL_RenderFillRect(rend, &dot);
+                    }
+        }
+        p += n + (nl ? 1 : 0);
+    }
+}
+
 #ifdef JZINTV_SPRINT
 /*  Sprint FPS fix: when set, gfx_flip crops the overscan border off the      */
 /*  native texture before the hardware upscale.  Enabled when -v (verbose).   */
@@ -671,6 +730,8 @@ LOCAL int gfx_flip(const gfx_t *const gfx)
         SDL_RenderCopy(rend, text, NULL,
                        gfx->scrshot & GFX_RESET ? NULL : &dest);
 #endif
+
+    gfx_osd_draw(rend, &dest);      /* "STATE SAVED", ...                   */
 
 #ifdef JZINTV_SPRINT
 #ifdef ADD_JZINTV_MENU
@@ -1044,6 +1105,12 @@ void gfx_refresh(gfx_t *const gfx)
         gfx->dirty |= 3;
         gfx->b_dirty |= 3;
     }
+
+    /* -------------------------------------------------------------------- */
+    /*  Redraw while an on-screen message is shown (and to erase it).       */
+    /* -------------------------------------------------------------------- */
+    if (gfx_osd_pending())
+        gfx->dirty |= 3;
 
     /* -------------------------------------------------------------------- */
     /*  Don't bother if display isn't dirty or if we're iconified.          */

@@ -37,6 +37,8 @@
 #define PAUSE "PAUSE"
 #define QUIT "QUIT"
 #define RESET "RESET"
+#define SAVE_STATE "SAVE"   // jzintv actions: save / load the state (F2 / F3 in jzintv's default map)
+#define LOAD_STATE "LOAD"
 #define DISC_KEY "DISC"
 #define CHANGE_PLAYER "CHANGE_PLAYER"
 #define KEYBOARD "KEYBOARD"

@@ -34,7 +34,7 @@
 #include <sys/stat.h>
 
 #define VERSION "2.3.7"
-#define EMBEDDED_JZINTV_VERSION "jzintv-20200822-mod-ea0bcbb"  // our jzintv (20200822 + mods), see jzintv-ea0bcbb-src.zip
+#define EMBEDDED_JZINTV_VERSION "jzintv-20200822-mod-8bc08d8"  // our jzintv (20200822 + mods), see jzintv-8bc08d8-src.zip
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"

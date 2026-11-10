@@ -206,6 +206,20 @@ void gfx_movieupd(gfx_t *const gfx);
 /* ======================================================================== */
 void gfx_aviupd(gfx_t *const gfx);
 
+/* ======================================================================== */
+/*  GFX_OSD_MESSAGE  -- Show a short message over the game for              */
+/*                      GFX_OSD_SECONDS (e.g. "STATE SAVED"), small, with   */
+/*                      the GROM font (grom_font = the 2048 words of the    */
+/*                      GROM image).  '\n' starts a new line.               */
+/*  GFX_OSD_PENDING  -- True while the screen must be redrawn for it (also  */
+/*                      once after it expires, to erase it).                */
+/*  GFX_OSD_TEXT     -- The message to draw now, or NULL.                   */
+/* ======================================================================== */
+#define GFX_OSD_SECONDS (2.0)
+void        gfx_osd_message(const char *msg, const uint16_t *grom_font);
+bool        gfx_osd_pending(void);
+const char *gfx_osd_text(const uint16_t **grom_font);
+
 #endif /* GFX_H_ */
 
 /* ======================================================================== */

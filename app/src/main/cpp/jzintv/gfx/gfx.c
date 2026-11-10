@@ -262,6 +262,49 @@ bool gfx_hidden(const gfx_t *const gfx)
 }
 
 /* ======================================================================== */
+/*  GFX_OSD_MESSAGE  -- Show a short message over the game (see gfx.h).     */
+/*  The back end draws it in gfx_flip(); here only the message and its      */
+/*  expiry time, so every back end shares them.                             */
+/* ======================================================================== */
+LOCAL char            osd_msg[64];
+LOCAL const uint16_t *osd_font  = NULL;
+LOCAL double          osd_until = 0.0;
+LOCAL bool            osd_shown = false;
+
+void gfx_osd_message(const char *msg, const uint16_t *grom_font)
+{
+    snprintf(osd_msg, sizeof(osd_msg), "%s", msg);
+    osd_font  = grom_font;
+    osd_until = get_time() + GFX_OSD_SECONDS;
+    osd_shown = true;
+}
+
+/* ======================================================================== */
+/*  GFX_OSD_PENDING  -- True while the screen must be redrawn for the OSD.  */
+/* ======================================================================== */
+bool gfx_osd_pending(void)
+{
+    return osd_shown;
+}
+
+/* ======================================================================== */
+/*  GFX_OSD_TEXT     -- The message to draw now, or NULL.  Once expired,    */
+/*                      the redraw that gets NULL erases it.                */
+/* ======================================================================== */
+const char *gfx_osd_text(const uint16_t **grom_font)
+{
+    if (!osd_shown)
+        return NULL;
+    if (get_time() >= osd_until || !osd_font)
+    {
+        osd_shown = false;
+        return NULL;
+    }
+    *grom_font = osd_font;
+    return osd_msg;
+}
+
+/* ======================================================================== */
 /*  This program is free software; you can redistribute it and/or modify    */
 /*  it under the terms of the GNU General Public License as published by    */
 /*  the Free Software Foundation; either version 2 of the License, or       */

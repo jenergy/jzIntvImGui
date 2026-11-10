@@ -1041,6 +1041,12 @@ void Control::set_default_position_and_size(int hand_index) {
     } else if (!original_event.compare(RESET)) {
         compute_position_and_size(&portrait_frect, 1, 0, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 1, 0, false, true, hand_index, false);
+    } else if (!original_event.compare(SAVE_STATE)) {
+        compute_position_and_size(&portrait_frect, 0, 2, false, true, hand_index, true);
+        compute_position_and_size(&landscape_frect, 0, 2, false, true, hand_index, false);
+    } else if (!original_event.compare(LOAD_STATE)) {
+        compute_position_and_size(&portrait_frect, 1, 2, false, true, hand_index, true);
+        compute_position_and_size(&landscape_frect, 1, 2, false, true, hand_index, false);
     } else if (!original_event.compare(QUIT)) {
         compute_position_and_size(&portrait_frect, 0, 1, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 0, 1, false, true, hand_index, false);
@@ -1740,6 +1746,12 @@ void init_files_default_map() {
 
     files_map.insert({RESET, "button_reset.png"});
     files_pressed_map.insert({RESET, "button_reset_pressed.png"});
+
+    files_map.insert({SAVE_STATE, "button_save.png"});
+    files_pressed_map.insert({SAVE_STATE, "button_save_pressed.png"});
+
+    files_map.insert({LOAD_STATE, "button_load.png"});
+    files_pressed_map.insert({LOAD_STATE, "button_load_pressed.png"});
 
     files_map.insert({QUIT, "button_quit.png"});
     files_pressed_map.insert({QUIT, "button_quit_pressed.png"});
@@ -2627,6 +2639,8 @@ static void init_default_game_controls() {
 
     device_default_keys.push_back(PAUSE);
     device_default_keys.push_back(RESET);
+    device_default_keys.push_back(SAVE_STATE);
+    device_default_keys.push_back(LOAD_STATE);
     device_default_keys.push_back(KEYBOARD);
     device_default_keys.push_back(QUIT);
     device_default_keys.push_back(CHANGE_PLAYER);
@@ -2915,7 +2929,11 @@ void change_control_press_status(Control *c, bool pressed) {
         if (!c->get_effective_event().compare(PAUSE) && pressed) {
             custom_pause_event();
         } else if (c->config_func == nullptr) {
-            event_enqueue_custom(pressed ? SDL_KEYDOWN : SDL_KEYUP, mapping_events[act_map][c->jzintv_event_index].c_str());
+            // The input bound to the action in the active map; none (e.g. SAVE unbound by a hackfile): nothing
+            const int i = c->jzintv_event_index;
+            if (act_map >= 0 && (size_t) act_map < mapping_events.size() && i >= 0 && i < (int) mapping_events[act_map].size()) {
+                event_enqueue_custom(pressed ? SDL_KEYDOWN : SDL_KEYUP, mapping_events[act_map][i].c_str());
+            }
         } else if (c->is_pressed) {
             if (c->act_on_release) {
                 add_control_on_release_queue(c);

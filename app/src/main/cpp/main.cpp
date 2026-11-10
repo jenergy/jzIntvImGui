@@ -1230,6 +1230,20 @@ bool start_emulation(int index) {
             custom_show_message(trimmed);
         }
 
+        // Save states (F2/F3, SAVE/LOAD buttons): resources/Saves/<CRC32 of the ROM>.sav on every platform (next to
+        // the ROM, as jzintv does by default, the folder may not be writable, e.g. an Android SD card)
+        {
+            ostringstream oss_folder;
+            oss_folder << app_config_struct.resource_folder_absolute_path << "Saves";
+            create_folder(oss_folder.str());
+#ifdef WIN32
+            _putenv_s("JZINTV_SAVEDIR", oss_folder.str().c_str());
+#else
+            setenv("JZINTV_SAVEDIR", oss_folder.str().c_str(), 1);
+#endif
+            Log(LOG_INFO) << "Save states folder:" << oss_folder.str();
+        }
+
         char *resolution_arg = get_forced_resolution_argument();
         if (resolution_arg != nullptr) {
             Log(LOG_INFO) << "Using forced platform resolution argument: " << resolution_arg;
