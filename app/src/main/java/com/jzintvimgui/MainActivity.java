@@ -39,9 +39,11 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     private static final String TAG = MainActivity.class.getSimpleName();
 
     private static final String PROPERTY_FILE_NAME = "jzIntvImGui.ini";
+    // The official ini in the APK (app/bin): copied as PROPERTY_FILE_NAME only when there is none (or on "Overwrite")
+    private static final String DEFAULT_PROPERTY_FILE_NAME = "jzIntvImGui.default.ini";
 
     /* A list of assets to copy to internal directory */
-    private static final String[] ASSET_NAMES = new String[]{PROPERTY_FILE_NAME};
+    private static final String[] ASSET_NAMES = new String[]{DEFAULT_PROPERTY_FILE_NAME};
 
     private static File internalSdFile = null;
 
@@ -458,7 +460,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
             public void onClick(DialogInterface dialog, int which) {
                 switch (which) {
                     case DialogInterface.BUTTON_POSITIVE:
-                        // Overwrite
+                        // Overwrite: the old ini is kept as jzIntvImGui.ini.bak (before, it was lost)
+                        File backup = new File(propertiesFile.getPath() + ".bak");
+                        backup.delete();
+                        propertiesFile.renameTo(backup);
                         handleForCopyAssets();
                         break;
 
@@ -563,10 +568,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         try {
             propertiesFile.getParentFile().mkdirs();
             FileOutputStream fos = new FileOutputStream(propertiesFile);
-            copyFileFromAsset(PROPERTY_FILE_NAME, fos);
+            copyFileFromAsset(DEFAULT_PROPERTY_FILE_NAME, fos);
             fos.close();
         } catch (IOException e) {
-            Log.e(TAG, "Could not open " + PROPERTY_FILE_NAME + " from assets, that should not happen", e);
+            Log.e(TAG, "Could not open " + DEFAULT_PROPERTY_FILE_NAME + " from assets, that should not happen", e);
         }
     }
 

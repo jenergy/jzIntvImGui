@@ -113,6 +113,7 @@ With the exception of Android, this "resources" folder must be located in the sa
 
 JzIntvImGui offers by default all the configuration you may need to play with your games on Android. You have all the controller numbered buttons, clear and enter buttons, side buttons, for both left and right controllers. The program also provides useful buttons to pause, reset and quit emulation, buttons for change player, get a screenshot and show Ecs keyboard.
 All configuration options are read and wrote from/to the configuration file, called "jzIntvImGui.ini". Every parameter is managed directly in the interface, so you don't need to edit it manually. 
+The app is given with "jzIntvImGui.default.ini" (the game database, valid on every device): at the first start it becomes "jzIntvImGui.ini", and from then on every device has its own. Installing a new version over the old one never overwrites "jzIntvImGui.ini".
 But, if you wish, you can override standard behaviour of every button, or you can also add custom buttons producing jzIntv events not 'included' by default.
 For example, you can add a button generating the "AVI" event, in order to record a VIDEO of your game.
 Or, you can decide that in a particular game, side buttons would behave as volume up and volume down.

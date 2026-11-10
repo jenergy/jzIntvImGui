@@ -252,6 +252,13 @@ static void load_configuration() {
     if (!exist_file(properties_file_name) && exist_file(tmp_ini.c_str())) {
         rename(tmp_ini.c_str(), properties_file_name);
     }
+    // The official ini (game database, valid on every device) is given as "jzIntvImGui.default.ini" and becomes the ini
+    // only when there is none (first start): copying a new version of the app over the old one no more overwrites the
+    // ini of the user. Android copies it from the APK (MainActivity).
+    const string default_ini = string(app_conf->root_folder_for_configuration) + "jzIntvImGui.default.ini";
+    if (!exist_file(properties_file_name) && exist_file(default_ini.c_str())) {
+        copy_file(default_ini, properties_file_name);
+    }
     if (exist_file(properties_file_name)) {
         size_t file_data_size;
         char *file_data = (char *) ImFileLoadToMemory(properties_file_name, "rb", &file_data_size, 1); // 1 = add a final 0
