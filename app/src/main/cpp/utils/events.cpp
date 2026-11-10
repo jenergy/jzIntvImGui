@@ -1,7 +1,6 @@
 #include "main.h"
 
 bool manage_pause = false;
-Uint32 pause_start_ticks;
 bool custom_emulation_paused = false;
 vector<vector<string>> mapping_directions;
 vector<string> events_needed_vec;
@@ -126,6 +125,20 @@ extern "C" bool check_pause_event(SDL_Event *event, const event_num_t event_num[
 }
 
 extern int act_map;
+
+// Input event bound to jzintv's PAUSE action in the active map ("" if none): the GUI sends it to pause/resume
+static string get_pause_mapping_event() {
+    for (int i = 0; i < events_needed_vec.size(); i++) {
+        if (!events_needed_vec[i].compare(PAUSE)) {
+            if (act_map < mapping_events.size() && i < mapping_events[act_map].size()) {
+                return mapping_events[act_map][i];
+            }
+            break;
+        }
+    }
+    return "";
+}
+
 extern "C" bool consume_special_event(int map, SDL_Event *event) {
     act_map = map;
     Control *c;
@@ -194,35 +207,28 @@ extern "C" bool consume_special_event(int map, SDL_Event *event) {
     return false;
 }
 
-// When pause is triggered, on some devices the same audio sample is played continously during pause
-// So we send attenuation event here, and later the real pause event
+// Pause requested by the GUI (PAUSE key, on-screen controls): the GUI keeps the state (pause icon, configuration
+// mode of the on-screen controls) and sends the PAUSE event to jzintv at the next tick.
+// Before, the sound was attenuated first and the PAUSE event sent 3 ms later ("on some devices the same audio sample
+// is played continously during pause"): not needed, while paused jzintv plays silence (snd_play_silence() at every
+// loop) and the SDL audio callback writes zeros when it has no data.
 void custom_pause_event() {
-    // Later we'll send pause
     manage_pause = true;
-    pause_start_ticks = SDL_GetTicks();
-    if (!custom_emulation_paused) {
-        // Enter pause
-        force_sound_atten = 1;
-        custom_emulation_paused = true;
-    } else {
-        // Resume
-        force_sound_atten = 2;
-        custom_emulation_paused = false;
-    }
+    custom_emulation_paused = !custom_emulation_paused;
 }
 
 extern "C" void tick_called() {
     check_screen_change();
     if (manage_pause) {
-        Uint32 act_ticks = SDL_GetTicks();
-        if (act_ticks - pause_start_ticks >= 3) {
-            for (int i = 0; i < events_needed_vec.size(); i++) {
-                if (!events_needed_vec[i].compare(PAUSE)) {
-                    event_enqueue_custom(SDL_KEYDOWN, mapping_events[act_map][i].c_str());
-                    manage_pause = false;
-                    break;
-                }
-            }
+        manage_pause = false;
+        string pause_event = get_pause_mapping_event();
+        if (!pause_event.empty()) {
+            event_enqueue_custom(SDL_KEYDOWN, pause_event.c_str());
+        } else {
+            // No input bound to PAUSE in this map: jzintv was not paused/resumed. Before, mapping_events[act_map][i]
+            // was read without checking the sizes, and manage_pause stayed true (release queue of the on-screen
+            // controls blocked)
+            custom_emulation_paused = !custom_emulation_paused;
         }
     } else {
         manage_on_release_controls_queue();

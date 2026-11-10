@@ -85,7 +85,8 @@ SOFTWARE.
     defined(__NetBSD__) || \
     defined(__OpenBSD__) || \
     defined(__APPLE__) ||\
-    defined(__EMSCRIPTEN__)
+    defined(__EMSCRIPTEN__) ||\
+    defined(__SWITCH__)  // jzIntvImGui: Nintendo Switch (devkitPro newlib: dirent, '/' paths)
 #define _IGFD_UNIX_
 #define stricmp strcasecmp
 #include <sys/types.h>
@@ -102,6 +103,14 @@ SOFTWARE.
 #else  // IMGUI_INTERNAL_INCLUDE
 #include <imgui_internal.h>
 #endif  // IMGUI_INTERNAL_INCLUDE
+
+// jzIntvImGui: the last item was activated with a game controller (Dear ImGui's gamepad navigation, Nintendo
+// Switch). A game controller cannot double click: such an activation opens a folder / chooses a file / goes to a
+// place like a double click. Mouse and touch screen are unchanged.
+static bool IGFD_ActivatedByGamepad() {
+    ImGuiContext& g = *GImGui;
+    return g.NavInputSource == ImGuiInputSource_Gamepad && g.NavActivateId != 0 && g.NavActivateId == g.LastItemData.ID;
+}
 
 // legacy compatibility 1.89
 #ifndef IM_TRUNC
@@ -3168,12 +3177,12 @@ void IGFD::PlacesFeature::m_DrawPlacesButton() {
 
 bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogInternal, const ImVec2& vSize) {
     bool res = false;
-    ImGui::BeginChild("##placespane", vSize);
+    ImGui::BeginChild("##placespane", vSize, ImGuiChildFlags_NavFlattened);  // jzIntvImGui: NavFlattened (game controller)
     for (const auto& group : m_OrderedGroups) {
         auto group_ptr = group.second.lock();
         if (group_ptr != nullptr) {
             if (ImGui::CollapsingHeader(group_ptr->name.c_str(), group_ptr->collapsingHeaderFlag)) {
-                ImGui::BeginChild(group_ptr->name.c_str(), ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+                ImGui::BeginChild(group_ptr->name.c_str(), ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);  // jzIntvImGui: NavFlattened
                 if (group_ptr->canBeEdited) {
                     ImGui::PushID(group_ptr.get());
                     if (IMGUI_BUTTON(addPlaceButtonString "##ImGuiFileDialogAddPlace")) {
@@ -3236,7 +3245,7 @@ bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogIntern
                                     ImGui::SameLine();
                                 }
                                 if (ImGui::Selectable(place_name.c_str(), current_path == place.path || group_ptr->selectedPlaceForEdition == i, ImGuiSelectableFlags_AllowDoubleClick)) {  // select if path is current
-                                    if (ImGui::IsMouseDoubleClicked(0)) {
+                                    if (ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad()) {  // jzIntvImGui: or game controller
                                         group_ptr->selectedPlaceForEdition = -1;  // stop edition
                                         // apply path
                                         vFileDialogInternal.fileManager.SetCurrentPath(place.path);
@@ -3852,7 +3861,7 @@ bool IGFD::FileDialog::Display(const std::string& vKey, ImGuiWindowFlags vFlags,
             }
 #endif  // IMGUI_HAS_VIEWPORT
 
-            if (ImGui::BeginChild("childContent", frameSize, false, m_CurrentDisplayedFlags | ImGuiWindowFlags_NoScrollbar)) {
+            if (ImGui::BeginChild("childContent", frameSize, ImGuiChildFlags_NavFlattened, m_CurrentDisplayedFlags | ImGuiWindowFlags_NoScrollbar)) {  // jzIntvImGui: NavFlattened (was false)
                 m_FileDialogInternal.name = name;  //-V820
                 if (fdFile.dLGpath.empty()) {
                     fdFile.dLGpath = ".";  // defaut path is '.'
@@ -4011,6 +4020,7 @@ void IGFD::FileDialog::m_DisplayPathPopup(ImVec2 vSize) {
 
         static ImGuiTableFlags flags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_Hideable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_NoHostExtendY;
         auto listViewID              = ImGui::GetID("##FileDialog_pathTable");
+        ImGui::SetNextWindowChildFlags(ImGuiChildFlags_NavFlattened, true);  // jzIntvImGui: the scrolling child of the table
         if (ImGui::BeginTableEx("##FileDialog_pathTable", listViewID, 1, flags, size, 0.0f))  //-V112
         {
             ImGui::TableSetupScrollFreeze(0, 1);  // Make header always visible
@@ -4197,7 +4207,7 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
                     fdi.pathClicked = fdi.SelectDirectory(vInfos);
                 }
             } else {                                   // no nav system => classic behavior
-                if (ImGui::IsMouseDoubleClicked(0)) {  // 0 -> left mouse button double click
+                if (ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad()) {  // 0 -> left mouse button double click (jzIntvImGui: or game controller)
                     fdi.pathClicked = fdi.SelectDirectory(vInfos);
                 } else if (fdi.dLGDirectoryMode) {  // directory chooser
                     fdi.SelectOrDeselectFileName(m_FileDialogInternal, vInfos);
@@ -4205,7 +4215,7 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
             }
         } else {
             fdi.SelectOrDeselectFileName(m_FileDialogInternal, vInfos);
-            if (ImGui::IsMouseDoubleClicked(0)) {
+            if (ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad()) {  // jzIntvImGui: or game controller
                 m_FileDialogInternal.isOk = true;
             }
         }
@@ -4290,6 +4300,7 @@ void IGFD::FileDialog::m_DrawFileListView(ImVec2 vSize) {
 #endif  // USE_CUSTOM_SORTING_ICON
         ;
     const auto listViewID = ImGui::GetID("FileTable");
+    ImGui::SetNextWindowChildFlags(ImGuiChildFlags_NavFlattened, true);  // jzIntvImGui: the scrolling child of the table
     if (ImGui::BeginTableEx("FileTable", listViewID, 4, flags, vSize, 0.0f)) {
         ImGui::TableSetupScrollFreeze(0, 1);  // Make header always visible
         ImGui::TableSetupColumn(fdi.headerFileName.c_str(), ImGuiTableColumnFlags_WidthStretch | (defaultSortOrderFilename ? ImGuiTableColumnFlags_PreferSortAscending : ImGuiTableColumnFlags_PreferSortDescending), -1, 0);
@@ -4472,6 +4483,7 @@ void IGFD::FileDialog::m_DrawThumbnailsListView(ImVec2 vSize) {
 #endif  // USE_CUSTOM_SORTING_ICON
         ;
     auto listViewID = ImGui::GetID("##FileDialog_fileTable");
+    ImGui::SetNextWindowChildFlags(ImGuiChildFlags_NavFlattened, true);  // jzIntvImGui: the scrolling child of the table
     if (ImGui::BeginTableEx("##FileDialog_fileTable", listViewID, 5, flags, vSize, 0.0f)) {
         ImGui::TableSetupScrollFreeze(0, 1);  // Make header always visible
         ImGui::TableSetupColumn(fdi.headerFileName.c_str(), ImGuiTableColumnFlags_WidthStretch | (defaultSortOrderFilename ? ImGuiTableColumnFlags_PreferSortAscending : ImGuiTableColumnFlags_PreferSortDescending), -1, 0);
@@ -4677,7 +4689,7 @@ void IGFD::FileDialog::m_DrawThumbnailsGridView(ImVec2 vSize) {
 void IGFD::FileDialog::m_DrawSidePane(float vHeight) {
     ImGui::SameLine();
 
-    ImGui::BeginChild("##FileTypes", ImVec2(0, vHeight));
+    ImGui::BeginChild("##FileTypes", ImVec2(0, vHeight), ImGuiChildFlags_NavFlattened);  // jzIntvImGui: NavFlattened
 
     m_FileDialogInternal.getDialogConfig().sidePane(m_FileDialogInternal.filterManager.GetSelectedFilter().getFirstFilter().c_str(), m_FileDialogInternal.getDialogConfigRef().userDatas, &m_FileDialogInternal.canWeContinue);
     ImGui::EndChild();

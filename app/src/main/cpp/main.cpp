@@ -121,6 +121,13 @@ void free_rom_config_struct(rom_config_struct_t *rom_config) {
 char *get_curr_folder() {
     char cwd[1024];
     getcwd(cwd, sizeof(cwd));
+#ifdef __SWITCH__
+    // "sdmc:/switch/jzIntvImGui" -> "/switch/jzIntvImGui" (the SD card is the default device): jzintv reads ':' as
+    // the separator of its path lists, and the file dialog would see "sdmc:" as a folder
+    if (!strncmp(cwd, "sdmc:", 5)) {
+        return normalize_path(cwd + 5, true);
+    }
+#endif
     return normalize_path(cwd, true);
 }
 
@@ -161,7 +168,15 @@ static void apply_default_settings() {
         ADD_POPUP("Resource folder not found", "Resource folder not found");
     }
 
+#ifdef __SWITCH__
+    // Joy-Cons mapped to the Intellivision controller (resources/Configs): the default profile, converted from the
+    // six button arcade one (per game profiles: keyboard_hack_file in the game's section).
+    // Before, the Switch branch wrote hackfile_nintendo_switch.cfg in the jzIntvImGui.ini shared with the other
+    // platforms (the file is still there and can be chosen in the options).
+    app_conf->keyboard_hack_file = strdup("hackfile_switch.cfg");
+#else
     app_conf->keyboard_hack_file = strdup("");
+#endif
     app_conf->palette_file = strdup("");
 
     app_conf->execBinCrc32 = hex_to_uint32((char *) "0xCBCE86F7");
@@ -214,11 +229,16 @@ static void apply_default_settings() {
 
     app_conf->custom_commands = new vector<string>();
 
+#ifdef __SWITCH__
+    // Wide enough for a finger on the touch screen (value of the Switch branch)
+    gui_util_str.splitter_tickness = 12.0f;
+#else
     if (app_config_struct.mobile_mode) {
         gui_util_str.splitter_tickness = 40.0f;
     } else {
         gui_util_str.splitter_tickness = 3.0f;
     }
+#endif
 }
 
 static void load_configuration() {
@@ -1415,21 +1435,45 @@ int get_key_pressed() {
     // 7:scroll_page_down
     // 8:scroll_page_up
     // 9:search_by_letter
+    // 10:options
     ImGuiIO &io = ImGui::GetIO();
-    if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
+    // Game controllers too, on every platform (the SDL2 backend gives every controller to Dear ImGui, point 12 of
+    // the todo list): D-pad or left stick = arrows (Switch todo S2), A = Enter, L or R = Tab (Screenshots/Boxes,
+    // Switch todo S1). "A" is the button that activates in Dear ImGui: Nintendo A on the Switch (see
+    // ConfigNavSwapGamepadButtons in plat_switch.cpp), Xbox A / PlayStation Cross elsewhere.
+    ImGuiKey gamepad_activate = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
+    // Enter / A launch the game when RELEASED, only if they were also PRESSED in the list: A that activates a button
+    // of the "Options" window (Save, Cancel) closes it when pressed, and its release launched the selected game too
+    static bool select_pressed_in_list = false;
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(gamepad_activate, false)) {
+        select_pressed_in_list = !gui_util_str.show_config_window;
+    }
+    if (!gui_util_str.show_config_window && (ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
+                                             ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) ||
+                                             ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight))) {
         return 1;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
+    } else if (!gui_util_str.show_config_window && (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft))) {
         return 2;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+    } else if (!gui_util_str.show_config_window && (ImGui::IsKeyPressed(ImGuiKey_DownArrow) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadLStickDown))) {
         return 3;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+    } else if (!gui_util_str.show_config_window && (ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) ||
+                                                    ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp))) {
         return 4;
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(ImGuiKey_Enter)) {
+    } else if (!gui_util_str.show_config_window && select_pressed_in_list &&
+               (ImGui::IsKeyReleased(ImGuiKey_Enter) || ImGui::IsKeyReleased(gamepad_activate))) {
+        select_pressed_in_list = false;
         return check_last_key_released(5);
-    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab)) {
+    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab) || ImGui::IsKeyReleased(ImGuiKey_GamepadL1) ||
+               ImGui::IsKeyReleased(ImGuiKey_GamepadR1)) {
         return check_last_key_released(TAB_KEY_INDEX);
-    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab)) {
-        return check_last_key_released(TAB_KEY_INDEX);
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(ImGuiKey_GamepadStart)) {
+        // Start (+ on the Switch) opens the "Options" window
+        return check_last_key_released(OPTIONS_KEY_INDEX);
     } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
         return 7;
     } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageUp)) {

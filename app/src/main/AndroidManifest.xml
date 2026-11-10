@@ -17,9 +17,16 @@
             android:supportsRtl="true"
             android:requestLegacyExternalStorage="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <!-- As in SDL 2.32's android-project: only one instance of the activity (coming back to the app from the
+             launcher, Android could create a second one, which started SDL_main again in the same process, with a
+             game still running: crash) and no restart for configuration changes (back from home to a game in
+             landscape, the screen layout changes too) -->
         <activity android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|navigation">
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleInstance"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
 

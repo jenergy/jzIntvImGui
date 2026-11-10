@@ -24,13 +24,12 @@ extern jobject assetManager;
 #endif
 
 #elif __SWITCH__
-#include "imgui_impl_glfw_switch.h"
-#include "imgui_impl_opengl3.h"
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <glad/glad.h>
-#define GLM_FORCE_PURE
-#define GLM_ENABLE_EXPERIMENTAL
+// Like Android: official SDL2 + OpenGL3 backends, OpenGL ES 3 (switch-mesa). Before: glfw + glad (OpenGL 4.3).
+#include <unistd.h>
+#include <imgui_impl_sdl2.h>
+#include <imgui_impl_opengl3.h>
+#include <GLES3/gl3.h>
+#include <SDL.h>
 #include <switch.h>
 
 #endif

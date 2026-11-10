@@ -632,8 +632,15 @@ cfg_kbd_t  cfg_key_bind[] =
 { "PAGEDOWN",{  "VOLDN",        "VOLDN",        "VOLDN",        "VOLDN"     }},
 { "F8",     {   "PSH3",         "PSH3",         "PSH3",         "POP_UP"    }},
 
+#if defined(__SWITCH__) || defined(__ANDROID__)
+/* jzIntvImGui: the app goes in background (Switch: HOME button; Android: home, another app...): nothing, back in    */
+/* the app the game goes on from where it was. Not WINDOW: the game would come back out of the full screen.          */
+{ "FOCUS_LOST",
+            {   "NA",           "NA",           "NA",           "NA"        }},
+#else
 { "FOCUS_LOST", /* Force windowed mode if we lose focus. */
             {   "WINDOW",       "WINDOW",       "WINDOW",       "WINDOW"    }},
+#endif
 
 /* ------------------------------------------------------------------------ */
 /*  The numeric keypad.                                                     */

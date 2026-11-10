@@ -503,15 +503,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         SDLActivity.mSingleton.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
     }
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        if (waitingForAllFilesAccess) {
-            // The system settings page for "All files access" is in front: the app must survive
-            return;
-        }
-        android.os.Process.killProcess(android.os.Process.myPid());
-    }
+    // No more onStop() that kills the process (android.os.Process.killProcess, from the first version with SDL 2.0.12):
+    // when the app went in background (home, another app...) it was closed, and coming back it started again from
+    // the list, the game lost. SDL 2.32 keeps the app alive: its main loop waits while the app is paused (the game
+    // too: jzintv pauses it, FOCUS_LOST -> PAUSE_ON) and goes on when the app comes back.
 
     protected String[] getLibraries() {
         // SDL2 >= 2.0.18 has hidapi inside libSDL2.so; SDL2_image is no longer used (images loaded with stb_image)

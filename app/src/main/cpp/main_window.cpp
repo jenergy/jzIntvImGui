@@ -208,6 +208,8 @@ static void send_linux_fake_event() {
     SDL_Delay(100);
 }
 
+static void open_config_window();
+
 void manage_key_pressed_main(bool any_popup_visible) {
     static int last_char = 0;
     static bool last_char_released = true;
@@ -222,10 +224,14 @@ void manage_key_pressed_main(bool any_popup_visible) {
         int num_jump = 0;
         bool scroll_before = false;
         int pressed = get_key_pressed();
-        if (pressed == TAB_KEY_INDEX || roms_list_struct.total_roms_num > 0) {
+        // Tab and Options work with an empty list too (Options = where the roms folder is chosen)
+        if (pressed == TAB_KEY_INDEX || pressed == OPTIONS_KEY_INDEX || roms_list_struct.total_roms_num > 0) {
             if (pressed != 0) {
                 if (!any_popup_visible) {
                     switch (pressed) {
+                        case OPTIONS_KEY_INDEX:
+                            open_config_window();
+                            break;
                         case RIGHT_KEY_INDEX:
                             // Right
                             change_rom = true;
@@ -343,6 +349,16 @@ static void get_center_rom_index(int *dest_rom_index, float *dest_rom_scroll_off
     }
     *dest_rom_scroll_offset = diff / max;
     Log(LOG_INFO) << "Computed center for size " << app_config_struct.window_width << "x" << app_config_struct.window_height << " ---> " << *dest_rom_index;
+}
+
+// "Options" button, or Start / + of a game controller (with gamepad navigation the button, below the list of the
+// games, could be reached only after the last game)
+static void open_config_window() {
+    // This will be used on exit config window, to scroll in the correct position
+    get_center_rom_index(&gui_util_str.par_int, &gui_util_str.par_float);
+    gui_util_str.show_config_window = true;
+    gui_util_str.show_demo_window = false;
+    gui_util_str.flip_demo_window = false;
 }
 
 static void force_scroll(int rom_index, float scrollOffset) {
@@ -854,11 +870,7 @@ static void draw_left_child() {
     Push_buttons_size(true);
 
     if (ImGui::Button("Options")) {
-        // This will be used on exit config window, to scroll in the correct position
-        get_center_rom_index(&gui_util_str.par_int, &gui_util_str.par_float);
-        gui_util_str.show_config_window = true;
-        gui_util_str.show_demo_window = false;
-        gui_util_str.flip_demo_window = false;
+        open_config_window();
     }
 
     if (roms_list_struct.total_roms_num > 0 && !list_is_dirty()) {
@@ -990,6 +1002,14 @@ static void draw_right_down_child() {
     }
     if (app_config_struct.mobile_mode) {
         gui_util_str.description_scrollable.scroll();
+    }
+    // Right stick of a game controller: scrolls the description, faster when pushed more (Switch todo S3). The
+    // description has no widgets, so Dear ImGui's gamepad navigation cannot scroll it.
+    float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue -
+                  ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
+    if (stick != 0.0f && !gui_util_str.show_config_window) {
+        // Up to 15 lines per second
+        ImGui::SetScrollY(ImGui::GetScrollY() + stick * 15.0f * ImGui::GetTextLineHeight() * ImGui::GetIO().DeltaTime);
     }
     ImGui::End();
     ImGui::EndChild();

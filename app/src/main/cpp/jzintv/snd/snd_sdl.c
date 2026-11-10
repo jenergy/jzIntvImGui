@@ -111,8 +111,6 @@ LOCAL void snd_update_wav_hdr(FILE *f, int rate)
     }
 }
 
-int force_sound_atten = 0;
-int old_sound_atten;
 /*
  * ============================================================================
  *  SND_TICK     -- Update state of the sound universe.  Drains audio data
@@ -137,18 +135,6 @@ LOCAL uint32_t snd_tick(periph_t *const periph, uint32_t len)
     if (snd->change_vol == 1) snd->atten -= (snd->atten > 0);
     if (snd->change_vol == 2) snd->atten += (snd->atten < 32);
     snd->change_vol = 0;
-    if (force_sound_atten == 0) {
-        // Normal
-        old_sound_atten = snd->atten;
-    } else if (force_sound_atten == 1) {
-        // Mute request
-        force_sound_atten = 3; // Idle
-        snd->atten = 16;
-    } else if (force_sound_atten == 2) {
-        // Restore audio volume
-        snd->atten = old_sound_atten;
-        force_sound_atten = 0; // -> Back to normal
-    }
 
     /* -------------------------------------------------------------------- */
     /*  Trival case:  No sound devices == no work for us.                   */

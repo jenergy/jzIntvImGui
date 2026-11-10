@@ -96,6 +96,8 @@
 #define TAB_KEY_INDEX 6
 #define PGDOWN_KEY_INDEX 7
 #define PGUP_KEY_INDEX 8
+// 9: search by letter
+#define OPTIONS_KEY_INDEX 10
 
 #define SIMPLE_SCROLL_MODE 0
 #define RECOMPILE_MODE 1
@@ -351,7 +353,6 @@ struct Hash_compute_integer_t {
 extern "C" {
 #include "jzintv/event/event_tbl.h"
 #include "jzintv/event/event_plat.h"
-extern int force_sound_atten;
 extern unsigned int file_crc32(char *fname);
 extern int jzintv_entry_point(int argc, char *argv[]);
 extern void event_enqueue_custom(int press_status, const char *ev_name);
@@ -417,6 +418,9 @@ extern char *get_forced_resolution_argument();
 extern void custom_show_message(string message);
 extern void on_render();
 extern void on_font_change();
+#ifdef __SWITCH__
+extern bool switch_edit_text(char *buffer, size_t size, const char *title, bool multiline);
+#endif
 extern "C" void set_window(SDL_Window * w);
 
 #ifdef __ANDROID__

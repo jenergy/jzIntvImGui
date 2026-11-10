@@ -604,7 +604,9 @@ static bool draw_component(int component_type,
         total_size_y += additional_total_size_landscape;
     }
 
-    ImGui::BeginChild(message.c_str(), ImVec2{size_x - 3 * gui_util_str.border.x, total_size_y}, false);
+    // NavFlattened (here and in the other children of the "Options" window): with a game controller (Switch) the
+    // D-pad moves from field to field. Without it every child was a single item, entered with A and left with B.
+    ImGui::BeginChild(message.c_str(), ImVec2{size_x - 3 * gui_util_str.border.x, total_size_y}, ImGuiChildFlags_NavFlattened);
     lastChild = ImGui::GetCurrentWindow();
     int new_pos_y = ImGui::GetCurrentWindowRead()->Pos.y + ImGui::GetCurrentWindowRead()->Size.y;
     *pos_y = new_pos_y;
@@ -724,6 +726,13 @@ static bool draw_component(int component_type,
                 // Word wrap by Dear ImGui (>= 1.92.3). Before: the wrap written by hand inside Dear ImGui 1.84
                 // (extra parameters wrap_text, init), slow with big fonts in landscape (point 6 of the todo list).
                 ImGui::InputTextMultiline(label, reference, size, ImVec2(next_width, 0), ImGuiInputTextFlags_WordWrap);
+#ifdef __SWITCH__
+                // System keyboard with the text of the field (plat_switch.cpp), then the field shows the new text
+                if (ImGui::IsItemActivated()) {
+                    switch_edit_text(reference, size, message.c_str(), true);
+                    ImGui::ClearActiveID();
+                }
+#endif
                 ImGui::PopItemWidth();
                 break;
             case SINGLE_LINE_TYPE:
@@ -739,6 +748,12 @@ static bool draw_component(int component_type,
 
                 ImGui::PushItemWidth(next_width);
                 ImGui::InputText(label, reference, size);
+#ifdef __SWITCH__
+                if (ImGui::IsItemActivated()) {
+                    switch_edit_text(reference, size, message.c_str(), false);
+                    ImGui::ClearActiveID();
+                }
+#endif
                 ImGui::PopItemWidth();
                 break;
             default:
@@ -898,7 +913,7 @@ static void draw_custom_commands(string message, int start_x, int end_x, char **
     ImVec2 offs = ImGui::GetCursorPos();
     offs.x = 0;
     ImGui::SetCursorPos(offs);
-    ImGui::BeginChild(message.c_str(), new_size, false);
+    ImGui::BeginChild(message.c_str(), new_size, ImGuiChildFlags_NavFlattened);
     ImGuiWindow *container_window = ImGui::GetCurrentWindowRead();
     gui_util_str.options_sub_scrollable.window = ImGui::GetCurrentWindow();
     for (int i = 0; i < MAX_CUSTOM_COMMANDS; i++) {
@@ -1840,7 +1855,7 @@ void show_configuration_window(bool *refresh_for_text) {
 
     gui_util_str.act_window_width -= left_gap_pixels + right_gap_pixels;
     gui_util_str.act_window_height -= top_gap_pixels + bottom_gap_pixels;
-    ImGui::BeginChild("Configuration_info", configuration_window_size, true);
+    ImGui::BeginChild("Configuration_info", configuration_window_size, ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
     gui_util_str.options_scrollable.window = ImGui::GetCurrentWindow();
     gui_util_str.options_scrollable.hover_unneeded = true;
     switch (tab_selected) {
@@ -1859,10 +1874,32 @@ void show_configuration_window(bool *refresh_for_text) {
             break;
     }
 
+    // Game controller (Switch). Section titles and labels are not navigable items: going up with the D-pad, Dear
+    // ImGui scrolled only to the first field, and the titles above it stayed hidden. When "up" no more moves the
+    // navigation (Dear ImGui applies a move in the next frames), back to the top. The right stick scrolls the
+    // options, like the description of the games.
+    ImGuiContext &g = *GImGui;
+    static ImGuiID nav_id_at_up = 0;
+    static int frames_since_up = -1;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp)) {
+        nav_id_at_up = g.NavId;
+        frames_since_up = 0;
+    } else if (frames_since_up >= 0 && ++frames_since_up >= 2) {
+        if (g.NavId == nav_id_at_up) {
+            ImGui::SetScrollY(0);
+        }
+        frames_since_up = -1;
+    }
+    float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue -
+                  ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
+    if (stick != 0.0f) {
+        ImGui::SetScrollY(ImGui::GetScrollY() + stick * 15.0f * ImGui::GetTextLineHeight() * ImGui::GetIO().DeltaTime);
+    }
+
     ImGui::EndChild();
 
     // Close buttons
-    ImGui::BeginChild("Close_info", ImVec2{0, 0});
+    ImGui::BeginChild("Close_info", ImVec2{0, 0}, ImGuiChildFlags_NavFlattened);
     Push_buttons_size();
     const ImVec2 &save_and_close_button_message_size = ImGui::CalcTextSize(save_and_close_button_message, NULL, true);
     const ImVec2 &cancel_button_message_size = ImGui::CalcTextSize(cancel_button_message, NULL, true);
@@ -1891,6 +1928,7 @@ void show_configuration_window(bool *refresh_for_text) {
     gui_util_str.portrait = old_portrait;
     gui_util_str.act_window_width = old_win_width;
     gui_util_str.act_window_height = old_win_height;
+    // Android. On the Switch the text fields open the system keyboard themselves (switch_edit_text in draw_component)
     if (gui_util_str.show_config_window && app_config_struct.mobile_mode) {
         soft_keyb_management();
     }

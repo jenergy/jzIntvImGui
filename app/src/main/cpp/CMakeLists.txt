@@ -130,6 +130,13 @@ file(GLOB SOURCE_FILES main.cpp
 if (ANDROID)
     set(LIBS_FOLDER ${PROJECT_SOURCE_DIR}/../../../libs)
     add_definitions(-DUSE_SDL2 -DLINUX -DDOSTMP -DUSE_BOOKMARK)
+elseif (NINTENDO_SWITCH)
+    # devkitPro toolchain (-DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake), which defines __SWITCH__. jzintv's
+    # config.h has no Switch section: same definitions as the old Makefile.switch. OpenGL ES 3 for Dear ImGui, and
+    # no default "open in shell" function (it runs xdg-open with fork/execvp: there is no shell on the Switch)
+    add_definitions(-DUSE_SDL2 -DBYTE_LE -DNO_SETUID -DUSE_STRCASECMP -DNO_FCNTL -DUSE_FCNTL_H -DIMGUI_IMPL_OPENGL_ES3
+                    -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+    set(LIBS_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/../../../libs)
 else ()
     if (UNIX)
         find_package(OpenGL REQUIRED)
@@ -165,6 +172,16 @@ if (ANDROID)
     add_subdirectory(${SDL2_FOLDER} buildSdl2)
     # SDL2 >= 2.0.18 links the Android system libraries PRIVATE: the app links the ones it uses itself
     set(SDL2_LIBRARY SDL2 SDL2main GLESv3 log android)
+elseif (NINTENDO_SWITCH)
+    ######################################
+    #  From devkitPro (switch-sdl2 2.28) #
+    ######################################
+    # Static SDL2 with EGL, glapi, drm_nouveau and libnx (sdl2.pc); GLESv2 (switch-mesa) for the OpenGL ES 3 functions
+    # called by the app and by Dear ImGui's OpenGL3 backend
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    set(SDL2_INCLUDE_DIR ${SDL2_INCLUDE_DIRS})
+    set(SDL2_LIBRARY GLESv2 PkgConfig::SDL2)
 else ()
     ##########################
     ## From precompiled lib  #
@@ -197,6 +214,8 @@ set(IMGUI_IMPL_ROOT_PATH ${LIBS_FOLDER}/imgui_impl)
 
 if (ANDROID)
     set(IMGUI_IMPL_PATH ${IMGUI_IMPL_ROOT_PATH}/android)
+elseif (NINTENDO_SWITCH)
+    set(IMGUI_IMPL_PATH ${IMGUI_IMPL_ROOT_PATH}/switch)
 else ()
     if (WIN32)
         set(IMGUI_IMPL_PATH ${IMGUI_IMPL_ROOT_PATH}/desktop)
@@ -207,12 +226,13 @@ else ()
     endif ()
 endif ()
 
+# Only plat_*.cpp: imgui_impl/switch still has the old glfw backend
 file(GLOB IMGUI_FILES
         ${IMGUI_PATH}/*.cpp
-        ${IMGUI_IMPL_PATH}/*.cpp
+        ${IMGUI_IMPL_PATH}/plat_*.cpp
         )
-# Official Dear ImGui backends for Windows, Linux and Android: platform SDL2, renderer OpenGL3 (OpenGL ES 3 on
-# Android). The Switch builds with Makefile.switch.
+# Official Dear ImGui backends on every platform: platform SDL2, renderer OpenGL3 (OpenGL ES 3 on Android and on
+# the Switch)
 list(APPEND IMGUI_FILES
         ${IMGUI_PATH}/backends/imgui_impl_sdl2.cpp
         ${IMGUI_PATH}/backends/imgui_impl_opengl3.cpp)
@@ -226,7 +246,7 @@ list(APPEND TARGET_INCLUDE_DIRECTORIES ${IMGUI_IMPL_PATH})
 #  OpenGL  #
 ############
 # Only OpenGL 1.1 functions are called directly (SDL_opengl.h); Dear ImGui's OpenGL3 backend has its own loader
-if (NOT ANDROID)
+if (NOT ANDROID AND NOT NINTENDO_SWITCH)
     if (WIN32)
         list(APPEND TARGET_LINK_LIBRARIES opengl32)
     else ()
@@ -262,4 +282,13 @@ endif ()
 target_link_libraries(jzIntvImGui ${TARGET_LINK_LIBRARIES})
 target_include_directories(jzIntvImGui PRIVATE ${TARGET_INCLUDE_DIRECTORIES})
 target_compile_definitions(jzIntvImGui PRIVATE ${TARGET_COMPILE_DEFINITIONS})
+
+if (NINTENDO_SWITCH)
+    # jzIntvImGui.nro for the Homebrew Menu (before: Makefile.switch). Name, author and icon as in the old .nro,
+    # version from main.h
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/main.h VERSION_LINE REGEX "^#define VERSION ")
+    string(REGEX REPLACE ".*\"(.*)\".*" "\\1" APP_VERSION "${VERSION_LINE}")
+    nx_generate_nacp(OUTPUT jzIntvImGui.nacp NAME "jzIntvImGui" AUTHOR "jenergy" VERSION "${APP_VERSION}")
+    nx_create_nro(jzIntvImGui NACP jzIntvImGui.nacp ICON ${IMGUI_IMPL_PATH}/icon.jpg)
+endif ()
 
