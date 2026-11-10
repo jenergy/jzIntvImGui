@@ -919,7 +919,7 @@ static void draw_right_up_child() {
     if (roms_list_struct.total_roms_num > 0) {
         int tab_selected = 0;
         ImGuiID id = ImGui::GetCurrentWindow()->GetID(TAB_ID_STRING);
-        int tab_size_pixel;
+        int tab_size_pixel = 0; // no tab bar drawn (window skipped this frame): nothing to subtract (was not set)
         if (ImGui::BeginTabBar(TAB_ID_STRING, ImGuiTabBarFlags_None)) {
             ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
             tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
