@@ -359,6 +359,7 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
 
     memcpy(&act_config->mobile_portrait_rect, &original_config->mobile_portrait_rect, sizeof(SDL_FRect));
     memcpy(&act_config->mobile_landscape_rect, &original_config->mobile_landscape_rect, sizeof(SDL_FRect));
+    act_config->custom_layout = original_config->custom_layout;
 
     act_config->crc32 = original_config->crc32;
     act_config->double_row = original_config->double_row;
@@ -397,6 +398,7 @@ void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
 
     clear_sdl_frect(&act_rom_config->mobile_landscape_rect);
     clear_sdl_frect(&act_rom_config->mobile_portrait_rect);
+    act_rom_config->custom_layout = CUSTOM_LAYOUT_NONE;
 
     act_rom_config->custom_commands = nullptr;
 }

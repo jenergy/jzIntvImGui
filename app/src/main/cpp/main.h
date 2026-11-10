@@ -165,6 +165,14 @@ struct app_config_struct_t {
 };
 
 #define DISABLE_GLOBAL_VALUE "DISABLE_GLOBAL_VALUE"
+
+// rom_config_struct_t.custom_layout: touch layout of a game (on-screen controls and screen rectangle, Android)
+#define CUSTOM_LAYOUT_NONE 0    // no layout of its own: the game follows the global layout
+#define CUSTOM_LAYOUT_OLD_INI 1 // own layout read from an ini without "mobile_custom_layout" (before 2026-11-11): saved as
+                                // differences from the global layout; the first game start turns it into CUSTOM_LAYOUT_OWN
+#define CUSTOM_LAYOUT_OWN 2     // own layout: controls saved as differences from the computed default (device), screen
+                                // rectangle complete, "mobile_custom_layout = 1" in the ini; "save global" doesn't change it
+
 struct rom_config_struct_t {
     // Ini members (saved by the tables of utils/ini.cpp, any order).
     // If you add members, add it also in copy_config function
@@ -182,6 +190,7 @@ struct rom_config_struct_t {
     vector<string> *custom_commands;
     SDL_FRect mobile_portrait_rect;
     SDL_FRect mobile_landscape_rect;
+    int custom_layout; // CUSTOM_LAYOUT_*
     vector<Control *> controls_delta[2];
 
     // Technical members
@@ -513,6 +522,7 @@ extern void normalize_controls_to_delta(vector<Control *> *new_delta_default_con
 extern void duplicate_controls(vector<Control *> *source, vector<Control *> *destination);
 extern void refresh_rect_on_screen_size_change();
 extern void remove_custom_controls();
+extern void mark_old_custom_layout(struct rom_config_struct_t *act_rom_config);
 extern void manage_on_release_controls_queue();
 
 // Screen
@@ -527,6 +537,7 @@ extern SDL_Rect transform_to_sdl_rect(SDL_FRect *act_rect);
 extern SDL_FRect *get_delta_screen_frect(bool is_portrait);
 extern SDL_FRect *get_rom_screen_frect(rom_config_struct_t *rom, bool is_portrait);
 extern void init_jzintv_rendering_rect(bool is_for_custom_game);
+extern SDL_FRect get_global_jzintv_rendering_frect(bool is_portrait);
 extern void normalize_screen_to_delta();
 extern "C" void check_screen_change();
 

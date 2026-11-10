@@ -187,6 +187,18 @@ static bool condition_vector_control_pointer(void **val) {
     return lef.size() > 0 || right.size() > 0;
 }
 
+// rom_config_struct_t.custom_layout: "mobile_custom_layout = 1" only for an own layout in the new format (an old one is
+// saved as before, without the key, until the first game start converts it)
+static bool condition_custom_layout(void **val) {
+    return *(static_cast<int *>(*val)) == CUSTOM_LAYOUT_OWN;
+}
+
+static string print_custom_layout(const char *key, void **val) {
+    ostringstream s;
+    s << key << " = 1";
+    return s.str();
+}
+
 static string save_controls_section(vector<Control *> *controls_ptr, bool override);
 
 static string print_vector_control_pointer(const char *key, void **val) {
@@ -331,6 +343,7 @@ static ini_option_t ini_options_games[] =
                 {ECS_TAPE_NAME_AUTO_OPTION,                     BOOL_T,           GAME(ecs_tape_name_auto),                        NULL, NULL},
                 {JLP_SAVE_FILE_AUTO_OPTION,                     BOOL_T,           GAME(jlp_save_file_auto),                        NULL, NULL},
                 {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GAME(custom_commands),                           NULL, print_vector_string_pointer},
+                {MOBILE_CUSTOM_LAYOUT_OPTION,                   INT_64_T,         GAME(custom_layout),                             condition_custom_layout, print_custom_layout},
                 {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      GAME(mobile_portrait_rect),                      NULL, NULL},
                 {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      GAME(mobile_landscape_rect),                     NULL, NULL},
                 {GAME_CONTROLS_OPTION,                          VECTOR_POINTER_T, GAME(controls_delta),                            condition_vector_control_pointer, print_vector_control_pointer},
@@ -740,8 +753,16 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         act_rom_config->mobile_portrait_rect.w = string_to_float(value);
     } else if (!strcmp(key, MOBILE_SCREEN_PORTRAIT_H_PERC_OPTION)) {
         act_rom_config->mobile_portrait_rect.h = string_to_float(value);
+    } else if (!strcmp(key, MOBILE_CUSTOM_LAYOUT_OPTION)) {
+        if (string_to_bool(value)) {
+            act_rom_config->custom_layout = CUSTOM_LAYOUT_OWN;
+        }
     } else {
         res = false;
+    }
+    // A screen rectangle without "mobile_custom_layout" is an own layout of an old ini
+    if (res && startsWith(key, "mobile_screen_")) {
+        mark_old_custom_layout(act_rom_config);
     }
     return res;
 }

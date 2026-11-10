@@ -175,8 +175,10 @@ public:
     SDL_FRect *get_control_frect();
     void update_textures_alpha();
     bool check_and_fix_size();
-    bool normalize_to_delta(Control* parent_control, bool keep_univisible);
-    bool normalize_from_delta(Control* parent_control);
+    // layout_parent (if not null): parent of the layout (position, size, visibility, alpha), parent_control: parent of
+    // the rest (images, override_event)
+    bool normalize_to_delta(Control* parent_control, bool keep_univisible, Control* layout_parent = nullptr);
+    bool normalize_from_delta(Control* parent_control, Control* layout_parent = nullptr);
     void print();
 
     // Ini members (saved by ini_options_controls in utils/ini.cpp, any order)

@@ -81,45 +81,57 @@ void normalize_screen_to_delta() {
         SDL_FRect default_jzintv_rendering_frect = get_default_jzintv_rendering_frect(act_orientation);
         normalize_single_to_delta(&default_jzintv_rendering_frect, &default_jzintv_rendering_frect, delta_frect);
 
+        // A game with a layout of its own keeps its whole rectangle (D1 of phase 2: before, the values equal to the
+        // global ones became -1 and followed the next global layout)
         for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
             SDL_FRect *rom_frect = act_orientation ? &(roms_configuration[i].mobile_portrait_rect) : &(roms_configuration[i].mobile_landscape_rect);
-            normalize_single_to_delta(&default_jzintv_rendering_frect, delta_frect, rom_frect);
+            if (roms_configuration[i].custom_layout != CUSTOM_LAYOUT_OWN) {
+                normalize_single_to_delta(&default_jzintv_rendering_frect, delta_frect, rom_frect);
+            }
         }
 
         for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
             SDL_FRect *rom_frect = act_orientation ? &(roms_list_struct.list[i].mobile_portrait_rect) : &(roms_list_struct.list[i].mobile_landscape_rect);
-            normalize_single_to_delta(&default_jzintv_rendering_frect, delta_frect, rom_frect);
+            if (roms_list_struct.list[i].custom_layout != CUSTOM_LAYOUT_OWN) {
+                normalize_single_to_delta(&default_jzintv_rendering_frect, delta_frect, rom_frect);
+            }
         }
     }
+}
+
+// Screen rectangle of the global layout: the saved one, the default where it has -1
+SDL_FRect get_global_jzintv_rendering_frect(bool is_portrait) {
+    SDL_FRect *delta_frect = get_delta_screen_frect(is_portrait);
+    SDL_FRect default_jzintv_rendering_frect = get_default_jzintv_rendering_frect(is_portrait);
+    SDL_FRect jzintv_rendering_frect;
+
+    if (delta_frect->x == -1) {
+        jzintv_rendering_frect.x = default_jzintv_rendering_frect.x;
+    } else {
+        jzintv_rendering_frect.x = delta_frect->x;
+    }
+    if (delta_frect->y == -1) {
+        jzintv_rendering_frect.y = default_jzintv_rendering_frect.y;
+    } else {
+        jzintv_rendering_frect.y = delta_frect->y;
+    }
+    if (delta_frect->w == -1) {
+        jzintv_rendering_frect.w = default_jzintv_rendering_frect.w;
+    } else {
+        jzintv_rendering_frect.w = delta_frect->w;
+    }
+    if (delta_frect->h == -1) {
+        jzintv_rendering_frect.h = default_jzintv_rendering_frect.h;
+    } else {
+        jzintv_rendering_frect.h = delta_frect->h;
+    }
+    return jzintv_rendering_frect;
 }
 
 void init_jzintv_rendering_rect(bool is_for_custom_game) {
     for (int i = 0; i < 2; i++) {
         bool act_orientation = i == 0;
-        SDL_FRect *delta_frect = get_delta_screen_frect(act_orientation);
-        SDL_FRect default_jzintv_rendering_frect = get_default_jzintv_rendering_frect(act_orientation);
-        SDL_FRect jzintv_rendering_frect;
-
-        if (delta_frect->x == -1) {
-            jzintv_rendering_frect.x = default_jzintv_rendering_frect.x;
-        } else {
-            jzintv_rendering_frect.x = delta_frect->x;
-        }
-        if (delta_frect->y == -1) {
-            jzintv_rendering_frect.y = default_jzintv_rendering_frect.y;
-        } else {
-            jzintv_rendering_frect.y = delta_frect->y;
-        }
-        if (delta_frect->w == -1) {
-            jzintv_rendering_frect.w = default_jzintv_rendering_frect.w;
-        } else {
-            jzintv_rendering_frect.w = delta_frect->w;
-        }
-        if (delta_frect->h == -1) {
-            jzintv_rendering_frect.h = default_jzintv_rendering_frect.h;
-        } else {
-            jzintv_rendering_frect.h = delta_frect->h;
-        }
+        SDL_FRect jzintv_rendering_frect = get_global_jzintv_rendering_frect(act_orientation);
 
         if (is_for_custom_game) {
             SDL_FRect *rom_frect = get_rom_screen_frect(selected_rom, act_orientation);

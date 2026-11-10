@@ -490,6 +490,131 @@ void deallocate_control_texture(SDL_Texture *ptr) {
 
 static void copy_control(Control *source, Control *destination);
 
+Control *add_new_control(string event, vector<Control *> *container, bool set_position_and_size);
+
+// Layout of a control = what the configuration mode changes: position and size (portrait and landscape), visibility,
+// alpha. Images and override_event are not layout: they belong to the game (ini, hackfile) and the configuration mode
+// doesn't copy them (D3 of phase 2, 2026-11-11: "save global" put the right keypad of Astrosmash in every game).
+static void copy_control_layout(Control *source, Control *destination) {
+    destination->portrait_frect = source->portrait_frect;
+    destination->landscape_frect = source->landscape_frect;
+    destination->is_visible = source->is_visible;
+    destination->alpha_portrait = source->alpha_portrait;
+    destination->alpha_landscape = source->alpha_landscape;
+}
+
+static bool same_frect(SDL_FRect *a, SDL_FRect *b) {
+    return a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h;
+}
+
+static bool same_control_layout(Control *a, Control *b) {
+    return same_frect(&a->portrait_frect, &b->portrait_frect) && same_frect(&a->landscape_frect, &b->landscape_frect) &&
+           a->is_visible == b->is_visible && a->alpha_portrait == b->alpha_portrait && a->alpha_landscape == b->alpha_landscape;
+}
+
+// Controls placed from another one at every frame (fix_player_selected_visible_status, fix_disc_direction_visible_status)
+static bool is_derived_control(Control *c) {
+    return !c->original_event.compare(PLAYER_SELECTED) || !c->original_event.compare(PLAYER_NOT_SELECTED) || !c->original_event.compare(DISC_DIRECTION_KEY);
+}
+
+// Copies the layout of the effective controls (not the derived ones) into the global layout or into a game
+static void copy_saved_layout(vector<Control *> *source, vector<Control *> *destination) {
+    for (int i = 0; i < source->size(); i++) {
+        Control *src = source->at(i);
+        if (is_derived_control(src)) {
+            continue;
+        }
+        Control *dest = get_control_by_event(src->original_event, destination);
+        if (dest == nullptr) {
+            dest = add_new_control(src->original_event, destination, true);
+        }
+        copy_control_layout(src, dest);
+    }
+}
+
+// D1: true if the layout on screen (controls of both hands and screen rectangle) is the global one
+static bool is_global_layout() {
+    for (int hand_index = 0; hand_index < 2; hand_index++) {
+        vector<Control *> *effective = &(effective_game_controls[hand_index]);
+        for (int i = 0; i < effective->size(); i++) {
+            Control *c = effective->at(i);
+            if (is_derived_control(c)) {
+                continue;
+            }
+            Control *global = get_control_by_event(c->original_event, &(delta_default_controls[hand_index]));
+            if (global == nullptr || !same_control_layout(c, global)) {
+                return false;
+            }
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        bool is_portrait = i == 0;
+        SDL_FRect *act_frect = *get_act_jzintv_rendering_frect_ref(is_portrait);
+        SDL_FRect global_frect = get_global_jzintv_rendering_frect(is_portrait);
+        if (act_frect != nullptr && !same_frect(act_frect, &global_frect)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// D1: the game follows the global layout again (its controls take the global layout, no screen rectangle of its own)
+static void set_global_layout_for_game(rom_config_struct_t *config) {
+    config->custom_layout = CUSTOM_LAYOUT_NONE;
+    clear_sdl_frect(&config->mobile_portrait_rect);
+    clear_sdl_frect(&config->mobile_landscape_rect);
+    for (int hand_index = 0; hand_index < 2; hand_index++) {
+        vector<Control *> *global = &(delta_default_controls[hand_index]);
+        for (int i = 0; i < global->size(); i++) {
+            Control *c = get_control_by_event(global->at(i)->original_event, &(config->controls[hand_index]));
+            if (c != nullptr) {
+                copy_control_layout(global->at(i), c);
+            }
+        }
+    }
+}
+
+void mark_old_custom_layout(rom_config_struct_t *act_rom_config) {
+    if (act_rom_config->custom_layout == CUSTOM_LAYOUT_NONE) {
+        act_rom_config->custom_layout = CUSTOM_LAYOUT_OLD_INI;
+    }
+}
+
+// D1: at the first game start after reading an old ini the own layouts (CUSTOM_LAYOUT_OLD_INI) have just been completed
+// from the global one; from now on they don't depend on it (controls compared with the device array, whole rectangle)
+static void convert_old_custom_layout(rom_config_struct_t *config) {
+    if (config->custom_layout != CUSTOM_LAYOUT_OLD_INI) {
+        return;
+    }
+    for (int i = 0; i < 2; i++) {
+        bool is_portrait = i == 0;
+        SDL_FRect global_frect = get_global_jzintv_rendering_frect(is_portrait);
+        SDL_FRect *rom_frect = get_rom_screen_frect(config, is_portrait);
+        if (rom_frect->x == -1) {
+            rom_frect->x = global_frect.x;
+        }
+        if (rom_frect->y == -1) {
+            rom_frect->y = global_frect.y;
+        }
+        if (rom_frect->w == -1) {
+            rom_frect->w = global_frect.w;
+        }
+        if (rom_frect->h == -1) {
+            rom_frect->h = global_frect.h;
+        }
+    }
+    config->custom_layout = CUSTOM_LAYOUT_OWN;
+}
+
+static void convert_old_custom_layouts() {
+    for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
+        convert_old_custom_layout(&(roms_configuration[i]));
+    }
+    for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
+        convert_old_custom_layout(&(roms_list_struct.list[i]));
+    }
+}
+
 static void reset_to_default_callback(void *val) {
     if (act_configuration_control_index != -3) {
         // Buttons
@@ -509,9 +634,11 @@ static void reset_to_default_callback(void *val) {
             }
             c->tx_pressed = nullptr;
 
+            // Back to the global layout; images and override_event stay the game's ones (before, copy_control took the
+            // global ones and the jzintv event of the global control: Astrosmash's right keypad sent the left one)
             int hand_index = app_config_struct.mobile_use_inverted_controls ? 1 : 0;
             Control *delta_ref = get_control_by_event(c->original_event, &(delta_default_controls[hand_index]));
-            copy_control(delta_ref, c);
+            copy_control_layout(delta_ref, c);
 
             if (c->jzintv_event_index == -1) {
                 c->jzintv_event_index = old_position;
@@ -712,13 +839,17 @@ void deallocate_control(Control *ptr);
 //    con la conseguenza che il gioco torna ad avere la configurazione standard per quel controllo, anche se avevo fatto un salvataggio custom esplicito.
 //    Non è il massimo. Per la maggior parte delle property (posizione, grandezza, ALPHA..) è accettabile. Per la property visible invece non tanto :-( Se scelgo di nascondere un pulsante in un gioco, e la scelta
 //    coincide con delta, l'opzione sparisce dall'ini, e se si cambia il delta per quel gioco torna a vedersi
-static void purge_duplicate_elements(vector<Control *> *parent, vector<Control *> *destination, bool keep_univisible = true) {
+//  2026-11-11 (D1 della fase 2): un gioco col layout suo (CUSTOM_LAYOUT_OWN) ha come genitore del LAYOUT (posizione,
+//    grandezza, visible, alpha) l'array device (layout_parent): le sue scelte restano anche se coincidono con delta, e
+//    cambiare delta non lo tocca. Immagini e override_event hanno sempre come genitore l'array delta.
+static void purge_duplicate_elements(vector<Control *> *parent, vector<Control *> *destination, bool keep_univisible = true, vector<Control *> *layout_parent = nullptr) {
     vector<Control *>::iterator it = destination->begin();
 
     while (it != destination->end()) {
         Control *dest_control = (*it);
         Control *parent_control = get_control_by_event(dest_control->original_event, parent);
-        if (dest_control->normalize_to_delta(parent_control, keep_univisible)) {
+        Control *layout_parent_control = layout_parent != nullptr ? get_control_by_event(dest_control->original_event, layout_parent) : nullptr;
+        if (dest_control->normalize_to_delta(parent_control, keep_univisible, layout_parent_control)) {
             deallocate_control(dest_control);
             it = destination->erase(it);
         } else {
@@ -761,20 +892,33 @@ void normalize_controls_from_delta(int hand_index);
 static void save_changes_callback(void *val) {
     // 1: save global
     // 2: save game
+    // Only the layout is copied (copy_saved_layout); before 2026-11-11 the whole effective controls were (D3)
     int save_val = *((int *) val);
     bool is_global = save_val == 1;
     for (int hand_index = 0; hand_index < 2; hand_index++) {
         if (!is_global) {
-            duplicate_controls(&(effective_game_controls[hand_index]), &(selected_rom->controls[hand_index]));
-            duplicate_controls(&(effective_game_controls[hand_index]), &(roms_configuration[config_index].controls[hand_index]));
+            copy_saved_layout(&(effective_game_controls[hand_index]), &(selected_rom->controls[hand_index]));
+            copy_saved_layout(&(effective_game_controls[hand_index]), &(roms_configuration[config_index].controls[hand_index]));
             save_jzintv_screen_data(is_global);
         } else {
             normalize_controls_to_delta(nullptr, hand_index, true);
             normalize_screen_to_delta();
             save_jzintv_screen_data(is_global);
-            duplicate_controls(&(effective_game_controls[hand_index]), &(delta_default_controls[hand_index]));
+            copy_saved_layout(&(effective_game_controls[hand_index]), &(delta_default_controls[hand_index]));
             normalize_controls_from_delta(hand_index);
         }
+    }
+
+    // D1: the game keeps a layout of its own only if it differs from the global one. After "save global" the game being
+    // played follows the global layout: next time it starts as it is on screen now.
+    if (is_global || is_global_layout()) {
+        set_global_layout_for_game(selected_rom);
+        if (config_index != -1) {
+            set_global_layout_for_game(&(roms_configuration[config_index]));
+        }
+    } else {
+        selected_rom->custom_layout = CUSTOM_LAYOUT_OWN;
+        roms_configuration[config_index].custom_layout = CUSTOM_LAYOUT_OWN;
     }
 
     save_config_file();
@@ -1394,57 +1538,58 @@ bool Control::is_in_control(float checked_x, float checked_y, SDL_FRect *real_po
 
 string get_default_file(string event, bool pressed);
 
-bool Control::normalize_to_delta(Control *parent_control, bool keep_univisible) {
+bool Control::normalize_to_delta(Control *parent_control, bool keep_univisible, Control *layout_parent) {
+    Control *lp = layout_parent != nullptr ? layout_parent : parent_control;
     bool res = true;
-    if (portrait_frect.x == parent_control->portrait_frect.x || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (portrait_frect.x == lp->portrait_frect.x || !original_event.compare(DISC_DIRECTION_KEY)) {
         portrait_frect.x = -1;
     } else {
         res = false;
     }
 
-    if (portrait_frect.y == parent_control->portrait_frect.y || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (portrait_frect.y == lp->portrait_frect.y || !original_event.compare(DISC_DIRECTION_KEY)) {
         portrait_frect.y = -1;
     } else {
         res = false;
     }
 
-    if (portrait_frect.w == parent_control->portrait_frect.w || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (portrait_frect.w == lp->portrait_frect.w || !original_event.compare(DISC_DIRECTION_KEY)) {
         portrait_frect.w = -1;
     } else {
         res = false;
     }
 
-    if (portrait_frect.h == parent_control->portrait_frect.h || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (portrait_frect.h == lp->portrait_frect.h || !original_event.compare(DISC_DIRECTION_KEY)) {
         portrait_frect.h = -1;
     } else {
         res = false;
     }
 
-    if (landscape_frect.x == parent_control->landscape_frect.x || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (landscape_frect.x == lp->landscape_frect.x || !original_event.compare(DISC_DIRECTION_KEY)) {
         landscape_frect.x = -1;
     } else {
         res = false;
     }
 
-    if (landscape_frect.y == parent_control->landscape_frect.y || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (landscape_frect.y == lp->landscape_frect.y || !original_event.compare(DISC_DIRECTION_KEY)) {
         landscape_frect.y = -1;
     } else {
         res = false;
     }
 
-    if (landscape_frect.w == parent_control->landscape_frect.w || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (landscape_frect.w == lp->landscape_frect.w || !original_event.compare(DISC_DIRECTION_KEY)) {
         landscape_frect.w = -1;
     } else {
         res = false;
     }
 
-    if (landscape_frect.h == parent_control->landscape_frect.h || !original_event.compare(DISC_DIRECTION_KEY)) {
+    if (landscape_frect.h == lp->landscape_frect.h || !original_event.compare(DISC_DIRECTION_KEY)) {
         landscape_frect.h = -1;
     } else {
         res = false;
     }
 
-    if ((!keep_univisible || is_visible != 0) && (is_visible == parent_control->is_visible || (parent_control->is_visible == -1 && is_visible == 1))) {
+    if ((!keep_univisible || is_visible != 0) && (is_visible == lp->is_visible || (lp->is_visible == -1 && is_visible == 1))) {
         is_visible = -1;
     } else {
         if (!original_event.compare(DISC_DIRECTION_KEY)) {
@@ -1454,13 +1599,13 @@ bool Control::normalize_to_delta(Control *parent_control, bool keep_univisible) 
         }
     }
 
-    if (alpha_portrait == parent_control->alpha_portrait || (parent_control->alpha_portrait == -1 && alpha_portrait == DEFAULT_ALPHA_CONFIG)) {
+    if (alpha_portrait == lp->alpha_portrait || (lp->alpha_portrait == -1 && alpha_portrait == DEFAULT_ALPHA_CONFIG)) {
         alpha_portrait = -1;
     } else {
         res = false;
     }
 
-    if (alpha_landscape == parent_control->alpha_landscape || (parent_control->alpha_landscape == -1 && alpha_landscape == DEFAULT_ALPHA_CONFIG)) {
+    if (alpha_landscape == lp->alpha_landscape || (lp->alpha_landscape == -1 && alpha_landscape == DEFAULT_ALPHA_CONFIG)) {
         alpha_landscape = -1;
     } else {
         res = false;
@@ -1488,70 +1633,71 @@ bool Control::normalize_to_delta(Control *parent_control, bool keep_univisible) 
     return res;
 }
 
-bool Control::normalize_from_delta(Control *parent_control) {
+bool Control::normalize_from_delta(Control *parent_control, Control *layout_parent) {
+    Control *lp = layout_parent != nullptr ? layout_parent : parent_control;
     bool res = true;
     if (portrait_frect.x == -1) {
-        portrait_frect.x = parent_control->portrait_frect.x;
+        portrait_frect.x = lp->portrait_frect.x;
     } else {
         res = false;
     }
 
     if (portrait_frect.y == -1) {
-        portrait_frect.y = parent_control->portrait_frect.y;
+        portrait_frect.y = lp->portrait_frect.y;
     } else {
         res = false;
     }
 
     if (portrait_frect.w == -1) {
-        portrait_frect.w = parent_control->portrait_frect.w;
+        portrait_frect.w = lp->portrait_frect.w;
     } else {
         res = false;
     }
 
     if (portrait_frect.h == -1) {
-        portrait_frect.h = parent_control->portrait_frect.h;
+        portrait_frect.h = lp->portrait_frect.h;
     } else {
         res = false;
     }
 
     if (landscape_frect.x == -1) {
-        landscape_frect.x = parent_control->landscape_frect.x;
+        landscape_frect.x = lp->landscape_frect.x;
     } else {
         res = false;
     }
 
     if (landscape_frect.y == -1) {
-        landscape_frect.y = parent_control->landscape_frect.y;
+        landscape_frect.y = lp->landscape_frect.y;
     } else {
         res = false;
     }
 
     if (landscape_frect.w == -1) {
-        landscape_frect.w = parent_control->landscape_frect.w;
+        landscape_frect.w = lp->landscape_frect.w;
     } else {
         res = false;
     }
 
     if (landscape_frect.h == -1) {
-        landscape_frect.h = parent_control->landscape_frect.h;
+        landscape_frect.h = lp->landscape_frect.h;
     } else {
         res = false;
     }
 
     if (is_visible == -1) {
-        is_visible = parent_control->is_visible;
+        is_visible = lp->is_visible;
     } else {
         res = false;
     }
 
     if (alpha_portrait == -1) {
-        alpha_portrait = parent_control->alpha_portrait;
+        alpha_portrait = lp->alpha_portrait;
     } else {
         res = false;
     }
 
     if (alpha_landscape == -1) {
-        alpha_landscape = parent_control->alpha_landscape;
+        alpha_landscape = lp->alpha_landscape;
     } else {
         res = false;
     }
@@ -2007,14 +2153,28 @@ Control *add_new_delta_default_control_by_undecoded_event(const char *event) {
     return add_new_delta_default_control(real_event.c_str(), hand_index);
 }
 
-void normalize_control_from_delta(string event, vector<Control *> container[2], int hand_index, Control *ref) {
+void normalize_control_from_delta(string event, vector<Control *> container[2], int hand_index, Control *ref, Control *layout_ref = nullptr) {
     Control *new_control = get_control_by_event(event, &(container[hand_index]));
     if (new_control == nullptr) {
         new_control = add_new_control(event, &(container[hand_index]));
         copy_control(ref, new_control);
+        if (layout_ref != nullptr) {
+            copy_control_layout(layout_ref, new_control);
+        }
     } else {
-        new_control->normalize_from_delta(ref);
+        new_control->normalize_from_delta(ref, layout_ref);
     }
+}
+
+// Parent of the layout of a game's controls (D1): the device array for a game with a layout of its own, else nullptr
+// (= the delta array, parent of everything)
+static vector<Control *> *get_layout_parent(rom_config_struct_t *config, int hand_index) {
+    return config->custom_layout == CUSTOM_LAYOUT_OWN ? &(device_default_controls[hand_index]) : nullptr;
+}
+
+static Control *get_layout_ref(rom_config_struct_t *config, string event, int hand_index) {
+    vector<Control *> *layout_parent = get_layout_parent(config, hand_index);
+    return layout_parent != nullptr ? get_control_by_event(event, layout_parent) : nullptr;
 }
 
 void normalize_controls_from_delta(int hand_index) {
@@ -2032,12 +2192,12 @@ void normalize_controls_from_delta(int hand_index) {
         string event = delta_ref->original_event;
         for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
             rom_config_struct_t &roms_config = roms_configuration[i];
-            normalize_control_from_delta(event, roms_config.controls, hand_index, delta_ref);
+            normalize_control_from_delta(event, roms_config.controls, hand_index, delta_ref, get_layout_ref(&roms_config, event, hand_index));
         }
 
         for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
             rom_config_struct_t *roms_config = &(roms_list_struct.list[i]);
-            normalize_control_from_delta(event, roms_config->controls, hand_index, delta_ref);
+            normalize_control_from_delta(event, roms_config->controls, hand_index, delta_ref, get_layout_ref(roms_config, event, hand_index));
         }
     }
 }
@@ -2107,6 +2267,7 @@ void remove_custom_controls() {
             restore_persistent_values(&(roms_configuration[i]), hand_index);
             clear_sdl_frect(&roms_configuration[i].mobile_landscape_rect);
             clear_sdl_frect(&roms_configuration[i].mobile_portrait_rect);
+            roms_configuration[i].custom_layout = CUSTOM_LAYOUT_NONE;
         }
 
         for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
@@ -2115,6 +2276,7 @@ void remove_custom_controls() {
             restore_persistent_values(&(roms_list_struct.list[i]), hand_index);
             clear_sdl_frect(&roms_list_struct.list[i].mobile_landscape_rect);
             clear_sdl_frect(&roms_list_struct.list[i].mobile_portrait_rect);
+            roms_list_struct.list[i].custom_layout = CUSTOM_LAYOUT_NONE;
         }
     }
 }
@@ -2136,7 +2298,7 @@ void normalize_controls_to_delta(vector<Control *> new_delta_default_controls[2]
             duplicate_controls(ctrls_to_copy_from, ctrls_to_purge);
         }
         vector<Control *> *ctrls_from_purge = &(delta_default_controls[hand_index]);
-        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false);
+        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_configuration[i], hand_index));
     }
 
     for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
@@ -2146,7 +2308,7 @@ void normalize_controls_to_delta(vector<Control *> new_delta_default_controls[2]
             duplicate_controls(ctrls_to_copy_from, ctrls_to_purge);
         }
         vector<Control *> *ctrls_from_purge = &(delta_default_controls[hand_index]);
-        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false);
+        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_list_struct.list[i], hand_index));
     }
 }
 
@@ -3165,6 +3327,11 @@ bool manage_override_control_for_game(char *key, char *value, struct rom_config_
             res = set_control_value(ref_key_alloc, value, new_control);
             if (res) {
                 save_persistent_values(ref_key_alloc, value, new_control, hand_index, act_rom_config);
+                // Layout (not images or override_event) of a game without "mobile_custom_layout": own layout of an old ini
+                if (strcmp(ref_key_alloc, CONTROL_FILE_NAME_PRESSED_OPTION) && strcmp(ref_key_alloc, CONTROL_FILE_NAME_RELEASED_OPTION) &&
+                    strcmp(ref_key_alloc, CONTROL_OVERRIDE_EVENT_OPTION)) {
+                    mark_old_custom_layout(act_rom_config);
+                }
             }
             free(ref_key_alloc);
             break;
@@ -3408,6 +3575,7 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
                 normalize_controls_from_delta(hand_index);
                 clear_controls(&new_delta_default_controls[hand_index]);
             }
+            convert_old_custom_layouts();
             populate_effective_game_controls(selected_rom->controls);
             populate_configuration_controls();
             finished_controls_init = true;

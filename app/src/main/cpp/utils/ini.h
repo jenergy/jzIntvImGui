@@ -67,6 +67,7 @@
 #define MOBILE_USE_INVERTED_CONTROLS_OPTION "mobile_use_inverted_controls"
 #define MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION "mobile_screen_portrait_s_perc"
 #define MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION "mobile_screen_landscape_s_perc"
+#define MOBILE_CUSTOM_LAYOUT_OPTION "mobile_custom_layout"
 #define MOBILE_DEFAULT_PORTRAIT_CONTROLS_SIZE_OPTION "mobile_default_portrait_controls_size"
 #define MOBILE_DEFAULT_LANDSCAPE_CONTROLS_SIZE_OPTION "mobile_default_landscape_controls_size"
 
