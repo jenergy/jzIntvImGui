@@ -480,8 +480,8 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
     roms_list_struct_ptr->ecsBinStatus = 0;
 
     if (dir != nullptr) {
-        int w;
-        int h;
+        int w = 0; // set and used only when the loading screen is not shown yet
+        int h = 0;
         if (!gui_util_str.show_loading) {
             if (loading_millis == -1) {
                 loading_millis = get_act_millis();
@@ -616,6 +616,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                 found_roms.push_back(config);
             }
         }
+        closedir(dir); // was called also when opendir() failed: closedir(NULL)
         if (!gui_util_str.show_loading) {
             if (custom_font != nullptr) {
                 ImGui::PushFont(custom_font, 0.0f); // 0 = keep the current size
@@ -626,7 +627,6 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         ADD_POPUP("Path invalid", "Roms path invalid:" << roms_list_struct_ptr->folder);
     }
 
-    closedir(dir);
     sort_config_by_crc_32(&found_roms);
     remove_duplicates(&found_roms, false);
 
