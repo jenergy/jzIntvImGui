@@ -1045,8 +1045,9 @@ void Control::set_default_position_and_size(int hand_index) {
         compute_position_and_size(&portrait_frect, 0, 2, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 0, 2, false, true, hand_index, false);
     } else if (!original_event.compare(LOAD_STATE)) {
-        compute_position_and_size(&portrait_frect, 1, 2, false, true, hand_index, true);
-        compute_position_and_size(&landscape_frect, 1, 2, false, true, hand_index, false);
+        // Below SHOT (2, 1) (2026-11-11)
+        compute_position_and_size(&portrait_frect, 2, 2, false, true, hand_index, true);
+        compute_position_and_size(&landscape_frect, 2, 2, false, true, hand_index, false);
     } else if (!original_event.compare(QUIT)) {
         compute_position_and_size(&portrait_frect, 0, 1, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 0, 1, false, true, hand_index, false);
