@@ -230,6 +230,18 @@ std::string browse_item(std::string saved_path, const char *restore, bool direct
     }
 }
 
+// The name without the chars not valid in a file name on Windows and on FAT/exFAT cards (\ / : * ? " < > | and the
+// control chars)
+std::string remove_invalid_file_name_chars(const std::string &name) {
+    std::string res;
+    for (char c: name) {
+        if ((unsigned char) c >= 32 && strchr("\\/:*?\"<>|", c) == nullptr) {
+            res += c;
+        }
+    }
+    return res;
+}
+
 void create_folder(string folder) {
 #ifdef WIN32
     mkdir(folder.c_str());

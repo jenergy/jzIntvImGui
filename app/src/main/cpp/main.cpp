@@ -997,19 +997,8 @@ extern "C" void manage_screenshot_file(char *filename) {
 
         int index = find_roms_config_index(gui_util_str.rom_index_selected);
         if (index != -1) {
-            prefix_file = roms_configuration[index].game_name;
-            char *tmp = replaceWord(prefix_file.c_str(), ":", "");
-            prefix_file = tmp;
-            free(tmp);
-            tmp = replaceWord(prefix_file.c_str(), "/", "");
-            prefix_file = tmp;
-            free(tmp);
-            tmp = replaceWord(prefix_file.c_str(), "\?", "");
-            prefix_file = tmp;
-            free(tmp);
-            tmp = replaceWord(prefix_file.c_str(), "\\", "");
-            prefix_file = tmp;
-            free(tmp);
+            // was only ": / ? \" removed: with * " < > | the copy failed on Windows and the ROM file name was used
+            prefix_file = remove_invalid_file_name_chars(roms_configuration[index].game_name);
             prefixes.push_back(prefix_file);
         }
 
