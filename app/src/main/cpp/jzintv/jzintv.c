@@ -26,6 +26,7 @@
 #include "pads/pads_cgc.h"
 #include "pads/pads_intv2pc.h"
 #include "avi/avi.h"
+#include "misc/file_crc32.h"
 #include "gfx/gfx.h"
 #include "gfx/palette.h"
 #include "snd/snd.h"
@@ -38,6 +39,7 @@
 #include "event/event.h"
 #include "ivoice/ivoice.h"
 #include "jlp/jlp.h"
+#include "fujinet/fujinet.h"
 #include "locutus/locutus_adapt.h"
 #include "cheat/cheat.h"
 #include "cfg/mapping.h"
@@ -57,9 +59,10 @@ static void fake_osd(uint8_t*, uint32_t);
  */
 static char * release(void)
 {
-    static char buf[30];
+    static char buf[32];
 
-    snprintf(buf, 30, "%s", "jzintv-20200712\0");
+    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit 733a0dd) */
+    snprintf(buf, 32, "%s", "20200822-mod-733a0dd");
 
     return buf;
 }
@@ -269,8 +272,12 @@ extern int jlp_accel_on;
 extern int lto_isa_enabled;
 int jzintv_entry_point(int argc, char *argv[])
 {
-    jlp_accel_on=0;
-    lto_isa_enabled=0;
+    /* jzIntvImGui: jzintv runs many times in the same process: reset the  */
+    /* globals a previous game may have changed (2.3.2: crash launching a   */
+    /* non JLP game after a JLP game).                                      */
+    jlp_accel_on    = 0;
+    lto_isa_enabled = 0;
+
     int iter = 0, arg;
     double cycles = 0, rate, irate, then, now, icyc;
     double disp_time = get_time(), reset_time = disp_time, curr_time = disp_time;
@@ -281,43 +288,27 @@ int jzintv_entry_point(int argc, char *argv[])
     char title[128];
 
     /* -------------------------------------------------------------------- */
-    /*  On Windows, let's try to get back our stdio.                        */
-    /* -------------------------------------------------------------------- */
-#if 0
-#ifdef WIN32
-    {
-        FILE *newfp;
-        newfp   = fopen("CON:", "w");
-        if (newfp) *stdout = *newfp;
-        newfp   = fopen("CON:", "w");
-        if (newfp) *stderr = *newfp;
-        newfp   = fopen("CON:", "r");
-        if (newfp) *stdin  = *newfp;
-    }
-#endif
-#endif
-
-#ifndef macintosh
-    /* -------------------------------------------------------------------- */
     /*  Sneak real quick and see if the user included -h, --help, -?, or    */
     /*  no flags whatsoever.  In those cases, print a message and leave.    */
     /* -------------------------------------------------------------------- */
-    if (argc < 2)
+    if (PLAT_MACOS != PLAT_MACOS_CLASSIC)
     {
-        license();
-    }
-
-    for (iter = 1; iter < argc; iter++)
-    {
-        if (!strcmp(argv[iter], "--help") ||
-            !strcmp(argv[iter], "-h")     ||
-            !strcmp(argv[iter], "-?"))
+        if (argc < 2)
         {
-            usage();
-            return -10;
+            license();
+        }
+
+        for (iter = 1; iter < argc; iter++)
+        {
+            if (!strcmp(argv[iter], "--help") ||
+                !strcmp(argv[iter], "-h")     ||
+                !strcmp(argv[iter], "-?"))
+            {
+                usage();
+                return -10;     /* jzIntvImGui: usage() no more exits */
+            }
         }
     }
-#endif
 
     /* -------------------------------------------------------------------- */
     /*  Platform-specific initialization.                                   */
@@ -325,7 +316,7 @@ int jzintv_entry_point(int argc, char *argv[])
     if (plat_init())
     {
         fprintf(stderr, "Error initializing.\n");
-        return -10;;
+        return -10;             /* jzIntvImGui: back to the GUI (was exit) */
     }
 
     /* -------------------------------------------------------------------- */
@@ -337,16 +328,16 @@ int jzintv_entry_point(int argc, char *argv[])
     /* -------------------------------------------------------------------- */
     /*  Parse our arguments and go get an Intellivision!                    */
     /* -------------------------------------------------------------------- */
-#ifdef macintosh
+#if PLAT_MACOS == PLAT_MACOS_CLASSIC
     argc = ccommand( &argv );
 #endif
 #ifdef USE_AS_BACKEND
 	optind=0;
 #endif
 reload:
-    if (-10 == cfg_init(&intv, argc, argv)) {
+    /* jzIntvImGui: a configuration error goes back to the GUI (was exit) */
+    if (cfg_init(&intv, argc, argv) == -10)
         return -10;
-    }
     init_disp_width(0);
     jzp_flush();
 
@@ -355,8 +346,7 @@ reload:
     /*  INTV2PC access.  This causes the UserPort driver to yield port      */
     /*  access, if UserPort is active.                                      */
     /* -------------------------------------------------------------------- */
-#ifdef WIN32
-    if (intv.i2pc0_port || intv.i2pc1_port)
+    if (PLAT_WIN32 && (intv.i2pc0_port || intv.i2pc1_port))
     {
         FILE *UserPortFP;
 
@@ -376,8 +366,6 @@ reload:
 #endif
         }
     }
-#endif
-
 
     /* -------------------------------------------------------------------- */
     /*  Set the window title.  If we recognize a standard Intellivision     */
@@ -391,7 +379,7 @@ reload:
         fprintf(stderr, "r = \'%s\', len = %d\n", r, (int)strlen(r));
         fprintf(stderr, "n = \'%s\', len = %d\n", n, (int)strlen(n));
         */
-        snprintf(title, 128, "jzintv mod from official %.32s : %.64s", r, n);
+        snprintf(title, 128, "jzintv %.32s : %.64s", r, n);
         title[127] = 0;
         /*
         fprintf(stderr, "t = \'%s\', len = %d\n", title, (int)strlen(title));
@@ -515,13 +503,11 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
 
         was_paused = paused;
 
-        if (intv.chg_evt_map)
+        if (intv.do_evt_map_chgd)
         {
-            event_change_active_map(&intv.event,
-                                    (ev_map_change_req)intv.chg_evt_map);
             pad_reset_inputs(&intv.pad0);
             pad_reset_inputs(&intv.pad1);
-            intv.chg_evt_map = 0;
+            intv.do_evt_map_chgd = 0;
         }
 
         if (paused || do_reset)
@@ -650,21 +636,23 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
         plat_delay(1000/60);
     }
 
-    if (intv.do_exit)
+    /* Record the do_exit state, as cfg_dtor wipes it. */
+    int exit_flag = intv.do_exit;
+
+    if (exit_flag)
         jzp_printf(
-            intv.do_exit > 0 ? "\nExited on user request.\n"
-                             : "\nExited because game crashed.\n");
+            exit_flag > 0 ? "\nExited on user request.\n"
+                          : "\nExited because game crashed.\n");
+    cfg_dtor(&intv);
 
     if (intv.do_reload)
     {
         intv.do_reload = 0;
         jzp_printf("\nAttempting reload.\n");
-        cfg_dtor(&intv);
         goto reload;
     }
 
-    cfg_dtor(&intv);
-    return intv.do_exit > 0 ? 0 : 1;
+    return exit_flag < 0 ? -exit_flag : 0;
 }
 
 
@@ -767,9 +755,61 @@ void dump_state(void)
  * ============================================================================
  */
 
+/* Path for the save-state file: $JZINTV_SAVESTATE if set, else "dump.sav".
+ * altname!=0 selects a ".chk" companion file (debug verification only). */
+static const char *savestate_path(int altname)
+{
+    static char buf[1200], def[1200];
+    static uint32_t crc;
+    static int have_crc = 0;
+    /* jzIntvImGui: many games in the same process: the CRC is of THIS ROM */
+    static char crc_fn[1024] = "";
+    /* Priority: 1) $JZINTV_SAVESTATE = explicit full path override.            */
+    const char *base = getenv("JZINTV_SAVESTATE");
+    if (!base || !*base)
+    {
+        const char *fn = intv.fn_game;
+        if (fn && *fn)
+        {
+            /* Name the save by the ROM's CRC32 (its CONTENT, not its filename), */
+            /* so a renamed ROM still finds its save and different games in one   */
+            /* folder never collide.  Formatted as 8 hex digits [0-9a-f] -> a    */
+            /* filename valid on every filesystem.                              */
+            /*   2) $JZINTV_SAVEDIR/<crc>.sav  (set by a frontend)              */
+            /*   3) <ROM's directory>/<crc>.sav  (desktop default)              */
+            const char *dir = getenv("JZINTV_SAVEDIR");
+            char dbuf[1024];
+            if (!have_crc || strcmp(crc_fn, fn))
+            {
+                crc = file_crc32(fn); have_crc = 1;
+                snprintf(crc_fn, sizeof(crc_fn), "%s", fn);
+            }
+            if (dir && *dir)
+                snprintf(dbuf, sizeof(dbuf), "%s", dir);
+            else
+            {
+                char *bn, *bs;                     /* keep just the ROM's dir   */
+                snprintf(dbuf, sizeof(dbuf), "%s", fn);
+                bn = strrchr(dbuf, '/');
+                bs = strrchr(dbuf, '\\');
+                if (bs > bn) bn = bs;
+                if (bn) *bn = '\0'; else dbuf[0] = '\0';
+            }
+            if (dbuf[0])
+                snprintf(def, sizeof(def), "%s/%08x.sav", dbuf, (unsigned)crc);
+            else
+                snprintf(def, sizeof(def), "%08x.sav", (unsigned)crc);
+            base = def;
+        }
+        else base = "dump.sav";                    /* no game loaded: fallback  */
+    }
+    if (altname) { snprintf(buf, sizeof(buf), "%s.chk", base); return buf; }
+    return base;
+}
+
 void save_state(int altname)
 {
-#if 1
+#if 0
     UNUSED(altname);
     jzp_printf("Loading and saving dumps currently disabled.\n");
 #else
@@ -777,11 +817,7 @@ void save_state(int altname)
     int addr, i, k;
 	unsigned short data;
 
-	if (altname) {
-		f = fopen("dump_check.sav","wb");
-	} else {
-		f = fopen("dump.sav","wb");
-	}
+	f = fopen(savestate_path(altname), "wb");
     if (!f)
     {
         perror("fopen(\"dump.sav\", \"w\")");
@@ -826,6 +862,13 @@ void save_state(int altname)
     fwrite(&intv.cp1600.D, sizeof(intv.cp1600.D), 1, f);
 
     fwrite(&intv.cp1600.intr, sizeof(intv.cp1600.intr), 1, f);
+
+    /* Interrupt/bus request queue - POD part only (skip fn pointers).       */
+    /* WAS MISSING -> stale horizon caused Rate blow-up + frozen input.      */
+    fwrite(&intv.cp1600.req_q.horizon, sizeof(intv.cp1600.req_q.horizon), 1, f);
+    fwrite(intv.cp1600.req_q.req,      sizeof(intv.cp1600.req_q.req),      1, f);
+    fwrite(&intv.cp1600.req_q.wr,      sizeof(intv.cp1600.req_q.wr),       1, f);
+    fwrite(&intv.cp1600.req_q.rd,      sizeof(intv.cp1600.req_q.rd),       1, f);
 
 //  fwrite(&intv.cp1600.req_bus.intrq, sizeof(intv.cp1600.req_bus.intrq), 1, f);
 
@@ -907,11 +950,17 @@ void save_state(int altname)
     fwrite(&intv.stic.gr_dirty, sizeof(intv.stic.gr_dirty), 1, f);
     fwrite(&intv.stic.ob_dirty, sizeof(intv.stic.ob_dirty), 1, f);
 
-    fwrite(&intv.stic.rand_regs, sizeof(intv.stic.rand_regs), 1, f);
+    fwrite(&intv.stic.rand_mem, sizeof(intv.stic.rand_mem), 1, f);
     fwrite(&intv.stic.pal, sizeof(intv.stic.pal), 1, f);
     fwrite(&intv.stic.drop_frame, sizeof(intv.stic.drop_frame), 1, f);
     fwrite(&intv.stic.gmem_accessible, sizeof(intv.stic.gmem_accessible), 1, f);
     fwrite(&intv.stic.stic_accessible, sizeof(intv.stic.stic_accessible), 1, f);
+    /* frame-timing anchors: WERE MISSING -> caused stic_generate_reqs assert */
+    fwrite(&intv.stic.eff_cycle,         sizeof(intv.stic.eff_cycle),         1, f);
+    fwrite(&intv.stic.vid_enable_cutoff, sizeof(intv.stic.vid_enable_cutoff), 1, f);
+    fwrite(&intv.stic.next_frame_render, sizeof(intv.stic.next_frame_render), 1, f);
+    fwrite(&intv.stic.last_frame_intrq,  sizeof(intv.stic.last_frame_intrq),  1, f);
+    fwrite(&intv.stic.next_frame_intrq,  sizeof(intv.stic.next_frame_intrq),  1, f);
 //  fwrite(&intv.stic.next_irq, sizeof(intv.stic.next_irq), 1, f);
 
     memcpy(phase, "phase_7", sizeof(phase));
@@ -1076,6 +1125,38 @@ void save_state(int altname)
         fwrite(&intv.ecs_img[k], sizeof(intv.ecs_img[k]), 1, f);
 	}
 
+    /* ECS ROM paging (bank-switch) state - dynamic, NOT captured by the 64K   */
+    /* poke.  ECS RAM ($4000) and ECS-PSG regs ($00F0) already are.  Harmless   */
+    /* for non-ECS games (fields exist, stay 0).                               */
+    fwrite(&intv.ecs.rom[0].page_sel, sizeof(intv.ecs.rom[0].page_sel), 1, f);
+    fwrite(&intv.ecs.rom[1].page_sel, sizeof(intv.ecs.rom[1].page_sel), 1, f);
+    fwrite(&intv.ecs.rom[2].page_sel, sizeof(intv.ecs.rom[2].page_sel), 1, f);
+
+    memcpy(phase, "phase1v", sizeof(phase));
+	fwrite(phase, sizeof(phase), 1, f);
+
+    /* Intellivoice (SP0256) speech-chip state - POD only.  Skips periph (audio */
+    /* timeline: handled like snd/psg, never saved nor time-shifted), the audio */
+    /* buffers/windowing, and every pointer (rom pages, scratch, sample files). */
+    /* What remains is the microsequencer + FIFO + 12-pole LPC filter, i.e.     */
+    /* "what it is currently saying".  Harmless for non-Intellivoice games      */
+    /* (the struct exists, stays zero).  Counters here are relative, not        */
+    /* absolute cycle stamps, so they are NOT time-shifted on load.             */
+    fwrite(&intv.ivoice.filt,      sizeof(intv.ivoice.filt),      1, f);
+    fwrite(&intv.ivoice.silent,    sizeof(intv.ivoice.silent),    1, f);
+    fwrite(&intv.ivoice.lrq,       sizeof(intv.ivoice.lrq),       1, f);
+    fwrite(&intv.ivoice.ald,       sizeof(intv.ivoice.ald),       1, f);
+    fwrite(&intv.ivoice.pc,        sizeof(intv.ivoice.pc),        1, f);
+    fwrite(&intv.ivoice.stack,     sizeof(intv.ivoice.stack),     1, f);
+    fwrite(&intv.ivoice.fifo_sel,  sizeof(intv.ivoice.fifo_sel),  1, f);
+    fwrite(&intv.ivoice.halted,    sizeof(intv.ivoice.halted),    1, f);
+    fwrite(&intv.ivoice.mode,      sizeof(intv.ivoice.mode),      1, f);
+    fwrite(&intv.ivoice.page,      sizeof(intv.ivoice.page),      1, f);
+    fwrite(&intv.ivoice.fifo_head, sizeof(intv.ivoice.fifo_head), 1, f);
+    fwrite(&intv.ivoice.fifo_tail, sizeof(intv.ivoice.fifo_tail), 1, f);
+    fwrite(&intv.ivoice.fifo_bitp, sizeof(intv.ivoice.fifo_bitp), 1, f);
+    fwrite(intv.ivoice.fifo,       sizeof(intv.ivoice.fifo),      1, f);
+
     memcpy(phase, "phase11", sizeof(phase));
 	fwrite(phase, sizeof(phase), 1, f);
 
@@ -1087,6 +1168,42 @@ void save_state(int altname)
 }
 
 
+/* ======================================================================== */
+/*  JZINTV_TIME_SHIFT                                                        */
+/*  Add a signed delta to EVERY absolute cycle-timestamp in the machine.    */
+/*  Used by load_dump() to rebase a saved state onto the current timeline    */
+/*  (uint64 modular arithmetic makes the shift exact even on wrap).         */
+/*  NOTE: only .now (uint64 absolute) and the STIC/req_q absolute times are  */
+/*  shifted -- min_tick/max_tick/next_tick are uint32 *durations* (relative) */
+/*  and audio (snd/psg/ivoice) is NOT touched: it was never saved and is     */
+/*  already on the current timeline.                                        */
+/* ======================================================================== */
+static void jzintv_time_shift(int64_t d)
+{
+    int i;
+    intv.cp1600.periph.now    += d;
+    intv.cp1600.snoop.now     += d;
+    intv.cp1600.req_q.horizon += d;
+    for (i = 0; i < REQ_Q_DEPTH; i++)
+    {
+        intv.cp1600.req_q.req[i].start     += d;
+        intv.cp1600.req_q.req[i].end       += d;
+        intv.cp1600.req_q.req[i].ack_cycle += d;
+    }
+    intv.stic.stic_cr.now       += d;
+    intv.stic.snoop_btab.now    += d;
+    intv.stic.snoop_gram.now    += d;
+    intv.stic.gmem_accessible   += d;
+    intv.stic.stic_accessible   += d;
+    intv.stic.eff_cycle         += d;
+    intv.stic.vid_enable_cutoff += d;
+    intv.stic.next_frame_render += d;
+    intv.stic.last_frame_intrq  += d;
+    intv.stic.next_frame_intrq  += d;
+    intv.stic.gfx->periph.now   += d;
+    intv.intv->periph.now       += d;
+}
+
 /*
  * ============================================================================
  *  LOAD_DUMP
@@ -1095,7 +1212,7 @@ void save_state(int altname)
 
 void load_dump()
 {
-#if 1
+#if 0
     jzp_printf("Loading and saving dumps currently disabled.\n");
 #else
     FILE *f;
@@ -1104,7 +1221,7 @@ void load_dump()
 	char phase[8];
     memset(phase, 0, sizeof(phase));
 
-    f = fopen("dump.sav","rb");
+    f = fopen(savestate_path(0),"rb");
     if (!f)
     {
         perror("fopen(\"dump.sav\", \"r\")");
@@ -1112,6 +1229,9 @@ void load_dump()
 
 		return;
     }
+
+    /* Capture CURRENT machine time before loading, to rebase the state onto it. */
+    const uint64_t t0_now = intv.intv->periph.now;
 
 	fread(phase, sizeof(phase)-1, 1, f);
 	jzp_printf("phase read: %s\n", phase);//1
@@ -1148,6 +1268,12 @@ void load_dump()
     fread(&intv.cp1600.D, sizeof(intv.cp1600.D), 1, f);
 
     fread(&intv.cp1600.intr, sizeof(intv.cp1600.intr), 1, f);
+
+    /* Interrupt/bus request queue - POD part only (skip fn pointers). */
+    fread(&intv.cp1600.req_q.horizon, sizeof(intv.cp1600.req_q.horizon), 1, f);
+    fread(intv.cp1600.req_q.req,      sizeof(intv.cp1600.req_q.req),      1, f);
+    fread(&intv.cp1600.req_q.wr,      sizeof(intv.cp1600.req_q.wr),       1, f);
+    fread(&intv.cp1600.req_q.rd,      sizeof(intv.cp1600.req_q.rd),       1, f);
 
 
 	fread(phase, sizeof(phase)-1, 1, f);
@@ -1232,12 +1358,18 @@ void load_dump()
     fread(&intv.stic.bt_dirty, sizeof(intv.stic.bt_dirty), 1, f);
     fread(&intv.stic.gr_dirty, sizeof(intv.stic.gr_dirty), 1, f);
     fread(&intv.stic.ob_dirty, sizeof(intv.stic.ob_dirty), 1, f);
-    fread(&intv.stic.rand_regs, sizeof(intv.stic.rand_regs), 1, f);
+    fread(&intv.stic.rand_mem, sizeof(intv.stic.rand_mem), 1, f);
 
     fread(&intv.stic.pal, sizeof(intv.stic.pal), 1, f);
     fread(&intv.stic.drop_frame, sizeof(intv.stic.drop_frame), 1, f);
     fread(&intv.stic.gmem_accessible, sizeof(intv.stic.gmem_accessible), 1, f);
     fread(&intv.stic.stic_accessible, sizeof(intv.stic.stic_accessible), 1, f);
+    /* frame-timing anchors: WERE MISSING -> caused stic_generate_reqs assert */
+    fread(&intv.stic.eff_cycle,         sizeof(intv.stic.eff_cycle),         1, f);
+    fread(&intv.stic.vid_enable_cutoff, sizeof(intv.stic.vid_enable_cutoff), 1, f);
+    fread(&intv.stic.next_frame_render, sizeof(intv.stic.next_frame_render), 1, f);
+    fread(&intv.stic.last_frame_intrq,  sizeof(intv.stic.last_frame_intrq),  1, f);
+    fread(&intv.stic.next_frame_intrq,  sizeof(intv.stic.next_frame_intrq),  1, f);
 //  fread(&intv.stic.next_irq, sizeof(intv.stic.next_irq), 1, f);
 
 	fread(phase, sizeof(phase)-1, 1, f);
@@ -1403,6 +1535,32 @@ void load_dump()
         fread(&intv.ecs_img[k], sizeof(intv.ecs_img[k]), 1, f);
 	}
 
+    /* ECS ROM paging (bank-switch) state - restored last so it overrides any  */
+    /* side effect of the 64K poke-back.                                       */
+    fread(&intv.ecs.rom[0].page_sel, sizeof(intv.ecs.rom[0].page_sel), 1, f);
+    fread(&intv.ecs.rom[1].page_sel, sizeof(intv.ecs.rom[1].page_sel), 1, f);
+    fread(&intv.ecs.rom[2].page_sel, sizeof(intv.ecs.rom[2].page_sel), 1, f);
+
+	fread(phase, sizeof(phase)-1, 1, f);
+	jzp_printf("phase read: %s\n", phase); //1v
+
+    /* Intellivoice (SP0256) speech-chip state - mirror of save_state.  POD     */
+    /* only; periph/audio buffers/pointers untouched (kept on current timeline).*/
+    fread(&intv.ivoice.filt,      sizeof(intv.ivoice.filt),      1, f);
+    fread(&intv.ivoice.silent,    sizeof(intv.ivoice.silent),    1, f);
+    fread(&intv.ivoice.lrq,       sizeof(intv.ivoice.lrq),       1, f);
+    fread(&intv.ivoice.ald,       sizeof(intv.ivoice.ald),       1, f);
+    fread(&intv.ivoice.pc,        sizeof(intv.ivoice.pc),        1, f);
+    fread(&intv.ivoice.stack,     sizeof(intv.ivoice.stack),     1, f);
+    fread(&intv.ivoice.fifo_sel,  sizeof(intv.ivoice.fifo_sel),  1, f);
+    fread(&intv.ivoice.halted,    sizeof(intv.ivoice.halted),    1, f);
+    fread(&intv.ivoice.mode,      sizeof(intv.ivoice.mode),      1, f);
+    fread(&intv.ivoice.page,      sizeof(intv.ivoice.page),      1, f);
+    fread(&intv.ivoice.fifo_head, sizeof(intv.ivoice.fifo_head), 1, f);
+    fread(&intv.ivoice.fifo_tail, sizeof(intv.ivoice.fifo_tail), 1, f);
+    fread(&intv.ivoice.fifo_bitp, sizeof(intv.ivoice.fifo_bitp), 1, f);
+    fread(intv.ivoice.fifo,       sizeof(intv.ivoice.fifo),      1, f);
+
 	fread(phase, sizeof(phase)-1, 1, f);
 	jzp_printf("phase read: %s\n", phase); //10
 
@@ -1412,7 +1570,14 @@ void load_dump()
 
     fclose(f);
 
-	save_state(1);
+    /* TIME NORMALIZATION: intv.intv->periph.now currently holds T0_saved (the
+     * master time when the state was saved, just read from file).  Rebase the
+     * entire loaded state onto the current timeline (t0_now) so no subsystem
+     * has to catch up -- this kills the post-load freeze/desync, in-session
+     * AND across a fresh process (exit to ES / re-enter). */
+    jzintv_time_shift((int64_t)(t0_now - intv.intv->periph.now));
+
+	/* save_state(1);  // debug verification dump - disabled */
 
     // Force display refreshes everywhere
     stic_resync(&(intv.stic));
@@ -1486,8 +1651,58 @@ static void fake_osd(uint8_t *disp, uint32_t rnd)
         ofs += (rnd & 0x2000000) ? -1 : 1;
 
     put_osd_bits(disp + 16*160 + 120 + ofs, osd_top, 14);  // Yellow-Green
-    put_osd_bits(disp + 170*160 + 120 + ofs, osd_bot, 14); 
+    put_osd_bits(disp + 170*160 + 120 + ofs, osd_bot, 14);
 }
+
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+/* ======================================================================== */
+/*  SPRINT IN-GAME POPUP  --  helpers for the Sprint-only pause menu.        */
+/*  (Load/Save/Reset/Quit/Resume; see jzintv.h, event_sdl.c, gfx_sdl2.c.)    */
+/* ======================================================================== */
+#include <unistd.h>                     /* access()                          */
+#include "jzintv.h"
+
+void force_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_OFF; }
+void force_reset(void)   { intv.do_reset = 2; }
+void force_save(void)    { intv.do_dump  = 1; }   /* main loop -> save_state() */
+void force_load(void)    { intv.do_load  = 1; }   /* main loop -> load_dump()  */
+
+int savestate_exists(void)
+{
+    return access(savestate_path(0), F_OK) == 0;
+}
+
+const void *sprint_keypad_word(int digit)
+{
+    return (digit >= 0 && digit <= 17) ? (const void *)&intv.pad0.l[digit] : NULL;
+}
+
+int popup_menu(popup_item_t *items, int max)
+{
+    int n = 0;
+    if (savestate_exists() && n < max) items[n++] = PU_LOAD;  /* only if .sav  */
+    if (n < max) items[n++] = PU_SAVE;
+    if (n < max) items[n++] = PU_RESUME;
+    if (n < max) items[n++] = PU_RESET;
+    if (n < max) items[n++] = PU_QUIT;
+    return n;
+}
+
+const char *popup_label(popup_item_t item)
+{
+    switch (item)
+    {
+        case PU_LOAD:   return "Load";
+        case PU_SAVE:   return "Save";
+        case PU_RESET:  return "Reset";
+        case PU_QUIT:   return "Quit";
+        case PU_RESUME: return "Resume";
+    }
+    return "";
+}
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
 
 /* ======================================================================== */
 /*  This program is free software; you can redistribute it and/or modify    */

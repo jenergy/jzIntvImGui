@@ -66,6 +66,8 @@ void usage(void)
                                                                             "\n"
 "Intellivision Hardware Flags:"                                             "\n"
 "    -s#     --ecs=#               ECS.           0: Disable, 1: Enable"    "\n"
+"    -t#     --tv=#                TutorVision.   0: Disable, 1: Enable"    "\n"
+"    -u#     --sptv=#              SuperProTutor. 0: Disable, 1: Enable"    "\n"
 "    -v#     --voice=#             Intellivoice.  0: Disable, 1: Enable"    "\n"
 "    -W#     --voicewindow=#       Sets averaging window for voice filter." "\n"
 "    -Vname  --voicefiles=name     Saves voice WAV files to name####.wav."  "\n"
@@ -73,8 +75,7 @@ void usage(void)
                                                                             "\n"
 "Video and Sound Flags:"                                                    "\n"
     );
-#ifndef GP2X
-    jzp_printf(
+    if (PLAT_LINUX != PLAT_LINUX_GP2X) jzp_printf(
 "    -z<res> --displaysize=<res>   Desired active display size, *before*"   "\n"
 "                                  adding border area."                     "\n"
 "                                  <res> can be a string of the form"       "\n"
@@ -97,6 +98,7 @@ void usage(void)
                                                                             "\n"
 "            --gfx-border-x=#      Directly set horizontal border padding." "\n"
 "            --gfx-border-y=#      Directly set vertical border padding."   "\n"
+"            --aspect-4-3          Force 4:3 aspect ratio (pillar/letterbox)""\n"
                                                                             "\n"
 "            --resolution=<res>    Synonym for --displaysize"               "\n"
 "    -f# -x# --fullscreen=#        Full screen display:"                    "\n"
@@ -106,7 +108,6 @@ void usage(void)
 "                                  \"--prescale=-1\" to print a list of the\n"
 "                                  supported prescalers."                   "\n"
     );
-#endif
     jzp_printf(
 "            --gfx-palette=<file>  Load alternate palette from <file>"      "\n"
 "    -G#     --gramsize=#          Change number of GRAM tiles"             "\n"
@@ -234,6 +235,33 @@ void usage(void)
 "            --cheat='<cheat>'     Adds a cheat code.  Up to 8 cheats can"  "\n"
 "                                  be added.  See doc/jzintv/cheat.txt."    "\n"
                                                                             "\n"
+"            --fujinet[=host[:port]]"                                      "\n"
+"                                  Enable the FujiNet mailbox peripheral"   "\n"
+"                                  at $9C00-$9FFF, connecting over BoIP to"  "\n"
+"                                  a fujinet-firmware instance.  Defaults" "\n"
+"                                  to localhost:1985.  If no ROM is given"  "\n"
+"                                  on the command line, boots the built-in" "\n"
+"                                  FujiNet config ROM (WiFi setup / host"   "\n"
+"                                  slots / directory browser) instead of"   "\n"
+"                                  looking for game.rom; an explicit ROM"   "\n"
+"                                  argument always overrides this."         "\n"
+                                                                            "\n"
+"            --fujinet-debug       Trace FujiNet mailbox transactions and" "\n"
+"                                  FujiBus frames to stdout."               "\n"
+                                                                            "\n"
+"            --fujinet-bootdump=PREFIX"                                    "\n"
+"                                  The emulator can't reload the cart the"  "\n"
+"                                  way real RP2040 firmware does, so it"    "\n"
+"                                  can't complete a MOUNT_IMAGE boot -- but""\n"
+"                                  it can still receive the same DBC-"      "\n"
+"                                  addressed ROM/.cfg push a real board"    "\n"
+"                                  would.  With this set, it writes what"   "\n"
+"                                  it received to PREFIX.rom and, if a"     "\n"
+"                                  .cfg sibling was pushed, PREFIX.cfg --"  "\n"
+"                                  diff those against the source files to"  "\n"
+"                                  verify the ESP32-side media-type push"   "\n"
+"                                  byte-for-byte without hardware."         "\n"
+                                                                            "\n"
 "    -l      --license             License information"                     "\n"
 " -h -?      --help                This usage info"                         "\n"
                                                                             "\n"
@@ -247,7 +275,8 @@ void usage(void)
 "                                  dirs specified by --rom-path before"     "\n"
 "                                  dirs specified by JZINTV_ROM_PATH."      "\n"
                                                                             "\n"
-#ifdef GP2X
+    );
+    if (PLAT_LINUX == PLAT_LINUX_GP2X) jzp_printf(
 "GP2X specific flags"                                                       "\n"
 "            --gp2xclock=#         Set clock rate in MHz.  Default:  200MHz.\n"
 "                                  0 means \"do not change current rate.\"" "\n"
@@ -261,7 +290,8 @@ void usage(void)
 "                                  5: 4-dir, UD/LR bias"                    "\n"
 "                                  6: 4-dir, diagonal bias"                 "\n"
                                                                             "\n"
-#endif
+    );
+    jzp_printf(
 "Legal note:"                                                               "\n"
 "    Intellivision(TM) is a trademark of Intellivision Entertainment.  Neither"
                                                                             "\n"
@@ -270,6 +300,7 @@ void usage(void)
     );
 
     jzp_flush();
+    /* jzIntvImGui: no exit(0), jzintv runs inside the GUI */
 }
 
 /* ======================================================================== */
@@ -313,4 +344,5 @@ void license(void)
     );
 
     jzp_flush();
+    /* jzIntvImGui: no exit(0), jzintv runs inside the GUI */
 }

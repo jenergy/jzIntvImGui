@@ -29,10 +29,8 @@
 #endif
 
 #ifdef Z_SOLO
-#ifndef __ANDROID__
-#if !defined(WIN32) && !defined(__TERMUX__)
+#if !defined(WIN32) && !defined(__TERMUX__) && !defined(__ANDROID__)  /* jzIntvImGui: Android */
 typedef long ptrdiff_t;  /* guess -- will be caught if guess is wrong */
-#endif
 #endif
 #endif
 

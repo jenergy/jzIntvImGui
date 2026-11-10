@@ -19,6 +19,7 @@ typedef struct event_t
 {
     periph_t    periph;         /* Yes, it's a peripheral.  Surprise!       */
     evt_pvt_t  *pvt;            /* Private structure                        */
+    uint32_t    chg_evt_map;    /* Event map change request.                */
 } event_t;
 
 /* ======================================================================== */
@@ -26,9 +27,10 @@ typedef struct event_t
 /* ======================================================================== */
 int event_init
 (
-    event_t *const event,
-    const bool     enable_mouse,
-    const int      initial_event_map
+    event_t *const  event,
+    const bool      enable_mouse,
+    const int       initial_event_map,
+    uint32_t *const kbd_map_changed
 );
 
 /* ======================================================================== */
@@ -39,7 +41,7 @@ int event_map
     event_t    *event,          /* Event_t structure being set up.          */
     const char *name,           /* Name of event to map.                    */
     int         map_num,        /* Keyboard mapping number                  */
-    const char* jzintv_event_name,
+    const char *jzintv_event_name,  /* jzIntvImGui: name of the action  */
     uint32_t   *word,           /* Word modified by event, (NULL to ignore) */
     uint32_t    and_mask[2],    /* AND masks for event up/down.             */
     uint32_t    or_mask[2]      /* OR masks for event up/down.              */

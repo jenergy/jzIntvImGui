@@ -18,10 +18,16 @@
 #include "plat/plat_lib_config.h"
 
 #ifdef USE_TERMIO
-# include <termio.h>
+# include <termios.h>
 #endif
 
-#ifdef USE_SYS_IOCTL
+/* struct winsize / ioctl() / TIOCGWINSZ live in <sys/ioctl.h>, NOT in       */
+/* <termios.h>.  Include it explicitly whenever the terminal-size code below  */
+/* is compiled (CAN_TIOCGWINSZ), not only under USE_SYS_IOCTL: on Linux the   */
+/* latter is off, and the old <termio.h> only dragged <sys/ioctl.h> in as a   */
+/* glibc side effect -- which <termios.h> does not do.  On Windows none of    */
+/* these macros are set, so <sys/ioctl.h> (absent on MinGW) is never pulled.  */
+#if defined(USE_SYS_IOCTL) || defined(CAN_TIOCGWINSZ)
 # include <sys/ioctl.h>
 #endif
 
@@ -221,7 +227,7 @@ void init_disp_width(int width)
 /*  Weakest implementation:  Just return 80 unless we're told to return     */
 /*  something else.                                                         */
 /* ------------------------------------------------------------------------ */
-#if !defined(HAVE_WIDTH_IMPL) && !defined(WIN32) && !defined(CAN_TIOCGWINSZ)
+#if !defined(HAVE_WIDTH_IMPL) && !PLAT_WIN32 && !defined(CAN_TIOCGWINSZ)
 # define HAVE_WIDTH_IMPL
 LOCAL int disp_width = -1;
 
@@ -245,7 +251,7 @@ void init_disp_width(int width)
 /* ------------------------------------------------------------------------ */
 /*  WIN32 Implementation:  Eventually use "mode con:" to change size.       */
 /* ------------------------------------------------------------------------ */
-#if !defined(HAVE_WIDTH_IMPL) && defined(WIN32)
+#if !defined(HAVE_WIDTH_IMPL) && PLAT_WIN32
 # define HAVE_WIDTH_IMPL
 LOCAL int disp_width = -1;
 

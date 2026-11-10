@@ -122,27 +122,32 @@ file(GLOB SOURCE_FILES main.cpp
         jzintv/locutus/bin_to_loc.cpp
         jzintv/locutus/rom_to_loc.cpp
         jzintv/svn_revision.c
+        jzintv/fujinet/fujinet.c
+        jzintv/fujinet/fujibus.c
+        jzintv/fujinet/fn_sock.c
+        jzintv/fujinet/fujinet_config_rom.c
         )
 
 ##########################
 #  Generic configuration #
 ##########################
+# jzintv 20200822 (our jzintv, see jzintv-733a0dd-src.zip): SDL2 is USE_SDL=2 (20200712: USE_SDL2)
 if (ANDROID)
     set(LIBS_FOLDER ${PROJECT_SOURCE_DIR}/../../../libs)
-    add_definitions(-DUSE_SDL2 -DLINUX -DDOSTMP -DUSE_BOOKMARK)
+    add_definitions(-DUSE_SDL=2 -DLINUX -DDOSTMP -DUSE_BOOKMARK)
 elseif (NINTENDO_SWITCH)
     # devkitPro toolchain (-DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake), which defines __SWITCH__. jzintv's
     # config.h has no Switch section: same definitions as the old Makefile.switch. OpenGL ES 3 for Dear ImGui, and
     # no default "open in shell" function (it runs xdg-open with fork/execvp: there is no shell on the Switch)
-    add_definitions(-DUSE_SDL2 -DBYTE_LE -DNO_SETUID -DUSE_STRCASECMP -DNO_FCNTL -DUSE_FCNTL_H -DIMGUI_IMPL_OPENGL_ES3
+    add_definitions(-DUSE_SDL=2 -DBYTE_LE -DNO_SETUID -DUSE_STRCASECMP -DNO_FCNTL -DUSE_FCNTL_H -DIMGUI_IMPL_OPENGL_ES3
                     -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
     set(LIBS_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/../../../libs)
 else ()
     if (UNIX)
         find_package(OpenGL REQUIRED)
-        add_definitions(-DUSE_SDL2 -DLINUX -DDOSTMP -DDIRECT_INTV2PC)
+        add_definitions(-DUSE_SDL=2 -DLINUX -DDOSTMP -DDIRECT_INTV2PC)
     else ()
-        add_definitions(-DUSE_SDL2 -DWIN32 -DDOSTMP -DDIRECT_INTV2PC)
+        add_definitions(-DUSE_SDL=2 -DWIN32 -DDOSTMP -DDIRECT_INTV2PC)
     endif ()
     set(LIBS_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/../../../libs)
 endif ()
@@ -197,6 +202,8 @@ else ()
         set_property(TARGET SDL2main PROPERTY IMPORTED_LOCATION "${SDL2_LIB_DIR}/libSDL2main.a")
         # Static SDL2: the system libraries are the "Libs.private" of lib/pkgconfig/sdl2.pc
         set(SDL2_LIBRARY mingw32 SDL2main SDL2 m dinput8 dxguid dxerr8 user32 gdi32 winmm imm32 ole32 oleaut32 shell32 setupapi version uuid)
+        # Sockets of jzintv's FujiNet client (fujinet/fn_sock.c)
+        list(APPEND SDL2_LIBRARY ws2_32)
     else ()
         find_package(SDL2 REQUIRED)
         list(APPEND SDL2_LIBRARY ${SDL2_LIBRARIES} dl)

@@ -88,6 +88,18 @@ bool event_enqueue_check_combo
     const event_num_t  event_num
 );
 
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+/* ======================================================================== */
+/*  EVENT_KEYPAD_DIGIT  -- Sprint menu: resolve a raw event through the      */
+/*  active keymap to the Intellivision keypad digit (1..9) it drives on      */
+/*  controller 0, or 0 if none.  Lets the menu read the keypad exactly as    */
+/*  a game does, with no hard-coded keys.                                    */
+/* ======================================================================== */
+int event_keypad_digit(evt_pvt_t *const pvt, event_num_t event_num);
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
+
 /* ======================================================================== */
 /*  EVENT_NUM_OFS    -- Compute an event_num_t as an offset from a base.    */
 /* ======================================================================== */

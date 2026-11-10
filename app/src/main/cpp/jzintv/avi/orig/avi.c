@@ -17,7 +17,7 @@
 #include <shlobj.h>
 #include <wchar.h>
 #else
-#include <SDL.h>
+#include <SDL2/SDL.h>
 #endif
 #include "hardware.h"
 #include "zlib.h"

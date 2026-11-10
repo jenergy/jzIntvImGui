@@ -48,17 +48,22 @@
 #include "event/event.h"
 #include "event/event_tbl.h"
 #include "event/event_plat.h"
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+#include "jzintv.h"       /* sprint_keypad_word(): keypad state for the menu.  */
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
 
-#define KBD_STACK_EMPTY (-1)
+#define EVT_MAP_STACK_EMPTY (0)
 
 /* ======================================================================== */
 /*  EVENT_MASK_T     -- Structure containing AND/OR masks for an event.     */
 /* ======================================================================== */
 typedef struct event_mask_t
 {
-    uint32_t    *word;           /* Word to mask, or NULL if none.   */
-    uint32_t    and_mask[2];    /* AND masks (up/down)              */
-    uint32_t    or_mask [2];    /* OR masks (up/down)               */
+    uint32_t    *word;              /* Word to mask, or NULL if none.       */
+    uint32_t    and_mask[2];        /* AND masks (up/down)                  */
+    uint32_t    or_mask [2];        /* OR masks (up/down)                   */
 } event_mask_t;
 
 #define EV_Q_LEN (256)
@@ -95,6 +100,7 @@ struct evt_pvt_t
 
     int           current_map;      /* Currently active event mapping.      */
     int           stacked_map;      /* "Pushed" event mapping, or none.     */
+    uint32_t     *evt_map_changed;  /* Flag back to emu that map changed.   */
 
     /* Combo-related processing. */
     double        soon;             /* When to next process events.         */
@@ -138,9 +144,10 @@ LOCAL void event_dtor(periph_t *const p);
 /* ======================================================================== */
 int event_init
 (
-    event_t *const event,           // The event structure.
-    const bool enable_mouse,        // Are we enabling the mouse?
-    const int initial_event_map     // Initial event map at startup.
+    event_t *const event,               // The event structure.
+    const bool enable_mouse,            // Are we enabling the mouse?
+    const int initial_event_map,        // Initial event map at startup.
+    uint32_t *const evt_map_changed     // Where to report event map changes.
 )
 {
     /* -------------------------------------------------------------------- */
@@ -170,8 +177,9 @@ int event_init
     /* -------------------------------------------------------------------- */
     /*  Initialize our active event mapping and event map stack.            */
     /* -------------------------------------------------------------------- */
-    pvt->current_map  = initial_event_map;
-    pvt->stacked_map  = KBD_STACK_EMPTY;
+    pvt->current_map = initial_event_map;
+    pvt->stacked_map = EVT_MAP_STACK_EMPTY;
+    pvt->evt_map_changed = evt_map_changed;
 
     /* -------------------------------------------------------------------- */
     /*  Set up our event-coalescing timer.                                  */
@@ -287,15 +295,47 @@ LOCAL int event_dequeue
     return 1;
 }
 
-extern void tick_called();
 /* ======================================================================== */
 /*  EVENT_TICK   -- Processes currently pending events in the event queue   */
 /* ======================================================================== */
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+/* ======================================================================== */
+/*  EVENT_KEYPAD_DIGIT -- Sprint in-game menu helper.                        */
+/*                                                                          */
+/*  Given a raw event number, return the Intellivision left-keypad digit     */
+/*  (1..9) it is currently bound to on controller 0, or 0 if none.  It reads */
+/*  the active keymap -- the very same mask table the running game uses --   */
+/*  so the menu recognizes the keypad EXACTLY as a game does: whatever key   */
+/*  or button is mapped to keypad "1" selects menu item 1, with no keys      */
+/*  hard-coded here.                                                         */
+/* ======================================================================== */
+int event_keypad_digit(evt_pvt_t *const pvt, event_num_t event_num)
+{
+    if (!EVENT_VALID(event_num))
+        return 0;
+
+    const void *const word = pvt->mask_tbl[pvt->current_map][event_num].word;
+    if (!word)
+        return 0;
+
+    for (int k = 1; k <= 9; k++)
+        if (word == sprint_keypad_word(k))
+            return k;
+
+    return 0;
+}
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
+
+extern void tick_called(void);  /* jzIntvImGui: GUI hook, every tick   */
+
 LOCAL uint32_t event_tick(periph_t *const p, uint32_t len)
 {
-    tick_called();
     event_t   *const event = PERIPH_AS(event_t, p);
     evt_pvt_t *const pvt   = event->pvt;
+
+    tick_called();                  /* jzIntvImGui */
 
     /* -------------------------------------------------------------------- */
     /*  First, pump the event loop and gather some events.                  */
@@ -340,6 +380,16 @@ LOCAL uint32_t event_tick(periph_t *const p, uint32_t len)
         /* ---------------------------------------------------------------- */
         *event_mask->word &= event_mask->and_mask[event_updn];
         *event_mask->word |= event_mask->or_mask [event_updn];
+
+        /* ---------------------------------------------------------------- */
+        /*  If this was a keyboard map change, execute it immediately.      */
+        /* ---------------------------------------------------------------- */
+        if (event->chg_evt_map)
+        {
+            event_change_active_map(event,
+                                    (ev_map_change_req)event->chg_evt_map);
+            event->chg_evt_map = 0;
+        }
     }
 
     /* -------------------------------------------------------------------- */
@@ -412,7 +462,10 @@ LOCAL int event_emu_link(cp1600_t *cpu, int *fail, void *opaque)
     return pvt->ev_num_q[q_rd];
 }
 
-extern void map_event(const char* msg, const char* num, int map);
+/* jzIntvImGui: the GUI records which input event drives each action,  */
+/* map by map (for the on-screen controls).                             */
+extern void map_event(const char *msg, const char *num, int map);
+
 /* ======================================================================== */
 /*  EVENT_MAP        -- Maps an event to a particular AND/OR mask set       */
 /* ======================================================================== */
@@ -421,7 +474,7 @@ int event_map
     event_t    *event,          /* Event_t structure being set up.          */
     const char *event_name,     /* Name of event to map.                    */
     int         map,            /* Keyboard map number to map within.       */
-    const char* jzintv_event_name,
+    const char *jzintv_event_name,  /* jzIntvImGui: name of the action  */
     uint32_t   *word,           /* Word modified by event, (NULL to ignore) */
     uint32_t    and_mask[2],    /* AND masks for event up/down.             */
     uint32_t    or_mask[2]      /* OR masks for event up/down.              */
@@ -436,7 +489,7 @@ int event_map
     if ((num = event_name_to_num(event_name)) < 0)
         return -1;
 
-    map_event(jzintv_event_name, event_name, map);
+    map_event(jzintv_event_name, event_name, map);  /* jzIntvImGui */
 
     /* -------------------------------------------------------------------- */
     /*  Register ourselves with this event.                                 */
@@ -790,7 +843,9 @@ void event_set_combo_coalesce
     pvt->coalesce_time = coalesce_time;
 }
 
-int get_current_map(evt_pvt_t *const pvt) {
+/* jzIntvImGui: the GUI reads the active input map. */
+int get_current_map(evt_pvt_t *const pvt)
+{
     return pvt->current_map;
 }
 
@@ -820,15 +875,19 @@ void event_change_active_map(event_t *const event,
 
         case EV_MAP_PSH_0: case EV_MAP_PSH_1:
         case EV_MAP_PSH_2: case EV_MAP_PSH_3:
+            if (pvt->stacked_map != EVT_MAP_STACK_EMPTY)
+                jzp_printf(
+                    "Warning:  Dropping previous stacked keyboard map %d.\n",
+                    pvt->stacked_map & 3);
             pvt->stacked_map = pvt->current_map | 4;
             pvt->current_map = ((int)map_change_req - EV_MAP_PSH_0) & 3;
             break;
 
         case EV_MAP_POP:
-            if (pvt->stacked_map)
+            if (pvt->stacked_map != EVT_MAP_STACK_EMPTY)
             {
                 pvt->current_map = pvt->stacked_map & 3;
-                pvt->stacked_map = 0;
+                pvt->stacked_map = EVT_MAP_STACK_EMPTY;
             }
             break;
 
@@ -839,8 +898,13 @@ void event_change_active_map(event_t *const event,
 
     if (previous_map != pvt->current_map)
     {
+        /* Alert rest of emulator that the map's changed. */
+        if (pvt->evt_map_changed)
+            *pvt->evt_map_changed = 1;
         jzp_clear_and_eol(
-            jzp_printf("Switching to input map %d", pvt->current_map));
+            jzp_printf(
+                "\rSwitching to input map %d.        [Prev: %d, Stack: %c]",
+                pvt->current_map, previous_map, pvt->stacked_map["----0123"]));
         jzp_flush();
     }
 }

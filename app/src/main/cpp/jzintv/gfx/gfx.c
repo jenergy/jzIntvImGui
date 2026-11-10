@@ -20,6 +20,7 @@
 #include "lzoe/lzoe.h"
 #include "file/file.h"
 
+/* jzIntvImGui: the GUI renames the screenshot after the game */
 extern void manage_screenshot_file(char *filename);
 
 /* ======================================================================== */
@@ -67,7 +68,8 @@ void gfx_scrshot(const gfx_t *const gfx)
     }
     jzp_flush();
     fclose(f);
-    manage_screenshot_file(shot_file_tmpl.f_name);
+    manage_screenshot_file(shot_file_tmpl.f_name);  /* jzIntvImGui */
+
     return;
 }
 

@@ -32,14 +32,89 @@
 #include "avi/avi.h"
 #include "lzoe/lzoe.h"
 #include "file/file.h"
+#include "gfx/gfx_sdl2_hooks.h"
 
-#ifdef PLAT_MACOS
-#include "gfx/gfx_sdl2_osx.h"
-#endif
+/* jzIntvImGui: GUI hooks (window, game rectangle, on-screen controls) */
+extern void update_screen_size(void);
+extern void set_window(SDL_Window *w);
+extern void manage_onscreen_controls(SDL_Renderer *renderer);
+extern void update_jzintv_rendering_rect(const SDL_Rect *rect);
 
-extern void update_screen_size();
-extern void set_window(SDL_Window* w);
 const double frame_delta = 0.0166;  /* Slightly faster than 60Hz.           */
+
+/*  When nonzero, gfx_flip() pill/letter-boxes the image to a 4:3 aspect     */
+/*  ratio before presenting.  Set via the --aspect-4-3 command-line option   */
+/*  (see cfg/cfg.c).                                                         */
+int gfx_force_4_3 = 0;
+
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+/* ======================================================================== */
+/*  Sprint in-game popup: minimal 8x8 bitmap font + string drawing.         */
+/*  popup_state lives in event_sdl.c; the (dynamic) menu comes from          */
+/*  jzintv.c via popup_menu()/popup_label().                                */
+/* ======================================================================== */
+#include "jzintv.h"
+extern int popup_state;
+
+static const unsigned char *popup_glyph(char c)
+{
+    static const unsigned char
+    g_C[]={0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00},
+    g_h[]={0x60,0x60,0x7C,0x66,0x66,0x66,0x66,0x00},
+    g_o[]={0x00,0x00,0x3C,0x66,0x66,0x66,0x3C,0x00},
+    g_s[]={0x00,0x00,0x3C,0x60,0x3C,0x06,0x7C,0x00},
+    g_e[]={0x00,0x00,0x3C,0x66,0x7E,0x60,0x3C,0x00},
+    g_k[]={0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00},   /* ':' */
+    g_b[]={0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},   /* ' ' */
+    g_1[]={0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00},
+    g_2[]={0x3C,0x66,0x06,0x0C,0x18,0x30,0x7E,0x00},
+    g_3[]={0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00},
+    g_4[]={0x0C,0x1C,0x3C,0x6C,0x7E,0x0C,0x0C,0x00},
+    g_5[]={0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00},
+    g_L[]={0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00},
+    g_a[]={0x00,0x00,0x3C,0x06,0x3E,0x66,0x3E,0x00},
+    g_d[]={0x06,0x06,0x3E,0x66,0x66,0x66,0x3E,0x00},
+    g_S[]={0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00},
+    g_v[]={0x00,0x00,0x66,0x66,0x66,0x3C,0x18,0x00},
+    g_R[]={0x7C,0x66,0x66,0x7C,0x78,0x6C,0x66,0x00},
+    g_t[]={0x18,0x18,0x7E,0x18,0x18,0x18,0x0E,0x00},
+    g_Q[]={0x3C,0x66,0x66,0x66,0x6E,0x3C,0x06,0x00},
+    g_u[]={0x00,0x00,0x66,0x66,0x66,0x66,0x3E,0x00},
+    g_i[]={0x18,0x00,0x38,0x18,0x18,0x18,0x3C,0x00},
+    g_m[]={0x00,0x00,0x6C,0x7E,0x6A,0x66,0x66,0x00};
+    switch (c)
+    {
+        case 'C': return g_C;  case 'h': return g_h;  case 'o': return g_o;
+        case 's': return g_s;  case 'e': return g_e;  case ':': return g_k;
+        case ' ': return g_b;  case '1': return g_1;  case '2': return g_2;
+        case '3': return g_3;  case '4': return g_4;  case '5': return g_5;
+        case 'L': return g_L;  case 'a': return g_a;  case 'd': return g_d;
+        case 'S': return g_S;  case 'v': return g_v;  case 'R': return g_R;
+        case 't': return g_t;  case 'Q': return g_Q;  case 'u': return g_u;
+        case 'i': return g_i;  case 'm': return g_m;
+        default:  return 0;
+    }
+}
+
+static void popup_draw_string(SDL_Renderer *rend, const char *str,
+                              int x, int y, int scale)
+{
+    for (const char *p = str; *p; p++, x += 8 * scale)
+    {
+        const unsigned char *g = popup_glyph(*p);
+        if (!g) continue;
+        for (int row = 0; row < 8; row++)
+            for (int col = 0; col < 8; col++)
+                if (g[row] & (0x80 >> col))
+                {
+                    SDL_Rect px = { x + col*scale, y + row*scale, scale, scale };
+                    SDL_RenderFillRect(rend, &px);
+                }
+    }
+}
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
 
 /*
  * ============================================================================
@@ -142,12 +217,22 @@ LOCAL int gfx_setup_sdl_display
     const int bord_y = gfx->pvt->border_y;
 
     /* Actual dims of the scaler output, and thus our texture dimensions.   */
-    const int text_x = gfx->pvt->scaler.actual_x;
+    const int text_x = gfx->pvt->scaler.actual_x; 
     const int text_y = gfx->pvt->scaler.actual_y;
 
     /* Our desired window size / physical display mode.                     */
+#ifdef JZINTV_SPRINT
+    /* Sprint FPS fix: fixed 1280x720 window.  The software scaler stays at   */
+    /* native 160x200 (see the scaler config in gfx_init) and the SDL2        */
+    /* hardware renderer performs the upscale in gfx_flip, so the ARM CPU     */
+    /* isn't pinned doing a software stretch.                                 */
+    const int tgt_wind_x = 1280;
+    const int tgt_wind_y = 720;
+    (void)bord_x; (void)bord_y;
+#else
     const int tgt_wind_x = text_x + bord_x;
     const int tgt_wind_y = text_y + bord_y;
+#endif
     //const unsigned tgt_wind_bpp = gfx->pvt->scaler.bpp;
     const unsigned tgt_wind_bpp = 32;  /* For now, force to 32bpp. */
 
@@ -172,7 +257,7 @@ LOCAL int gfx_setup_sdl_display
         gfx_flags &= ~GFX_DBLBUF;   /*  No double-buffering w/dirty rects.  */
 
     const bool request_fullscreen = gfx_flags & GFX_FULLSC;
-    uint32_t wind_flags =
+    uint32_t wind_flags = 
         SDL_WINDOW_INPUT_FOCUS      /*  Should we or shouldn't we?          */
       | SDL_WINDOW_SHOWN
       | (request_fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
@@ -287,8 +372,11 @@ LOCAL int gfx_setup_sdl_display
 
     if (!wind) gfx_sdl_abort("Could not create window");
 
+    /* jzIntvImGui: the GUI takes the window and computes the screen size;  */
+    /* wind_x/wind_y stay the requested size (was SDL_GetWindowSize).       */
     set_window(wind);
     update_screen_size();
+
     const uint32_t wind_pix_fmt = SDL_GetWindowPixelFormat(wind);
     jzp_printf("gfx:  Window pix format: %s\n",
         SDL_GetPixelFormatName(wind_pix_fmt));
@@ -330,6 +418,9 @@ LOCAL int gfx_setup_sdl_display
     SDL_GetRendererInfo(rend, &rend_info);
     const uint32_t act_wind_flags = SDL_GetWindowFlags(wind);
     const uint32_t act_rend_flags = rend_info.flags;
+    const bool is_vsynced    = act_rend_flags & SDL_RENDERER_PRESENTVSYNC;
+    const bool is_soft_rend  = act_rend_flags & SDL_RENDERER_SOFTWARE;
+    const bool is_fullscreen = act_wind_flags & SDL_WINDOW_FULLSCREEN;
 
     gfx->pvt->wind  = wind;
     gfx->pvt->rend  = rend;
@@ -350,24 +441,19 @@ LOCAL int gfx_setup_sdl_display
            "gfx:      VSync: %s, Rend: %s, Windowed: %s\n"
            "gfx:      Video Driver: '%s', Render Driver: '%s'\n",
            wind_x, wind_y, gfx->pvt->bpp,
-           act_rend_flags & SDL_RENDERER_PRESENTVSYNC ? "Yes"      : "No",
-           act_rend_flags & SDL_RENDERER_SOFTWARE     ? "Software" : "Hardware",
-           act_wind_flags & SDL_WINDOW_FULLSCREEN     ? "No"       : "Yes",
+           is_vsynced    ? "Yes"      : "No",
+           is_soft_rend  ? "Software" : "Hardware",
+           is_fullscreen ? "No"       : "Yes",
            SDL_GetCurrentVideoDriver(), rend_info.name);
     }
 
-#if defined(PLAT_MACOS) && defined(USE_SDL2)
     /* -------------------------------------------------------------------- */
-    /*  SDL2 2.0.12 and prior do not set a colorspace.  This occasionally   */
-    /*  causes problems with dragging a window between desktops on OS/X.    */
+    /*  SDL2, at least through 2.0.12, do not set a colorspace in OS/X w/   */
+    /*  Metal. This occasionally causes problems with dragging a window     */
+    /*  between displays.  Use a generic hook to request sRGB colorspace.   */
     /* -------------------------------------------------------------------- */
-    void *metal_layer = SDL_RenderGetMetalLayer(rend);
-    if (metal_layer &&
-        gfx_set_srgb_colorspace(metal_layer))
-    {
-        jzp_printf("gfx:  Manually set sRGB colorspace on Metal layer.\n");
-    }
-#endif
+    if (gfx_set_srgb_colorspace(rend))
+        jzp_printf("gfx:  Manually set sRGB colorspace in renderer.\n");
 
     /* -------------------------------------------------------------------- */
     /*  TEMPORARY: Verify that the surface's format is as we expect.  This  */
@@ -421,16 +507,26 @@ LOCAL int gfx_setup_sdl_display
     /* -------------------------------------------------------------------- */
     /*  Hide the mouse if full screen.                                      */
     /* -------------------------------------------------------------------- */
-    SDL_ShowCursor(
-        SDL_GetNumVideoDisplays() == 1 &&
-        (act_wind_flags & SDL_WINDOW_FULLSCREEN) ? SDL_DISABLE : SDL_ENABLE);
+    if (PLAT_LINUX == PLAT_LINUX_TERMUX)
+        SDL_ShowCursor(SDL_DISABLE);
+    else
+        SDL_ShowCursor(
+            is_fullscreen &&
+            SDL_GetNumVideoDisplays() == 1 ? SDL_DISABLE : SDL_ENABLE);
 
     SDL_PumpEvents();
     SDL_ShowWindow(gfx->pvt->wind);
     SDL_RaiseWindow(gfx->pvt->wind);
 
-    if (!(act_wind_flags & SDL_WINDOW_FULLSCREEN))
-        SDL_SetWindowBordered(gfx->pvt->wind, SDL_TRUE);
+#if defined(X11_TRANSIENT_WORKAROUND)
+    jzp_printf("gfx:  X11_TRANSIENT_WORKAROUND is set.  is_fullscreen=%d\n",
+               is_fullscreen);
+#else
+    jzp_printf("gfx:  X11_TRANSIENT_WORKAROUND is not set.  is_fullscreen=%d\n",
+               is_fullscreen);
+#endif
+    if (!is_fullscreen)
+        gfx_set_window_bordered(gfx->pvt->wind, SDL_TRUE);
 
     return 0;
 }
@@ -491,21 +587,72 @@ int gfx_check(int desire_x, int desire_y, int desire_bpp, int prescaler)
 /* ======================================================================== */
 /*  GFX_FLIP         -- Copy the texture to the display.                    */
 /* ======================================================================== */
+#ifdef JZINTV_SPRINT
+/*  Sprint FPS fix: when set, gfx_flip crops the overscan border off the      */
+/*  native texture before the hardware upscale.  Enabled when -v (verbose).   */
+int black_borders = 0;
+#endif
 
-extern void manage_onscreen_controls(SDL_Renderer* renderer);
-extern void update_jzintv_rendering_rect(const SDL_Rect* rect);
 LOCAL int gfx_flip(const gfx_t *const gfx)
 {
     const gfx_pvt_t *const pvt = gfx->pvt;
     SDL_Renderer *const rend = pvt->rend;
     SDL_Texture *const text = pvt->text;
     const SDL_Color bord_color = pvt->pal_on[gfx->b_color];
-    const SDL_Rect dest = {
+
+#ifdef JZINTV_SPRINT
+    /* -------------------------------------------------------------------- */
+    /*  Sprint FPS fix (forced for a Sprint build).  The software scaler is   */
+    /*  pinned to native 160x200 (see gfx_init), so here we hand the native   */
+    /*  texture to the SDL2 hardware renderer and let IT upscale -- this      */
+    /*  keeps the ARM CPU off the stretch and holds 60 FPS.  The destination  */
+    /*  {160,0,960,720} is a 4:3 picture pillarboxed in the fixed 1280x720    */
+    /*  window, so the Sprint build gets a forced 4:3 for free (the           */
+    /*  --aspect-4-3 option, below, is only for the non-Sprint builds).  A    */
+    /*  wide mode (full 1280) is selected by the frontend via border_x==40.   */
+    /* -------------------------------------------------------------------- */
+    SDL_Rect dest   = { 160, 0, 960, 720 };
+    SDL_Rect source = {   0, 0, 160, 200 };
+    if (pvt->border_x == 40)          /* wide mode set by the frontend        */
+    {
+        dest.x = 0;
+        dest.w = 1280;
+    }
+    if (black_borders)                /* crop overscan (enabled when verbose) */
+    {
+        SDL_SetRenderDrawColor(rend, 0, 0, 0, 255);
+        source.w = 159; source.y = 4; source.h = 192;
+    }
+    else
+        SDL_SetRenderDrawColor(rend, bord_color.r, bord_color.g, bord_color.b, 255);
+    SDL_RenderClear(rend);
+    if (pvt->vid_enable || gfx->debug_blank)
+        SDL_RenderCopy(rend, text, &source,
+                       gfx->scrshot & GFX_RESET ? NULL : &dest);
+#else
+    SDL_Rect dest = {
         .x = pvt->ofs_x, .y = pvt->ofs_y,
         .w = pvt->scaler.actual_x, .h = pvt->scaler.actual_y
     };
 
-    update_jzintv_rendering_rect(&dest);
+    /* -------------------------------------------------------------------- */
+    /*  4:3 enforcement.  The target display is 16:9, and the framebuffer    */
+    /*  is stretched to fill it, so a full-width image looks horizontally    */
+    /*  stretched.  Compress the image to 3/4 of the output width (the ratio */
+    /*  (4:3) / (16:9) = 3/4) and center it: after the display's 16:9        */
+    /*  stretch the visible picture is a correct 4:3, with pillarbox bars    */
+    /*  in the border color.  This holds for any -z framebuffer size.        */
+    /* -------------------------------------------------------------------- */
+    if (gfx_force_4_3)
+    {
+        int ow = pvt->dim_x, oh = pvt->dim_y;
+        SDL_GetRendererOutputSize(rend, &ow, &oh);
+        const int tw = (ow * 3) / 4;
+        dest.x = (ow - tw) / 2;
+        dest.y = 0;
+        dest.w = tw;
+        dest.h = oh;
+    }
 
     /* -------------------------------------------------------------------- */
     /*  The docs for SDL_RenderPresent indicate that the back-buffer        */
@@ -513,14 +660,58 @@ LOCAL int gfx_flip(const gfx_t *const gfx)
     /*  need to clear the backdrop to our border color before copying the   */
     /*  texture to the display.                                             */
     /* -------------------------------------------------------------------- */
-    // I love black
+    /*  With 4:3 enforcement the cleared area becomes the side (pillarbox)   */
+    /*  bars, which we want black rather than the game's border color.       */
+    /*  jzIntvImGui: always black.                                           */
+    UNUSED(bord_color);
+    update_jzintv_rendering_rect(&dest);
     SDL_SetRenderDrawColor(rend, 0, 0, 0, 255);
     SDL_RenderClear(rend);
     if (pvt->vid_enable || gfx->debug_blank)
         SDL_RenderCopy(rend, text, NULL,
                        gfx->scrshot & GFX_RESET ? NULL : &dest);
+#endif
 
-    manage_onscreen_controls(rend);
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+    /* ---- Sprint in-game menu overlay (dynamic: "Load" only if a .sav). --- */
+    if (popup_state)
+    {
+        const int scale = 2, lh = 8 * scale + 4;
+        popup_item_t items[8];
+        const int n  = popup_menu(items, 8);
+        const int w  = 200, h = 10 + (n + 1) * lh + 6;
+        const int bx = (pvt->dim_x - w) / 2, by = (pvt->dim_y - h) / 2;
+        SDL_Rect box = { bx, by, w, h };
+
+        SDL_SetRenderDrawBlendMode(rend, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(rend, 0, 0, 0, 210);
+        SDL_RenderFillRect(rend, &box);
+        SDL_SetRenderDrawColor(rend, 255, 255, 255, 255);
+        SDL_RenderDrawRect(rend, &box);
+
+        int ty = by + 8;
+        popup_draw_string(rend, "Choose:", bx + 12, ty, scale);
+        ty += lh;
+        for (int i = 0; i < n; i++)
+        {
+            char line[24];
+            int  k = 0;
+            line[k++] = (char)('1' + i);
+            line[k++] = ':';
+            line[k++] = ' ';
+            for (const char *l = popup_label(items[i]); *l && k < 23; l++)
+                line[k++] = *l;
+            line[k] = '\0';
+            popup_draw_string(rend, line, bx + 12, ty, scale);
+            ty += lh;
+        }
+        SDL_SetRenderDrawBlendMode(rend, SDL_BLENDMODE_NONE);
+    }
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
+
+    manage_onscreen_controls(rend);     /* jzIntvImGui: touch controls */
 
     SDL_RenderPresent(rend);
 
@@ -579,7 +770,7 @@ int gfx_init(gfx_t *gfx, int desire_x, int desire_y, int desire_bpp,
         dr_count = ((dr_x_dim + dr_spec.x_step - 1) / dr_spec.x_step) *
                    ((dr_y_dim + dr_spec.y_step - 1) / dr_spec.y_step);
 
-        jzp_printf("active x: %d, %d, %d active y: %d %d, %d\n",
+        jzp_printf("active x: %d, %d, %d active y: %d %d, %d\n", 
             dr_spec.active_first_x, dr_spec.active_last_x, dr_spec.x_step,
             dr_spec.active_first_y, dr_spec.active_last_y, dr_spec.y_step);
 
@@ -618,6 +809,14 @@ int gfx_init(gfx_t *gfx, int desire_x, int desire_y, int desire_bpp,
     /* -------------------------------------------------------------------- */
     //if (desire_bpp == 24)
         desire_bpp = 32;  // TODO: Support other bit-depths someday?
+
+#ifdef JZINTV_SPRINT
+    /* Sprint FPS fix: pin the software scaler to native 160x200 (it then only */
+    /* does color mapping, not scaling); the SDL2 hardware renderer performs   */
+    /* the actual upscale in gfx_flip.  This is what keeps the ARM CPU free.   */
+    desire_x = 160; desire_y = 200;
+    if (verbose) black_borders = 1;   /* -v crops the overscan border         */
+#endif
 
     if (gfx_scale_init_spec(&(gfx->pvt->scaler),
                              inter_x,  inter_y,
@@ -775,19 +974,19 @@ bool gfx_toggle_windowed(gfx_t *gfx, int quiet)
         pvt->flags = new_flags;
 
         SDL_ShowCursor(
-            SDL_GetNumVideoDisplays() == 1 &&
-            new_fullsc ? SDL_DISABLE : SDL_ENABLE);
+            PLAT_LINUX == PLAT_LINUX_TERMUX ||
+            (SDL_GetNumVideoDisplays() == 1 && new_fullsc) ? SDL_DISABLE 
+                                                           : SDL_ENABLE);
 
         SDL_PumpEvents();
         SDL_ShowWindow(pvt->wind);
         SDL_RaiseWindow(pvt->wind);
         if (!new_fullsc)    /* Needed on w32 SDL2, apparently? */
-            SDL_SetWindowBordered(pvt->wind, SDL_TRUE);
+            gfx_set_window_bordered(pvt->wind, SDL_TRUE);
 
         const int text_x = pvt->scaler.actual_x;
         const int text_y = pvt->scaler.actual_y;
         int wind_x, wind_y;
-
         SDL_GetWindowSize(pvt->wind, &wind_x, &wind_y);
 
         pvt->dim_x = wind_x;
@@ -967,7 +1166,7 @@ void gfx_stic_tick(gfx_t *const gfx)
     /*  If we've been asked to drop 'extra' frames (ie. limit to max 60Hz   */
     /*  according to wall-clock), do so.                                    */
     /* -------------------------------------------------------------------- */
-    if (gfx->dirty && !gfx->drop_frame &&
+    if (gfx->dirty && !gfx->drop_frame && 
         (gfx->pvt->flags & GFX_SKIP_EXTRA) != 0)
     {
         const double now  = get_time();

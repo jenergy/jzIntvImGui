@@ -16,6 +16,13 @@
 #include "joy/joy.h"
 #include "joy/joy_sdl.h"
 #include "mouse/mouse.h"
+#include "plat/plat.h"
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+#include "jzintv.h"
+int popup_state = 0;   /* 0 = closed, 1 = open.  Sprint-only in-game menu.   */
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
 
 /* TODO:  Migrate Enscripten support to SDL2. */
 #if defined(__EMSCRIPTEN__)
@@ -25,19 +32,7 @@
 /* ======================================================================== */
 /*  Some very minor platform-specific tweaks.                               */
 /* ======================================================================== */
-#ifdef WII
-# define ENABLE_JOY_EVENTS SDL_IGNORE
-#else
-# define ENABLE_JOY_EVENTS SDL_ENABLE
-#endif
-
-#ifdef N900
-# define ENABLE_SYSWM_EVENTS SDL_IGNORE
-#else
-# define ENABLE_SYSWM_EVENTS SDL_ENABLE
-#endif
-
-#ifdef USE_SDL2
+#if SDL_VERSION_ATLEAST(2, 0, 0)
 # define WINDOW_EVENT_CATEGORY SDL_WINDOWEVENT
 #else
 # define WINDOW_EVENT_CATEGORY SDL_ACTIVEEVENT
@@ -49,12 +44,37 @@ typedef struct event_sdl_pvt
 } event_sdl_pvt_t;
 
 /* ======================================================================== */
+/*  jzIntvImGui: hooks of the GUI (on-screen controls, pause, back key...)  */
+/* ======================================================================== */
+extern bool consume_special_event(int map, SDL_Event *event);
+extern bool check_pause_event(SDL_Event *event, const event_num_t event_num[2],
+                              bool may_combo);
+extern int  get_current_map(evt_pvt_t *const pvt);
+
+/* The event core of the running game (NULL when no game is running), so   */
+/* the GUI can queue events into it.                                        */
+static evt_pvt_t *evt_pvt_inner = NULL;
+
+void event_enqueue_custom(int press_status, const char *ev_name)
+{
+    if (evt_pvt_inner == NULL || ev_name == NULL)
+        return;
+
+    const int ev_num = event_name_to_num(ev_name);
+    if (ev_num < 0)
+        return;
+
+    event_enqueue(evt_pvt_inner, press_status == SDL_KEYUP ? EV_UP : EV_DOWN,
+                  (event_num_t)ev_num);
+}
+
+/* ======================================================================== */
 /*  EVENT_PLAT_INIT  -- Initializes the SDL1 Event subsystem.               */
 /* ======================================================================== */
 int event_plat_init(
-        const bool enable_mouse,  /*  Enable mouse events?                */
-        evt_pvt_t *const evt_pvt,       /*  Event core private ptr, if needed.  */
-        void **const ptr_plat_pvt   /*  Our allocated private struct.       */
+    const bool       enable_mouse,  /*  Enable mouse events?                */
+    evt_pvt_t *const evt_pvt,       /*  Event core private ptr, if needed.  */
+    void     **const ptr_plat_pvt   /*  Our allocated private struct.       */
 )
 {
     SDL_Event dummy;
@@ -73,37 +93,39 @@ int event_plat_init(
     }
 
     *ptr_plat_pvt = plat_pvt;
+    evt_pvt_inner = evt_pvt;        /* jzIntvImGui */
 
     /* -------------------------------------------------------------------- */
     /*  Set up SDL to filter out the events we're NOT interested in...      */
     /* -------------------------------------------------------------------- */
     if (!enable_mouse)
     {
-        SDL_EventState(SDL_MOUSEMOTION, SDL_IGNORE);
-        SDL_EventState(SDL_MOUSEBUTTONDOWN, SDL_IGNORE);
-        SDL_EventState(SDL_MOUSEBUTTONUP, SDL_IGNORE);
+        SDL_EventState(SDL_MOUSEMOTION,         SDL_IGNORE);
+        SDL_EventState(SDL_MOUSEBUTTONDOWN,     SDL_IGNORE);
+        SDL_EventState(SDL_MOUSEBUTTONUP,       SDL_IGNORE);
     } else
     {
         plat_pvt->mouse_enabled = true;
-        SDL_EventState(SDL_MOUSEMOTION, SDL_ENABLE);
-        SDL_EventState(SDL_MOUSEBUTTONDOWN, SDL_ENABLE);
-        SDL_EventState(SDL_MOUSEBUTTONUP, SDL_ENABLE);
+        SDL_EventState(SDL_MOUSEMOTION,         SDL_ENABLE);
+        SDL_EventState(SDL_MOUSEBUTTONDOWN,     SDL_ENABLE);
+        SDL_EventState(SDL_MOUSEBUTTONUP,       SDL_ENABLE);
     }
-    SDL_EventState(SDL_SYSWMEVENT, ENABLE_SYSWM_EVENTS);
+    SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
 
     /* -------------------------------------------------------------------- */
     /*  ...and leave us only with the events we ARE interested in.          */
     /* -------------------------------------------------------------------- */
-    SDL_EventState(WINDOW_EVENT_CATEGORY, SDL_ENABLE);
-    SDL_EventState(SDL_KEYDOWN, SDL_ENABLE);
-    SDL_EventState(SDL_KEYUP, SDL_ENABLE);
-    SDL_EventState(SDL_QUIT, SDL_ENABLE);
-    SDL_EventState(SDL_JOYAXISMOTION, ENABLE_JOY_EVENTS);
-    SDL_EventState(SDL_JOYHATMOTION, ENABLE_JOY_EVENTS);
-    SDL_EventState(SDL_JOYBUTTONDOWN, ENABLE_JOY_EVENTS);
-    SDL_EventState(SDL_JOYBUTTONUP, ENABLE_JOY_EVENTS);
-    SDL_EventState(SDL_JOYBALLMOTION, ENABLE_JOY_EVENTS);
-    SDL_JoystickEventState(ENABLE_JOY_EVENTS);
+    const int enable_joy_events = PLAT_WII ? SDL_IGNORE : SDL_ENABLE;
+    SDL_EventState(WINDOW_EVENT_CATEGORY,   SDL_ENABLE);
+    SDL_EventState(SDL_KEYDOWN,             SDL_ENABLE);
+    SDL_EventState(SDL_KEYUP,               SDL_ENABLE);
+    SDL_EventState(SDL_QUIT,                SDL_ENABLE);
+    SDL_EventState(SDL_JOYAXISMOTION,       enable_joy_events);
+    SDL_EventState(SDL_JOYHATMOTION,        enable_joy_events);
+    SDL_EventState(SDL_JOYBUTTONDOWN,       enable_joy_events);
+    SDL_EventState(SDL_JOYBUTTONUP,         enable_joy_events);
+    SDL_EventState(SDL_JOYBALLMOTION,       enable_joy_events);
+    SDL_JoystickEventState(enable_joy_events);
 
     /* -------------------------------------------------------------------- */
     /*  Drain the event queue right now to clear any initial events.        */
@@ -122,6 +144,7 @@ int event_plat_init(
 /* ======================================================================== */
 void event_plat_dtor(void *const plat_pvt)
 {
+    evt_pvt_inner = NULL;           /* jzIntvImGui: no game, no events */
     if (plat_pvt) free(plat_pvt);
     joy_dtor();
 }
@@ -137,19 +160,6 @@ void event_plat_pump(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
     SDL_PumpEvents();
 }
 
-evt_pvt_t* evt_pvt_inner;
-void event_enqueue_custom(int press_status, const char *ev_name) {
-    if (ev_name != NULL) {
-        int ev_num = event_name_to_num(ev_name);
-        event_num_t event_num = (event_num_t) ev_num;
-        event_updn_t event_updn = press_status == SDL_KEYUP ? EV_UP : EV_DOWN;
-        event_enqueue(evt_pvt_inner, event_updn, event_num);
-    }
-}
-
-extern bool consume_special_event(int map, SDL_Event *event);
-extern bool check_pause_event(SDL_Event *event, const event_num_t event_num[2], bool may_combo);
-extern int get_current_map(evt_pvt_t *const pvt);
 /* ======================================================================== */
 /*  EVENT_PLAT_TICK  -- Performs the bulk of the tick cycle.                */
 /*                                                                          */
@@ -157,22 +167,56 @@ extern int get_current_map(evt_pvt_t *const pvt);
 /* ======================================================================== */
 bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
 {
-    const event_sdl_pvt_t *const plat_pvt = (event_sdl_pvt_t *) void_plat_pvt;
-    SDL_Event event;
+    const event_sdl_pvt_t *const plat_pvt = (event_sdl_pvt_t*)void_plat_pvt;
+    SDL_Event    event;
 
     /* -------------------------------------------------------------------- */
     /*  Now, process all pending events.                                    */
     /* -------------------------------------------------------------------- */
-#ifdef WII
     getWiiJoyEvents();
-#endif
     while (event_queue_has_room(evt_pvt, 4) && SDL_PollEvent(&event))
     {
-        evt_pvt_inner = evt_pvt;
-        if (consume_special_event(get_current_map(evt_pvt_inner), &event)){
-            continue;
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+        /* ---- Sprint in-game menu: while it is open, keyboard drives it. -- */
+        if (popup_state && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP))
+        {
+            if (event.type == SDL_KEYDOWN)
+            {
+                const event_num_t en = event_sdl_translate_key(&event);
+                popup_item_t items[8];
+                const int nitems = popup_menu(items, 8);
+                /* Resolve the pressed input through the game's own keymap to   */
+                /* the Intellivision keypad digit it drives, then select that   */
+                /* menu item.  Nothing is hard-coded here: item N is chosen by  */
+                /* whatever key/button is mapped to keypad "N" in the game, so  */
+                /* the menu reads the keypad exactly as the game does.          */
+                const int digit = event_keypad_digit(evt_pvt, en);
+                const int sel   = (digit >= 1 && digit <= nitems) ? digit - 1 : -1;
+                if (sel >= 0 && sel < nitems)
+                {
+                    switch (items[sel])
+                    {
+                        case PU_LOAD:   force_load();  break;
+                        case PU_SAVE:   force_save();  break;
+                        case PU_RESET:  force_reset(); break;
+                        case PU_QUIT:   event_enqueue(evt_pvt, EV_DOWN, EVENT_QUIT);
+                                        break;
+                        case PU_RESUME: break;
+                    }
+                    force_pause(0);         /* resume the emulator */
+                    popup_state = 0;        /* close the menu      */
+                }
+            }
+            continue;                       /* swallow keyboard while menu up  */
         }
-        event_num_t send_event_num[2] = {EVENT_IGNORE, EVENT_IGNORE};
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
+        /* jzIntvImGui: the GUI may take the event for itself */
+        if (consume_special_event(get_current_map(evt_pvt), &event))
+            continue;
+        event_num_t send_event_num[2] = { EVENT_IGNORE, EVENT_IGNORE };
+
         switch (event.type)
         {
             /* ------------------------------------------------------------ */
@@ -183,13 +227,26 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
             case SDL_KEYUP:
             {
                 const event_updn_t event_updn =
-                        event.type == SDL_KEYUP ? EV_UP : EV_DOWN;
+                    event.type == SDL_KEYUP ? EV_UP : EV_DOWN;
 
                 const event_num_t event_num = event_sdl_translate_key(&event);
-                send_event_num[0] = event_num;
-                if (check_pause_event(&event, send_event_num, false)){
-                    continue;
+
+#ifdef JZINTV_SPRINT
+#ifdef ADD_JZINTV_MENU
+                /* F1 opens the Sprint in-game menu (and pauses emulation). */
+                if (event.type == SDL_KEYDOWN && event_num == EVENT_F1
+                    && !popup_state)
+                {
+                    popup_state = 1;
+                    force_pause(1);
+                    break;
                 }
+#endif /* ADD_JZINTV_MENU */
+#endif /* JZINTV_SPRINT */
+                /* jzIntvImGui: pause is handled by the GUI */
+                send_event_num[0] = event_num;
+                if (check_pause_event(&event, send_event_num, false))
+                    continue;
 
                 if (event_enqueue_check_combo(evt_pvt, event_updn, event_num))
                     return true;
@@ -197,26 +254,28 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
                 break;
             }
 
-                /* ------------------------------------------------------------ */
-                /*  Outsource all the joystick event decoding...                */
-                /* ------------------------------------------------------------ */
+            /* ------------------------------------------------------------ */
+            /*  Outsource all the joystick event decoding...                */
+            /* ------------------------------------------------------------ */
             case SDL_JOYAXISMOTION:
             case SDL_JOYHATMOTION:
             case SDL_JOYBUTTONDOWN:
             case SDL_JOYBUTTONUP:
             {
-                event_updn_t event_updn[2] = {EV_DOWN, EV_DOWN};
-                event_num_t event_num[2] = {EVENT_IGNORE, EVENT_IGNORE};
+                event_updn_t event_updn[2] = { EV_DOWN, EV_DOWN };
+                event_num_t  event_num[2] = { EVENT_IGNORE, EVENT_IGNORE };
 
                 const bool may_combo =
-                        joy_decode_event(&event, event_updn, event_num);
+                    joy_decode_event(&event, event_updn, event_num);
 
                 assert(!may_combo || event_num[1] == EVENT_IGNORE);
+
+                /* jzIntvImGui: pause is handled by the GUI */
                 send_event_num[0] = event_num[0];
                 send_event_num[1] = event_num[1];
-                if (check_pause_event(&event, send_event_num, may_combo)){
+                if (check_pause_event(&event, send_event_num, may_combo))
                     continue;
-                }
+
                 if (may_combo)
                 {
                     if (event_enqueue_check_combo(
@@ -230,17 +289,17 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
                 break;
             }
 
-                /* ------------------------------------------------------------ */
-                /*  Outsource all mouse event decoding...                       */
-                /* ------------------------------------------------------------ */
+            /* ------------------------------------------------------------ */
+            /*  Outsource all mouse event decoding...                       */
+            /* ------------------------------------------------------------ */
             case SDL_MOUSEMOTION:
             case SDL_MOUSEBUTTONDOWN:
             case SDL_MOUSEBUTTONUP:
             {
                 if (plat_pvt->mouse_enabled)
                 {
-                    event_updn_t event_updn[2] = {EV_DOWN, EV_DOWN};
-                    event_num_t event_num[2] = {EVENT_IGNORE, EVENT_IGNORE};
+                    event_updn_t event_updn[2] = { EV_DOWN, EV_DOWN };
+                    event_num_t  event_num[2] = { EVENT_IGNORE, EVENT_IGNORE };
 
                     mouse_decode_event(&event, event_updn, event_num);
 
@@ -250,19 +309,19 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
                 break;
             }
 
-                /* ------------------------------------------------------------ */
-                /*  And finally, handle the QUIT event.                         */
-                /* ------------------------------------------------------------ */
+            /* ------------------------------------------------------------ */
+            /*  And finally, handle the QUIT event.                         */
+            /* ------------------------------------------------------------ */
             case SDL_QUIT:
             {
                 event_enqueue(evt_pvt, EV_DOWN, EVENT_QUIT);
                 break;
             }
 
-                /* ------------------------------------------------------------ */
-                /*  If it's unhandled, pass down to the SDL-version specific    */
-                /*  handlers to see if they understand it.                      */
-                /* ------------------------------------------------------------ */
+            /* ------------------------------------------------------------ */
+            /*  If it's unhandled, pass down to the SDL-version specific    */
+            /*  handlers to see if they understand it.                      */
+            /* ------------------------------------------------------------ */
             default:
             {
                 /* If this returns 'true', that means it queued a combo. */
@@ -285,7 +344,7 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
 /* ======================================================================== */
 void event_plat_tick_late(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
 {
-    const event_sdl_pvt_t *const plat_pvt = (event_sdl_pvt_t *) void_plat_pvt;
+    const event_sdl_pvt_t *const plat_pvt = (event_sdl_pvt_t*)void_plat_pvt;
 
     /* -------------------------------------------------------------------- */
     /*  If the mouse is enabled, see if we need to do any delayed events.   */
@@ -293,7 +352,7 @@ void event_plat_tick_late(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
     if (plat_pvt->mouse_enabled)
     {
         event_updn_t event_updn = EV_DOWN;
-        event_num_t event_num = EVENT_IGNORE;
+        event_num_t  event_num = EVENT_IGNORE;
 
         mouse_pump(&event_updn, &event_num);
         event_enqueue(evt_pvt, event_updn, event_num);
