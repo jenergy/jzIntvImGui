@@ -2965,11 +2965,64 @@ void manage_button_press_or_release(Control *c, bool pressed) {
     }
 }
 
+// Control pressed by each finger. A finger releases its own control when it is lifted (anywhere) or leaves it.
+// Before, the control was looked for again at the position of the event: a finger lifted outside its control (or
+// that left it with no motion event in between) left it pressed until the next touch.
+static map<SDL_FingerID, Control *> finger_controls;
+
+// The control still exists (the controls are rebuilt at every game and by the configuration mode)
+static bool is_control_alive(Control *c) {
+    if (c == nullptr) {
+        return false;
+    }
+    if (c == pause_control) {
+        return true;
+    }
+    for (int hand_index = 0; hand_index < 2; hand_index++) {
+        for (Control *e: effective_game_controls[hand_index]) {
+            if (e == c) {
+                return true;
+            }
+        }
+    }
+    for (Control *e: configuration_controls) {
+        if (e == c) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The control pressed by this finger (nullptr if none); 'forget' removes the finger
+static Control *get_finger_control(SDL_FingerID finger, bool forget) {
+    map<SDL_FingerID, Control *>::iterator it = finger_controls.find(finger);
+    if (it == finger_controls.end()) {
+        return nullptr;
+    }
+    Control *c = it->second;
+    if (forget || !is_control_alive(c)) {
+        finger_controls.erase(it);
+    }
+    return is_control_alive(c) ? c : nullptr;
+}
+
 void manage_button_press_or_release_by_event(SDL_Event *old_event, bool pressed) {
     float x = old_event->tfinger.x;
     float y = old_event->tfinger.y;
+    SDL_FingerID finger = old_event->tfinger.fingerId;
     SDL_FRect real_pos;
     Control *c = get_control_by_touch_point(x, y, &real_pos);
+
+    if (!pressed) {
+        // Release the control of this finger wherever it is lifted (a disc releases its last direction)
+        Control *finger_c = get_finger_control(finger, true);
+        if (finger_c != nullptr && finger_c != c) {
+            manage_button_press_or_release(finger_c, false);
+            return;
+        }
+    } else if (c != nullptr) {
+        finger_controls[finger] = c;
+    }
 
     if (c != nullptr) {
         c->x_direction = x;
@@ -3004,12 +3057,30 @@ static void release_configuration_controls() {
 void release_all_controls() {
     release_effective_game_controls();
     release_configuration_controls();
+    finger_controls.clear();
 }
 
 void manage_button_motion(SDL_Event *old_event) {
     float x = old_event->tfinger.x;
     float y = old_event->tfinger.y;
     Control *c = get_control_by_touch_point(x, y, nullptr);
+
+    Control *finger_c = get_finger_control(old_event->tfinger.fingerId, false);
+    if (finger_c != nullptr) {
+        if (finger_c == c) {
+            if (c->is_disc) {
+                // Update direction for disc
+                manage_button_press_or_release_by_event(old_event, true);
+            }
+        } else {
+            // The finger left its control: release it
+            get_finger_control(old_event->tfinger.fingerId, true);
+            manage_button_press_or_release(finger_c, false);
+        }
+        return;
+    }
+
+    // Finger not tracked (pressed before the controls were rebuilt): as before, by position
     if (c != nullptr && c->is_pressed) {
         // Motion in the pressed button itself, no actions for standard buttons
         if (c->is_disc) {

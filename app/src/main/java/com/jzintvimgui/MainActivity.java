@@ -329,9 +329,126 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
             @Override
             public void run() {
                 copyAssets();
+                markResourcesUpdated();
                 setOkPermission();
             }
         }, 500);
+    }
+
+    // The resources (images, hackfiles, fonts...) are copied from the APK to the configuration folder at the first start
+    // only, and before only the missing files: after an update of the app the new and the changed resources never
+    // arrived (and "Overwrite" overwrote the ini, with the configuration and the game database). Now, the first time a
+    // new APK starts, the missing and the changed resources are copied (the old file is kept as <name>.bak); the ini is
+    // never touched. The APK is recognized by its install time (PackageInfo.lastUpdateTime).
+    private static final String PREFERENCES = "jzintvimgui";
+    private static final String RESOURCES_UPDATED_FOR = "resources_updated_for";
+
+    private long getAppUpdateTime() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
+    private boolean resourcesNeedUpdate() {
+        return getSharedPreferences(PREFERENCES, MODE_PRIVATE).getLong(RESOURCES_UPDATED_FOR, -1) != getAppUpdateTime();
+    }
+
+    private void markResourcesUpdated() {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putLong(RESOURCES_UPDATED_FOR, getAppUpdateTime()).apply();
+    }
+
+    // Last step before the native part starts (it waits for setOkPermission()): resources updated if the app changed.
+    // In a thread: comparing all the resources takes a few seconds.
+    private void startWithUpdatedResources() {
+        if (!resourcesNeedUpdate()) {
+            setOkPermission();
+            return;
+        }
+        Toast.makeText(getContext(), "Updating jzIntvImGui resources, please wait...", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int changed = updateResources("resources");
+                Log.i(TAG, "Resources updated after an update of the app: " + changed + " files copied");
+                markResourcesUpdated();
+                setOkPermission();
+            }
+        }).start();
+    }
+
+    // Copies the files of the APK folder 'path' that are missing or different in the configuration folder.
+    private int updateResources(String path) {
+        int changed = 0;
+        try {
+            String[] list = getAssets().list(path);
+            if (list != null && list.length > 0) {
+                for (String file : list) {
+                    changed += updateResources(path + "/" + file);
+                }
+                return changed;
+            }
+            // A file (AssetManager lists no entries for it)
+            File destination = new File(getRootFolderForConfiguration() + path);
+            if (destination.exists() && sameAsAsset(path, destination)) {
+                return 0;
+            }
+            if (destination.exists()) {
+                File backup = new File(destination.getPath() + ".bak");
+                backup.delete();
+                destination.renameTo(backup);
+            } else {
+                destination.getParentFile().mkdirs();
+            }
+            FileOutputStream fos = new FileOutputStream(destination);
+            copyFileFromAsset(path, fos);
+            fos.close();
+            changed = 1;
+        } catch (IOException e) {
+            Log.e(TAG, "Could not update the resource " + path, e);
+        }
+        return changed;
+    }
+
+    private boolean sameAsAsset(String assetName, File file) {
+        if (file.length() == 0) {
+            return false;
+        }
+        try (InputStream a = getAssets().open(assetName); InputStream f = new java.io.FileInputStream(file)) {
+            byte[] bufA = new byte[65536];
+            byte[] bufF = new byte[65536];
+            while (true) {
+                int lenA = readFully(a, bufA);
+                int lenF = readFully(f, bufF);
+                if (lenA != lenF) {
+                    return false;
+                }
+                for (int i = 0; i < lenA; i++) {
+                    if (bufA[i] != bufF[i]) {
+                        return false;
+                    }
+                }
+                if (lenA < bufA.length) {
+                    return true;
+                }
+            }
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    // Reads until the buffer is full or the stream ends (InputStream.readNBytes() needs Android 13)
+    private static int readFully(InputStream in, byte[] buf) throws IOException {
+        int total = 0;
+        while (total < buf.length) {
+            int n = in.read(buf, total, buf.length - total);
+            if (n < 0) {
+                break;
+            }
+            total += n;
+        }
+        return total;
     }
 
     private void askUserToOverwrite() {
@@ -347,7 +464,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
 
                     case DialogInterface.BUTTON_NEGATIVE:
                         // Mantain
-                        setOkPermission();
+                        startWithUpdatedResources();
                         break;
                 }
             }
@@ -365,7 +482,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
             if (askForOverwrite) {
                 askUserToOverwrite();
             } else {
-                setOkPermission();
+                startWithUpdatedResources();
             }
         }
     }

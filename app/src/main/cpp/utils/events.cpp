@@ -76,6 +76,10 @@ static SDL_Event get_simulated_finger_event(SDL_Event *old_event, int type) {
 
     new_event.tfinger.x = (float) old_event->motion.x / (float) window_x;
     new_event.tfinger.y = (float) old_event->motion.y / (float) window_y;
+    new_event.tfinger.dx = 0;
+    new_event.tfinger.dy = 0;
+    new_event.tfinger.touchId = SDL_MOUSE_TOUCHID;
+    new_event.tfinger.fingerId = 0;     // the mouse is one finger (before: not set)
     return new_event;
 }
 
