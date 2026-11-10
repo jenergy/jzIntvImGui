@@ -504,9 +504,16 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             step_loading(w, h);
             if (is_folder_entry(roms_list_struct_ptr->folder, Dirent) && strcmp(Dirent->d_name, ".")) {
             } else {
-                if (strlen(Dirent->d_name) < 4) continue;
-                p = Dirent->d_name + (strlen(Dirent->d_name) - 4);
-                if ((*p) != '.')continue;
+                // The extension: the last 4 chars, or 6 for ".luigi" (before, always 4: the .luigi files, in the list of
+                // the extensions below, never entered the ROM list)
+                const size_t name_len = strlen(Dirent->d_name);
+                if (name_len >= 6 && !strcasecmp(Dirent->d_name + name_len - 6, ".luigi")) {
+                    p = Dirent->d_name + name_len - 6;
+                } else {
+                    if (name_len < 4) continue;
+                    p = Dirent->d_name + (name_len - 4);
+                    if ((*p) != '.')continue;
+                }
 
                 char complete_filename[FILENAME_MAX];
                 snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct_ptr->folder, Dirent->d_name);
@@ -991,8 +998,7 @@ extern "C" void manage_screenshot_file(char *filename) {
     if (exist_file(filename)) {
         vector<string> prefixes;
 
-        string prefix_file = roms_list_struct.list[gui_util_str.rom_index_selected].file_name;
-        prefix_file = prefix_file.substr(0, prefix_file.length() - 4);
+        string prefix_file = remove_file_extension(roms_list_struct.list[gui_util_str.rom_index_selected].file_name);
         prefixes.push_back(prefix_file);
 
         int index = find_roms_config_index(gui_util_str.rom_index_selected);

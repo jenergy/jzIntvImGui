@@ -440,8 +440,7 @@ static void show_game_data() {
         if (ImGui::Button("Add to database")) {
             uint32_t act_crc_32 = selected_rom->crc32;
             rom_config_struct_t *act_rom_config = add_new_game_by_crc32(act_crc_32);
-            string filename = selected_rom->file_name;
-            string game_name = filename.substr(0, filename.length() - 4);
+            string game_name = remove_file_extension(selected_rom->file_name); // was the name less 4 chars ("x.luigi")
             free(act_rom_config->game_name);
             act_rom_config->game_name = (char *) malloc(sizeof(char) * (1 + FILENAME_MAX));
             strcpy(act_rom_config->game_name, game_name.c_str());

@@ -242,6 +242,12 @@ std::string remove_invalid_file_name_chars(const std::string &name) {
     return res;
 }
 
+// The file name without its extension (from the last '.'); before, the callers took away 4 chars ("x.luigi" -> "x.l")
+std::string remove_file_extension(const std::string &file_name) {
+    size_t dot = file_name.rfind('.');
+    return dot == std::string::npos ? file_name : file_name.substr(0, dot);
+}
+
 void create_folder(string folder) {
 #ifdef WIN32
     mkdir(folder.c_str());
