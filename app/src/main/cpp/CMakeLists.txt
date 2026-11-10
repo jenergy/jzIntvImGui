@@ -226,7 +226,7 @@ else ()
     endif ()
 endif ()
 
-# Only plat_*.cpp: imgui_impl/switch still has the old glfw backend
+# Only plat_*.cpp (imgui_impl/switch also holds icon.jpg, the icon of the .nro)
 file(GLOB IMGUI_FILES
         ${IMGUI_PATH}/*.cpp
         ${IMGUI_IMPL_PATH}/plat_*.cpp
