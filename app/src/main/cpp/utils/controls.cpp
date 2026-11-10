@@ -624,12 +624,13 @@ static void reset_to_default_callback(void *val) {
         for (it = all_controls_hierarchy.begin(); it != all_controls_hierarchy.end(); it++) {
             Control *c = *it;
             int old_position = c->jzintv_event_index;
-            if (c->tx_released != nullptr) {
+            // -1 = image not found: not a texture (SDL 2 reads texture->magic, so destroying it crashed)
+            if (c->tx_released != nullptr && c->tx_released != (SDL_Texture *) -1) {
                 deallocate_control_texture(c->tx_released);
             }
             c->tx_released = nullptr;
 
-            if (c->tx_pressed != nullptr) {
+            if (c->tx_pressed != nullptr && c->tx_pressed != (SDL_Texture *) -1) {
                 deallocate_control_texture(c->tx_pressed);
             }
             c->tx_pressed = nullptr;
@@ -3471,7 +3472,10 @@ void draw_control(Control *c, SDL_Renderer *renderer) {
         }
         if (c->tx_released == nullptr || c->tx_released == (SDL_Texture *) -1 || c->tx_pressed == nullptr ||
             c->tx_pressed == (SDL_Texture *) -1) {
-            c->is_visible = 0;
+            // No image (popup "File not found" already shown): not drawn and not pressable (touches need is_drawn).
+            // is_visible is the choice of the user and is saved: it was set to 0 here, so a save during this game stored
+            // the button as hidden, also after the image came back
+            c->is_drawn = false;
         } else {
             if (c->is_pressed) {
                 SDL_RenderCopy(renderer, c->tx_pressed, nullptr, &pixels_rect);
