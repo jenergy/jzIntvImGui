@@ -158,7 +158,7 @@ void search_by_name(bool *change_rom, int *num_jump, int *last_char, bool *last_
         }
         *last_char = act_char;
         char ch = (c > ' ' && c <= 255) ? (char) c : '?';
-        if (roms_list_struct.total_roms_num > 0 && isalnum(ch)) {
+        if (roms_list_struct.total_roms_num > 0 && isalnum((unsigned char) ch)) { // 128-255 = negative char: undefined
             oss << ch;
         }
         start_millis = act_millis;

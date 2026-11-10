@@ -3,15 +3,17 @@
 #include "main.h"
 
 // trim from start (in place)
+// unsigned char: a byte of a UTF-8 letter (e.g. "é") is a negative char where char is signed (x86, Windows), and
+// std::isspace() of a negative value is undefined (was int ch)
 void ltrim(std::string &s) {
-    s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](int ch) {
+    s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char ch) {
         return !std::isspace(ch);
     }));
 }
 
 // trim from end (in place)
 static inline void rtrim(std::string &s) {
-    s.erase(std::find_if(s.rbegin(), s.rend(), [](int ch) {
+    s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char ch) {
         return !std::isspace(ch);
     }).base(), s.end());
 }
@@ -39,6 +41,10 @@ char *replaceWord(const char *s, const char *oldW, const char *newW) {
     int i, cnt = 0;
     int newWlen = strlen(newW);
     int oldWlen = strlen(oldW);
+    if (oldWlen == 0) {
+        // nothing to replace (the loops below never ended: an empty word is found at every position, without moving)
+        return strdup(s);
+    }
 
     // Counting the number of times old word
     // occur in the string
