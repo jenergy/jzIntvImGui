@@ -2905,7 +2905,11 @@ void push_sdl_disc_state(Control *c, bool pressed) {
 
         if (send_event) {
             if (c->config_func == nullptr) {
-                event_enqueue_custom(pressed ? SDL_KEYDOWN : SDL_KEYUP, mapping_directions[act_map][direction_position].c_str());
+                // The input bound to the direction in the active map; none: nothing (before, read past the list)
+                if (act_map >= 0 && (size_t) act_map < mapping_directions.size() &&
+                    (size_t) direction_position < mapping_directions[act_map].size()) {
+                    event_enqueue_custom(pressed ? SDL_KEYDOWN : SDL_KEYUP, mapping_directions[act_map][direction_position].c_str());
+                }
             } else if (c->is_pressed) {
                 c->config_func(&direction_position);
             }

@@ -508,7 +508,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                         save_name = true;
                     }
                     if (save_name) {
-                        sprintf(roms_list_struct_ptr->exec_bin_file_name, "%s", Dirent->d_name);
+                        snprintf(roms_list_struct_ptr->exec_bin_file_name, sizeof(roms_list_struct_ptr->exec_bin_file_name), "%s", Dirent->d_name);
                     }
                     continue;
                 } else if (crc32 == app_conf->gromBinCrc32) {
@@ -522,7 +522,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                         save_name = true;
                     }
                     if (save_name) {
-                        sprintf(roms_list_struct_ptr->grom_bin_file_name, "%s", Dirent->d_name);
+                        snprintf(roms_list_struct_ptr->grom_bin_file_name, sizeof(roms_list_struct_ptr->grom_bin_file_name), "%s", Dirent->d_name);
                     }
                     continue;
                 } else if (crc32 == app_conf->tutorvisionExecBinCrc32) {
@@ -536,7 +536,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                         save_name = true;
                     }
                     if (save_name) {
-                        sprintf(roms_list_struct_ptr->tutorvision_exec_bin_file_name, "%s", Dirent->d_name);
+                        snprintf(roms_list_struct_ptr->tutorvision_exec_bin_file_name, sizeof(roms_list_struct_ptr->tutorvision_exec_bin_file_name), "%s", Dirent->d_name);
                     }
                     continue;
                 } else if (crc32 == app_conf->tutorvisionGromBinCrc32) {
@@ -550,7 +550,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                         save_name = true;
                     }
                     if (save_name) {
-                        sprintf(roms_list_struct_ptr->tutorvision_grom_bin_file_name, "%s", Dirent->d_name);
+                        snprintf(roms_list_struct_ptr->tutorvision_grom_bin_file_name, sizeof(roms_list_struct_ptr->tutorvision_grom_bin_file_name), "%s", Dirent->d_name);
                     }
                     continue;
                 } else if (crc32 == app_conf->ecsBinCrc32) {
@@ -564,7 +564,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                         save_name = true;
                     }
                     if (save_name) {
-                        sprintf(roms_list_struct_ptr->ecs_bin_file_name, "%s", Dirent->d_name);
+                        snprintf(roms_list_struct_ptr->ecs_bin_file_name, sizeof(roms_list_struct_ptr->ecs_bin_file_name), "%s", Dirent->d_name);
                     }
                     continue;
                 }
@@ -626,7 +626,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
     int q = 0;
     int unknown = 0;
     uint32_t prev_crc32 = 0;
-    char prev_name[100];
+    string prev_name;   // was char[100]: longer ROM names overflowed it
     for (int i = 0; i < found_roms.size(); i++) {
         uint32_t crc32 = found_roms[i].crc32;
         if (app_config_struct.num_valid_crc32s > 0) {
@@ -658,7 +658,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             ADD_WARNING("Same binary data for files '" << prev_name << "' and '" << found_roms[i].file_name << "'");
         }
         prev_crc32 = crc32;
-        sprintf(prev_name, "%s", found_roms[i].file_name);
+        prev_name = found_roms[i].file_name;
     }
 
     int shown_valid_crc32s = app_config_struct.num_valid_crc32s;
@@ -936,16 +936,16 @@ string get_custom_command(int rom_index, int cc_index, bool *overridden) {
 }
 
 char *get_keyboard_hack_file(int index, bool *overridden) {
-    char buff[100];
-    sprintf(buff, "%s", "");
+    char buff[FILENAME_MAX];   // was char[100]: a longer hackfile/palette path overflowed it
+    buff[0] = 0;
     bool override = false;
     if (!is_memory_empty(roms_list_struct.list[index].keyboard_hack_file)) {
         if (strcmp(roms_list_struct.list[index].keyboard_hack_file, DISABLE_GLOBAL_VALUE)) {
             override = true;
-            sprintf(buff, "%s", roms_list_struct.list[index].keyboard_hack_file);
+            snprintf(buff, sizeof(buff), "%s", roms_list_struct.list[index].keyboard_hack_file);
         }
     } else if (!is_memory_empty(app_config_struct.keyboard_hack_file)) {
-        sprintf(buff, "%s", app_config_struct.keyboard_hack_file);
+        snprintf(buff, sizeof(buff), "%s", app_config_struct.keyboard_hack_file);
     }
     if (overridden != nullptr) {
         *overridden = override;
@@ -954,16 +954,16 @@ char *get_keyboard_hack_file(int index, bool *overridden) {
 }
 
 char *get_palette_file(int index, bool *overridden) {
-    char buff[100];
-    sprintf(buff, "%s", "");
+    char buff[FILENAME_MAX];   // was char[100]: a longer hackfile/palette path overflowed it
+    buff[0] = 0;
     bool override = false;
     if (!is_memory_empty(roms_list_struct.list[index].palette_file)) {
         if (strcmp(roms_list_struct.list[index].palette_file, DISABLE_GLOBAL_VALUE)) {
             override = true;
-            sprintf(buff, "%s", roms_list_struct.list[index].palette_file);
+            snprintf(buff, sizeof(buff), "%s", roms_list_struct.list[index].palette_file);
         }
     } else if (!is_memory_empty(app_config_struct.palette_file)) {
-        sprintf(buff, "%s", app_config_struct.palette_file);
+        snprintf(buff, sizeof(buff), "%s", app_config_struct.palette_file);
     }
     if (overridden != nullptr) {
         *overridden = override;
@@ -1325,8 +1325,8 @@ bool start_emulation(int index) {
 }
 
 static int init_gui() {
-    char title[20];
-    sprintf(title, "%s %s", "jzIntvImGui", VERSION);
+    char title[64];
+    snprintf(title, sizeof(title), "%s %s", "jzIntvImGui", VERSION);
     if (-1 ==
         setup_window(app_config_struct.window_width, app_config_struct.window_height, app_config_struct.window_maximized, title)) {
         return -1;

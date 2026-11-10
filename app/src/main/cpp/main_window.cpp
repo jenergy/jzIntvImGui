@@ -731,11 +731,14 @@ static void draw_left_child() {
                                                           app_config_struct.scrollbar_size -
                                                           2 * gui_util_str.border.x -
                                                           4 * MY_FAVOURITE_BORDER);
-                char key[100];
-                sprintf(key, "%s##%d", key_game_name, roms_list_struct.list[i].crc32);
+                // Name (wrapped on two rows if needed) + "##<crc32>" as Dear ImGui id. Before, a char[100]: a name of
+                // ~85+ characters overflowed it; wrap_string_by_size() may also return NULL (nothing fits).
+                const char *game_name = roms_list_struct.list[i].game_name;
+                string key = key_game_name != nullptr ? key_game_name : (game_name != nullptr ? game_name : "");
+                key.append("##").append(to_string((int) roms_list_struct.list[i].crc32));
                 free(key_game_name);
                 gui_util_str.roms_names.emplace_back(key);
-                if (strstr(key, "\n") != nullptr) {
+                if (key.find('\n') != string::npos) {
                     roms_list_struct.list[i].double_row = true;
                 } else {
                     roms_list_struct.list[i].double_row = false;

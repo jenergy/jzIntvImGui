@@ -38,7 +38,7 @@ char *get_file_name(string pathname) {
     const std::vector<std::string> &vec_append_path = split(tmp, "/", false);
     free(tmp);
     int siz = vec_append_path.size();
-    string res = vec_append_path[siz - 1];
+    string res = siz > 0 ? vec_append_path[siz - 1] : "";
     return strdup(res.c_str());
 }
 
@@ -67,7 +67,7 @@ char *get_absolute_path(const char *original_root_path, const char *append_path,
     if (!error_occurred) {
         char *prefix = strdup(root_path);
         const std::vector<std::string> &vec_append_path = split(normalized_append_path, "/", false);
-        const char *drive_append_path = vec_append_path[0].c_str();
+        const char *drive_append_path = vec_append_path.empty() ? "" : vec_append_path[0].c_str();
         int len = strlen(drive_append_path);
         bool absolute_path_provided = normalized_append_path[0] == '/' || (len > 0 && drive_append_path[len - 1] == ':');
 
@@ -78,7 +78,7 @@ char *get_absolute_path(const char *original_root_path, const char *append_path,
                 char *tmp = strdup(root_path);
                 const std::vector<std::string> &vec_root_path = split(tmp, "/", false);
                 free(tmp);
-                const char *drive_root_path = vec_root_path[0].c_str();
+                const char *drive_root_path = vec_root_path.empty() ? "" : vec_root_path[0].c_str();
                 int len = strlen(drive_root_path);
                 if (len > 0 && drive_root_path[len - 1] == ':') {
                     free(prefix);
@@ -141,13 +141,13 @@ char *get_absolute_path(const char *original_root_path, const char *append_path,
         }
     }
     free(normalized_append_path);
-    free(root_path);
+    // On error the root path is returned (before, it was copied after being freed)
+    char *res = strdup(error_occurred ? root_path : final_path.c_str());
     if (error_occurred) {
         *result = -1;
-        return strdup(root_path);
-    } else {
-        return strdup(final_path.c_str());
     }
+    free(root_path);
+    return res;
 }
 
 char *normalize_path(const char *path, bool is_directory) {
@@ -157,16 +157,17 @@ char *normalize_path(const char *path, bool is_directory) {
     free(replaceDoubleBack);
     free(val2);
 
+    const size_t len = strlen(val);
     if (!is_directory) {
-        if (val[strlen(val) - 1] == '/') {
-            val[strlen(val) - 1] = 0;
+        if (len > 0 && val[len - 1] == '/') {
+            val[len - 1] = 0;
         }
     } else {
-        if (val[strlen(val) - 1] != '/') {
-            char tmp[FILENAME_MAX];
-            sprintf(tmp, "%s/", val);
+        if (len == 0 || val[len - 1] != '/') {
+            string tmp = val;
+            tmp.append("/");
             free(val);
-            val = strdup(tmp);
+            val = strdup(tmp.c_str());
         }
     }
     return val;
