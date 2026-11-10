@@ -962,6 +962,12 @@ Control::Control() {
     continuous_click = false;
     is_configurable = true;
     act_on_release = false;
+    // Were not set: num_positions was copied by copy_control() from controls that are not discs; the others are always
+    // written before being read
+    real_pos = {0, 0, 0, 0};
+    num_positions = 0; // 16 or 8 for the discs
+    was_pressable = true;
+    millis_for_release = -1; // no release pending
 }
 
 

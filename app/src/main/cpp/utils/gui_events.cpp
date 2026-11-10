@@ -1,6 +1,6 @@
 #include "main.h"
 
-GuiEvent::GuiEvent() {}
+GuiEvent::GuiEvent() : event(0), param_int(0), param_float(0) {}
 
 GuiEvent::~GuiEvent() {}
 
