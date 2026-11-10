@@ -246,6 +246,12 @@ static void load_configuration() {
     apply_default_settings();
 
     sprintf(properties_file_name, "%s%s", app_conf->root_folder_for_configuration, "jzIntvImGui.ini");
+    // A save stopped between removing the old ini and renaming the new one (see write_file_ini()) leaves only the
+    // complete "<ini>.tmp": take it
+    const string tmp_ini = string(properties_file_name) + ".tmp";
+    if (!exist_file(properties_file_name) && exist_file(tmp_ini.c_str())) {
+        rename(tmp_ini.c_str(), properties_file_name);
+    }
     if (exist_file(properties_file_name)) {
         size_t file_data_size;
         char *file_data = (char *) ImFileLoadToMemory(properties_file_name, "rb", &file_data_size, 1); // 1 = add a final 0

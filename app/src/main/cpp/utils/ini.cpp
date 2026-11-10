@@ -77,10 +77,6 @@ static bool condition_bool(void **val) {
     return true;
 }
 
-static bool condition_bool_dummy(void **val) {
-    return false;
-}
-
 static string print_bool(const char *key, void **val) {
     string key_ = key;
     // The field is a bool (1 byte): read it as a bool. Before it was read as an int (4 bytes from a
@@ -215,28 +211,6 @@ static string print_vector_string_pointer(const char *key, void **val) {
     return res;
 }
 
-static int get_size_of_member(int type) {
-    switch (type) {
-        case CHAR_POINTER_T:
-            return sizeof(char *);
-        case UINT_64_T:
-            return sizeof(uint64_t);
-        case BOOL_T:
-            return sizeof(bool);
-        case INT_64_T:
-            return sizeof(int64_t);
-        case DOUBLE_T:
-            return sizeof(double);
-        case SDL_FRECT_T:
-            return sizeof(SDL_FRect);
-        case STRING_T:
-            return sizeof(string);
-        case VECTOR_POINTER_T:
-            return sizeof(vector<void *> *);
-    }
-    return -1;
-}
-
 static bool (*get_condition_func_default(int type))(void **) {
     switch (type) {
         case CHAR_POINTER_T:
@@ -281,97 +255,91 @@ static string (*get_print_func_default(int type))(const char *, void **) {
     return NULL;
 }
 
+// Address of the member saved by a table entry. Before, save_section() walked the structure byte by byte adding the
+// size of every type (get_size_of_member), re-aligned it to 4 after the bools by printing the pointer with "%d", and
+// needed "DUMMY" entries and dummy members to keep the count right: adding or moving a member saved wrong fields.
+#define INI_FIELD(T, member) [](void *obj) -> void * { return &(static_cast<T *>(obj)->member); }
+#define GENERAL(member) INI_FIELD(app_config_struct_t, member)
+#define GAME(member) INI_FIELD(rom_config_struct_t, member)
+#define CONTROL(member) INI_FIELD(Control, member)
+
 static ini_option_t ini_options_general[] =
         {
-                {EXEC_BIN_CRC_32_OPTION,                        UINT_64_T,        NULL, print_uint64_hex},
-                {GROM_BIN_CRC_32_OPTION,                        UINT_64_T,        NULL, print_uint64_hex},
-                {TUTORVISION_EXEC_BIN_CRC_32_OPTION,            UINT_64_T,        NULL, print_uint64_hex},
-                {TUTORVISION_GROM_BIN_CRC_32_OPTION,            UINT_64_T,        NULL, print_uint64_hex},
-                {ECS_BIN_CRC_32_OPTION,                         UINT_64_T,        NULL, print_uint64_hex},
-                {WINDOW_WIDTH_OPTION,                           UINT_64_T,        NULL, NULL},
-                {WINDOW_HEIGHT_OPTION,                          UINT_64_T,        NULL, NULL},
-                {BUTTONS_SIZE_OPTION,                           UINT_64_T,        NULL, NULL},
-                {SCROLLBAR_SIZE_OPTION,                         UINT_64_T,        NULL, NULL},
-                {LAST_CRC_32_OPTION,                            UINT_64_T,        NULL, print_uint64_hex},
-                {NUM_ROMS_JUMP_OPTION,                          UINT_64_T,        NULL, NULL},
-                {FONT_SIZE_OPTION,                              UINT_64_T,        NULL, NULL},
-                {STYLE_INDEX_OPTION,                            UINT_64_T,        NULL, NULL},
-                {JZINTV_RESOLUTION_INDEX_OPTION,                UINT_64_T,        NULL, NULL},
-                {MOBILE_DEFAULT_PORTRAIT_CONTROLS_SIZE_OPTION,  UINT_64_T,        NULL, NULL},
-                {MOBILE_DEFAULT_LANDSCAPE_CONTROLS_SIZE_OPTION, UINT_64_T,        NULL, NULL},
-                {MOBILE_ECS_PORTRAIT_ALPHA_OPTION,              UINT_64_T,        NULL, NULL},
-                {MOBILE_ECS_LANDSCAPE_ALPHA_OPTION,             UINT_64_T,        NULL, NULL},
-                {HIDE_UNAVAILABLE_ROMS_OPTION,                  BOOL_T,           NULL, NULL},
-                {WINDOW_MAXIMIZED_OPTION,                       BOOL_T,           NULL, NULL},
-                {JZINTV_FULLSCREEN_OPTION,                      BOOL_T,           NULL, NULL},
-                {MOBILE_SHOW_CONTROLS_OPTION,                   BOOL_T,           NULL, NULL},
-                {MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION,     BOOL_T,           NULL, NULL},
-                {MOBILE_USE_INVERTED_CONTROLS_OPTION,           BOOL_T,           NULL, NULL},
-                {USE_EXTERNAL_JZINTV_OPTION,                    BOOL_T,           NULL, NULL},
-                {"DUMMY",                                       BOOL_T,           condition_bool_dummy, NULL},
-                {ROMS_LIST_WIDTH_PERCENTAGE_OPTION,             DOUBLE_T,         NULL, NULL},
-                {IMAGE_HEIGHT_PERCENTAGE_OPTION,                DOUBLE_T,         NULL, NULL},
-                {MOBILE_PORTRAIT_TOP_GAP_PERCENTAGE_OPTION,     DOUBLE_T,         NULL, NULL},
-                {MOBILE_PORTRAIT_BOTTOM_GAP_PERCENTAGE_OPTION,  DOUBLE_T,         NULL, NULL},
-                {MOBILE_LANDSCAPE_LEFT_GAP_PERCENTAGE_OPTION,   DOUBLE_T,         NULL, NULL},
-                {MOBILE_LANDSCAPE_RIGHT_GAP_PERCENTAGE_OPTION,  DOUBLE_T,         NULL, NULL},
-                {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, NULL, print_vector_string_pointer},
-                {ROMS_FOLDER_OPTION,                            CHAR_POINTER_T,   NULL, NULL},
-                {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   NULL, NULL},
-                {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   NULL, NULL},
-                {FONT_FILENAME_OPTION,                          CHAR_POINTER_T,   NULL, NULL},
-                {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      NULL, NULL},
-                {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      NULL, NULL},
+                {EXEC_BIN_CRC_32_OPTION,                        UINT_64_T,        GENERAL(execBinCrc32),                           NULL, print_uint64_hex},
+                {GROM_BIN_CRC_32_OPTION,                        UINT_64_T,        GENERAL(gromBinCrc32),                           NULL, print_uint64_hex},
+                {TUTORVISION_EXEC_BIN_CRC_32_OPTION,            UINT_64_T,        GENERAL(tutorvisionExecBinCrc32),                NULL, print_uint64_hex},
+                {TUTORVISION_GROM_BIN_CRC_32_OPTION,            UINT_64_T,        GENERAL(tutorvisionGromBinCrc32),                NULL, print_uint64_hex},
+                {ECS_BIN_CRC_32_OPTION,                         UINT_64_T,        GENERAL(ecsBinCrc32),                            NULL, print_uint64_hex},
+                {WINDOW_WIDTH_OPTION,                           UINT_64_T,        GENERAL(window_width),                           NULL, NULL},
+                {WINDOW_HEIGHT_OPTION,                          UINT_64_T,        GENERAL(window_height),                          NULL, NULL},
+                {BUTTONS_SIZE_OPTION,                           UINT_64_T,        GENERAL(buttons_size),                           NULL, NULL},
+                {SCROLLBAR_SIZE_OPTION,                         UINT_64_T,        GENERAL(scrollbar_size),                         NULL, NULL},
+                {LAST_CRC_32_OPTION,                            UINT_64_T,        GENERAL(last_crc32),                             NULL, print_uint64_hex},
+                {NUM_ROMS_JUMP_OPTION,                          UINT_64_T,        GENERAL(num_roms_jump),                          NULL, NULL},
+                {FONT_SIZE_OPTION,                              UINT_64_T,        GENERAL(font_size),                              NULL, NULL},
+                {STYLE_INDEX_OPTION,                            UINT_64_T,        GENERAL(style_index),                            NULL, NULL},
+                {JZINTV_RESOLUTION_INDEX_OPTION,                UINT_64_T,        GENERAL(jzintv_resolution_index),                NULL, NULL},
+                {MOBILE_DEFAULT_PORTRAIT_CONTROLS_SIZE_OPTION,  UINT_64_T,        GENERAL(mobile_default_portrait_controls_size),  NULL, NULL},
+                {MOBILE_DEFAULT_LANDSCAPE_CONTROLS_SIZE_OPTION, UINT_64_T,        GENERAL(mobile_default_landscape_controls_size), NULL, NULL},
+                {MOBILE_ECS_PORTRAIT_ALPHA_OPTION,              UINT_64_T,        GENERAL(mobile_ecs_portrait_alpha),              NULL, NULL},
+                {MOBILE_ECS_LANDSCAPE_ALPHA_OPTION,             UINT_64_T,        GENERAL(mobile_ecs_landscape_alpha),             NULL, NULL},
+                {HIDE_UNAVAILABLE_ROMS_OPTION,                  BOOL_T,           GENERAL(hide_unavailable_roms),                  NULL, NULL},
+                {WINDOW_MAXIMIZED_OPTION,                       BOOL_T,           GENERAL(window_maximized),                       NULL, NULL},
+                {JZINTV_FULLSCREEN_OPTION,                      BOOL_T,           GENERAL(jzintv_fullscreen),                      NULL, NULL},
+                {MOBILE_SHOW_CONTROLS_OPTION,                   BOOL_T,           GENERAL(mobile_show_controls),                   NULL, NULL},
+                {MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION,     BOOL_T,           GENERAL(mobile_show_configuration_controls),     NULL, NULL},
+                {MOBILE_USE_INVERTED_CONTROLS_OPTION,           BOOL_T,           GENERAL(mobile_use_inverted_controls),           NULL, NULL},
+                {USE_EXTERNAL_JZINTV_OPTION,                    BOOL_T,           GENERAL(use_external_jzintv),                    NULL, NULL},
+                {ROMS_LIST_WIDTH_PERCENTAGE_OPTION,             DOUBLE_T,         GENERAL(roms_list_width_percentage),             NULL, NULL},
+                {IMAGE_HEIGHT_PERCENTAGE_OPTION,                DOUBLE_T,         GENERAL(image_height_percentage),                NULL, NULL},
+                {MOBILE_PORTRAIT_TOP_GAP_PERCENTAGE_OPTION,     DOUBLE_T,         GENERAL(mobile_portrait_top_gap_percentage),     NULL, NULL},
+                {MOBILE_PORTRAIT_BOTTOM_GAP_PERCENTAGE_OPTION,  DOUBLE_T,         GENERAL(mobile_portrait_bottom_gap_percentage),  NULL, NULL},
+                {MOBILE_LANDSCAPE_LEFT_GAP_PERCENTAGE_OPTION,   DOUBLE_T,         GENERAL(mobile_landscape_left_gap_percentage),   NULL, NULL},
+                {MOBILE_LANDSCAPE_RIGHT_GAP_PERCENTAGE_OPTION,  DOUBLE_T,         GENERAL(mobile_landscape_right_gap_percentage),  NULL, NULL},
+                {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GENERAL(custom_commands),                        NULL, print_vector_string_pointer},
+                {ROMS_FOLDER_OPTION,                            CHAR_POINTER_T,   GENERAL(roms_folder_ini),                        NULL, NULL},
+                {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   GENERAL(keyboard_hack_file),                     NULL, NULL},
+                {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   GENERAL(palette_file),                           NULL, NULL},
+                {FONT_FILENAME_OPTION,                          CHAR_POINTER_T,   GENERAL(font_filename),                          NULL, NULL},
+                {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      GENERAL(mobile_portrait_rect),                   NULL, NULL},
+                {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      GENERAL(mobile_landscape_rect),                  NULL, NULL},
         };
 
 static ini_option_t ini_options_controls[] =
         {
-                {CONTROL_PORTRAIT_S_PERC_OPTION,    SDL_FRECT_T, NULL, NULL},
-                {CONTROL_LANDSCAPE_S_PERC_OPTION,   SDL_FRECT_T, NULL, NULL},
-                {CONTROL_VISIBLE_OPTION,            INT_64_T,    NULL, NULL},
-                {CONTROL_ALPHA_PORTRAIT_OPTION,     INT_64_T,    NULL, NULL},
-                {CONTROL_ALPHA_LANDSCAPE_OPTION,    INT_64_T,    NULL, NULL},
-                {CONTROL_FILE_NAME_RELEASED_OPTION, STRING_T,    NULL, NULL},
-                {CONTROL_FILE_NAME_PRESSED_OPTION,  STRING_T,    NULL, NULL},
-                {CONTROL_OVERRIDE_EVENT_OPTION,     STRING_T,    NULL, NULL},
+                {CONTROL_PORTRAIT_S_PERC_OPTION,                SDL_FRECT_T,      CONTROL(portrait_frect),                         NULL, NULL},
+                {CONTROL_LANDSCAPE_S_PERC_OPTION,               SDL_FRECT_T,      CONTROL(landscape_frect),                        NULL, NULL},
+                {CONTROL_VISIBLE_OPTION,                        INT_64_T,         CONTROL(is_visible),                             NULL, NULL},
+                {CONTROL_ALPHA_PORTRAIT_OPTION,                 INT_64_T,         CONTROL(alpha_portrait),                         NULL, NULL},
+                {CONTROL_ALPHA_LANDSCAPE_OPTION,                INT_64_T,         CONTROL(alpha_landscape),                        NULL, NULL},
+                {CONTROL_FILE_NAME_RELEASED_OPTION,             STRING_T,         CONTROL(file_name_released),                     NULL, NULL},
+                {CONTROL_FILE_NAME_PRESSED_OPTION,              STRING_T,         CONTROL(file_name_pressed),                      NULL, NULL},
+                {CONTROL_OVERRIDE_EVENT_OPTION,                 STRING_T,         CONTROL(override_event),                         NULL, NULL},
         };
 
 static ini_option_t ini_options_games[] =
         {
-                {GAME_NAME_OPTION,                      CHAR_POINTER_T,   NULL,                 NULL},
-                {DESCRIPTION_OPTION,                    CHAR_POINTER_T,   NULL,                  print_char_pointer_replace_new_line},
-                {IMAGE_FILE_NAME_OPTION,                CHAR_POINTER_T,   NULL,                 NULL},
-                {BOX_FILE_NAME_OPTION,                  CHAR_POINTER_T,   NULL,                 NULL},
-                {KEYBOARD_HACK_FILE_OPTION,             CHAR_POINTER_T,   NULL,                 NULL},
-                {PALETTE_FILE_OPTION,                   CHAR_POINTER_T,   NULL,                 NULL},
-                {USE_TUTORVISION_EXEC_OPTION,           BOOL_T,           NULL,                 NULL},
-                {USE_TUTORVISION_GROM_OPTION,           BOOL_T,           NULL,                 NULL},
-                {USE_TUTORVISION_GRAM_OPTION,           BOOL_T,           NULL,                 NULL},
-                {ECS_TAPE_NAME_AUTO_OPTION,             BOOL_T,           NULL,                 NULL},
-                {JLP_SAVE_FILE_AUTO_OPTION,             BOOL_T,           NULL,                 NULL},
-                {"DUMMY",                               BOOL_T,           condition_bool_dummy, NULL},
-                {"DUMMY",                               BOOL_T,           condition_bool_dummy, NULL},
-                {"DUMMY",                               BOOL_T,           condition_bool_dummy, NULL},
-                {CUSTOM_COMMAND_OPTION,                 VECTOR_POINTER_T, NULL,                             print_vector_string_pointer},
-                {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,  SDL_FRECT_T,      NULL,                 NULL},
-                {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION, SDL_FRECT_T,      NULL,                 NULL},
-                {GAME_CONTROLS_OPTION,                  VECTOR_POINTER_T, condition_vector_control_pointer, print_vector_control_pointer},
+                {GAME_NAME_OPTION,                              CHAR_POINTER_T,   GAME(game_name),                                 NULL, NULL},
+                {DESCRIPTION_OPTION,                            CHAR_POINTER_T,   GAME(description),                               NULL, print_char_pointer_replace_new_line},
+                {IMAGE_FILE_NAME_OPTION,                        CHAR_POINTER_T,   GAME(image_file_name),                           NULL, NULL},
+                {BOX_FILE_NAME_OPTION,                          CHAR_POINTER_T,   GAME(box_file_name),                             NULL, NULL},
+                {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   GAME(keyboard_hack_file),                        NULL, NULL},
+                {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   GAME(palette_file),                              NULL, NULL},
+                {USE_TUTORVISION_EXEC_OPTION,                   BOOL_T,           GAME(use_tutorvision_exec),                      NULL, NULL},
+                {USE_TUTORVISION_GROM_OPTION,                   BOOL_T,           GAME(use_tutorvision_grom),                      NULL, NULL},
+                {USE_TUTORVISION_GRAM_OPTION,                   BOOL_T,           GAME(use_tutorvision_gram),                      NULL, NULL},
+                {ECS_TAPE_NAME_AUTO_OPTION,                     BOOL_T,           GAME(ecs_tape_name_auto),                        NULL, NULL},
+                {JLP_SAVE_FILE_AUTO_OPTION,                     BOOL_T,           GAME(jlp_save_file_auto),                        NULL, NULL},
+                {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GAME(custom_commands),                           NULL, print_vector_string_pointer},
+                {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      GAME(mobile_portrait_rect),                      NULL, NULL},
+                {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      GAME(mobile_landscape_rect),                     NULL, NULL},
+                {GAME_CONTROLS_OPTION,                          VECTOR_POINTER_T, GAME(controls_delta),                            condition_vector_control_pointer, print_vector_control_pointer},
         };
 
-static void save_section(void *p, int size, ini_option_t *options, ostringstream &resul, string *suffix) {
-    int last_type = CHAR_POINTER_T;
+static void save_section(void *obj, int size, ini_option_t *options, ostringstream &resul, string *suffix) {
     for (int i = 0; i < size; i++) {
         ini_option_t opt = options[i];
-        if (last_type == BOOL_T && opt.type != BOOL_T) {
-            char tmp[100];
-            sprintf(tmp, "%d", p);
-            int val_of_pointer = atoi(tmp);
-            while (val_of_pointer % 4 != 0) {
-                p = static_cast<char *>(p) + 1;
-                sprintf(tmp, "%d", p);
-                val_of_pointer = atoi(tmp);
-            }
-        }
+        void *p = opt.field(obj);
         bool (*condition_func)(void **) = opt.condition_func;
         if (condition_func == NULL) {
             condition_func = get_condition_func_default(opt.type);
@@ -393,9 +361,6 @@ static void save_section(void *p, int size, ini_option_t *options, ostringstream
                 resul << format_string(res);
             }
         }
-
-        p = static_cast<char *>(p) + get_size_of_member(opt.type);
-        last_type = opt.type;
     }
 }
 
@@ -1143,8 +1108,26 @@ void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
     fix_incompatible_options();
 }
 
+// The ini (with the whole game database) is written to "<ini>.tmp" and then renamed over the old one, so a save
+// interrupted by a crash, a killed app or a full disk no more leaves a truncated ini (before, it was rewritten in
+// place without any check). rename() replaces the old file atomically on Linux and Android; where it cannot replace
+// an existing file (Windows, maybe the Switch) the old ini is removed first: if the app stops right there, the next
+// start takes the ".tmp" (load_configuration()).
 static void write_file_ini(std::string ini_content) {
-    std::ofstream fout(properties_file_name);
+    const string tmp_name = string(properties_file_name) + ".tmp";
+    std::ofstream fout(tmp_name.c_str());
     fout << ini_content;
     fout.close();
+    if (fout.fail()) {
+        Log(LOG_ERROR) << "Unable to write " << tmp_name << ": configuration not saved";
+        remove(tmp_name.c_str());
+        ADD_POPUP("Configuration not saved", "Unable to write " << tmp_name << " (disk full or read only?)\n\nThe previous configuration is kept.");
+        return;
+    }
+    if (rename(tmp_name.c_str(), properties_file_name) != 0) {
+        remove(properties_file_name);
+        if (rename(tmp_name.c_str(), properties_file_name) != 0) {
+            Log(LOG_ERROR) << "Unable to rename " << tmp_name << " to " << properties_file_name;
+        }
+    }
 }

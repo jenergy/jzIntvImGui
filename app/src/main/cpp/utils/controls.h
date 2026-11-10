@@ -179,7 +179,7 @@ public:
     bool normalize_from_delta(Control* parent_control);
     void print();
 
-    // Ini members: don't change order or ini won't save correctly!!
+    // Ini members (saved by ini_options_controls in utils/ini.cpp, any order)
     SDL_FRect portrait_frect;
     SDL_FRect landscape_frect;
     int64_t is_visible;

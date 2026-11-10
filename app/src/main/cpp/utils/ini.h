@@ -107,6 +107,7 @@ enum ini_types {
 typedef struct ini_option_t {
     const char *key;
     int type;
+    void *(*field)(void *);     // address of the member in the saved structure (INI_FIELD in ini.cpp)
     bool (*condition_func)(void**);
     string (*print_func)(const char*, void**);
 } ini_option_t;

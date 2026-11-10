@@ -104,7 +104,7 @@
 #define RELOAD_ROMS_AND_RECOMPILE_MODE 2
 
 struct app_config_struct_t {
-    // Ini members: don't change order or ini won't save correctly!!
+    // Ini members (saved by the tables of utils/ini.cpp, any order).
     // If you add members, add it also in copy_config function
     uint64_t execBinCrc32;
     uint64_t gromBinCrc32;
@@ -131,8 +131,6 @@ struct app_config_struct_t {
     bool mobile_show_configuration_controls;
     bool mobile_use_inverted_controls;
     bool use_external_jzintv;
-    // To align memory pointer for saving ini (really sad)
-    bool dummy2;
     double roms_list_width_percentage;
     double image_height_percentage;
     double mobile_portrait_top_gap_percentage;
@@ -168,7 +166,7 @@ struct app_config_struct_t {
 
 #define DISABLE_GLOBAL_VALUE "DISABLE_GLOBAL_VALUE"
 struct rom_config_struct_t {
-    // Ini members: don't change order or ini won't save correctly!!
+    // Ini members (saved by the tables of utils/ini.cpp, any order).
     // If you add members, add it also in copy_config function
     char *game_name;
     char *description;
@@ -181,10 +179,6 @@ struct rom_config_struct_t {
     bool use_tutorvision_gram = false;
     bool ecs_tape_name_auto;
     bool jlp_save_file_auto;
-    // To align memory pointer for saving ini (really sad)
-    bool dummy3;
-    bool dummy4;
-    bool dummy5;
     vector<string> *custom_commands;
     SDL_FRect mobile_portrait_rect;
     SDL_FRect mobile_landscape_rect;
