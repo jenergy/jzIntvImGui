@@ -208,9 +208,8 @@ static string print_vector_string_pointer(const char *key, void **val) {
     string res;
     for (int i = 0; i < vec.size(); i++) {
         if (!(vec[i].empty())) {
-            char buf[10];
-            sprintf(buf, "%d", (i + 1));
-            res.append(key).append("_").append(buf).append(" = ").append(vec[i]).append("\n");
+            // before, sprintf() into a char[10] (gcc: may overflow for a big int; the index is 1-10)
+            res.append(key).append("_").append(std::to_string(i + 1)).append(" = ").append(vec[i]).append("\n");
         }
     }
     return res;
@@ -844,10 +843,12 @@ static void fix_mobile_config() {
             app_config_struct.buttons_size = 30;
         }
 
-        if (app_config_struct.mobile_default_portrait_controls_size > 4 || app_config_struct.mobile_default_portrait_controls_size < 0) {
+        // These sizes and the alphas below are unsigned: a negative value is refused when the ini is read (string_to_int).
+        // Before, "|| value < 0" too (always false)
+        if (app_config_struct.mobile_default_portrait_controls_size > 4) {
             app_config_struct.mobile_default_portrait_controls_size = 4;
         }
-        if (app_config_struct.mobile_default_landscape_controls_size > 4 || app_config_struct.mobile_default_landscape_controls_size < 0) {
+        if (app_config_struct.mobile_default_landscape_controls_size > 4) {
             app_config_struct.mobile_default_landscape_controls_size = 2;
         }
     }
@@ -888,12 +889,12 @@ static void fix_incompatible_options() {
         ADD_POPUP("Wrong configuration", "Fixed wrong configuration for flag 'mobile_landscape_right_gap_perc' (must be < 30)");
     }
 
-    if (app_config_struct.mobile_ecs_portrait_alpha > 255 || app_config_struct.mobile_ecs_portrait_alpha < 0) {
+    if (app_config_struct.mobile_ecs_portrait_alpha > 255) {
         app_config_struct.mobile_ecs_portrait_alpha = 0;
         ADD_POPUP("Wrong configuration", "Fixed wrong configuration for flag 'mobile_ecs_portrait_alpha' (must be < 255)");
     }
 
-    if (app_config_struct.mobile_ecs_landscape_alpha > 255 || app_config_struct.mobile_ecs_landscape_alpha < 0) {
+    if (app_config_struct.mobile_ecs_landscape_alpha > 255) {
         app_config_struct.mobile_ecs_landscape_alpha = 0;
         ADD_POPUP("Wrong configuration", "Fixed wrong configuration for flag 'mobile_ecs_landscape_alpha' (must be < 255)");
     }
