@@ -173,13 +173,6 @@ static bool condition_vector_pointer(void **val) {
     return size > 0;
 }
 
-static string print_vector_pointer(const char *key, void **val) {
-    string key_ = key;
-    vector<void *> **casted = (vector<void *> **) (*val);
-    vector<void *> *vec = *casted;
-    return "to implement";
-}
-
 static bool condition_vector_control_pointer(void **val) {
     vector<Control *> *casted2 = reinterpret_cast<vector<Control *> * >((vector<Control *> **) (*val));
     vector<Control *> lef = casted2[0];
@@ -261,8 +254,8 @@ static string (*get_print_func_default(int type))(const char *, void **) {
             return print_sdl_frect;
         case STRING_T:
             return print_string;
-        case VECTOR_POINTER_T:
-            return print_vector_pointer;
+        // VECTOR_POINTER_T: no default, every entry gives its own (before, print_vector_pointer(), never used, wrote
+        // "to implement")
     }
     return NULL;
 }
@@ -693,6 +686,7 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         }
     } else if (!strcmp(key, DESCRIPTION_OPTION)) {
         char *tmp = replaceWord(value, "\\n", "\n");
+        free(act_rom_config->description); // a key repeated in the same game: the last one wins (before, the old value leaked)
         act_rom_config->description = tmp;
         if (strlen(act_rom_config->description) > DESCRIPTION_MAX_LENGTH) {
             act_rom_config->description[DESCRIPTION_MAX_LENGTH] = 0;
@@ -708,11 +702,13 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
     } else if (!strcmp(key, JLP_SAVE_FILE_AUTO_OPTION)) {
         act_rom_config->jlp_save_file_auto = string_to_bool(value);
     } else if (!strcmp(key, IMAGE_FILE_NAME_OPTION)) {
+        free(act_rom_config->image_file_name);
         act_rom_config->image_file_name = strdup(value);
         if (strlen(act_rom_config->image_file_name) > FILENAME_MAX) {
             act_rom_config->image_file_name[FILENAME_MAX] = 0;
         }
     } else if (!strcmp(key, BOX_FILE_NAME_OPTION)) {
+        free(act_rom_config->box_file_name);
         act_rom_config->box_file_name = strdup(value);
         if (strlen(act_rom_config->box_file_name) > FILENAME_MAX) {
             act_rom_config->box_file_name[FILENAME_MAX] = 0;
