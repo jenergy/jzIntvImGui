@@ -780,15 +780,11 @@ static bool draw_component(int component_type,
                 free(canonical_path_formatted);
                 canonical_path_formatted = tmp;
 #endif
-                string ref2 = reference;
-                trim(ref2);
-                string selected_item = browse_item(canonical_path_formatted, ref2.c_str(), directory, filter_descriptions, filter_extensions, numFilters);
+                // main.cpp writes the choice into reference when the dialog closes. Before, the value returned here (always
+                // the old one, trimmed) was copied back into reference
+                open_browse_dialog(canonical_path_formatted, directory, filter_descriptions, filter_extensions, numFilters);
                 app_config_struct.dialog_reference = reference;
                 free(canonical_path_formatted);
-                trim(selected_item);
-                if (!selected_item.empty()) {
-                    strcpy(reference, selected_item.c_str());
-                }
             }
         }
         if (show_clear) {

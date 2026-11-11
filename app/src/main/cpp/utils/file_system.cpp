@@ -176,35 +176,17 @@ char *normalize_path(const char *path, bool is_directory) {
 }
 
 // File and folder dialogs: ImGuiFileDialog on every platform. Before, Windows used WinDialog.dll (own project,
-// native dialogs; browse_folder()/openfilename() had no return value there).
+// native dialogs).
 #include <ImGuiFileDialog.h>
 
-// Opens the file dialog (ImGuiFileDialog >= 0.6): modal, only the "name" column, no "create directory" button.
-// Before (ImGuiFileDialog 0.5.6) columns and button were removed by changes inside the library.
-static void open_file_dialog(const char *title, const char *filters, const string &init_folder) {
-    IGFD::FileDialogConfig config;
-    config.path = init_folder;
-    config.flags = ImGuiFileDialogFlags_Modal |
-                   ImGuiFileDialogFlags_HideColumnType | ImGuiFileDialogFlags_HideColumnSize | ImGuiFileDialogFlags_HideColumnDate |
-                   ImGuiFileDialogFlags_DisableCreateDirectoryButton;
-    ImGuiFileDialog::Instance()->OpenDialog("ChooseDlgKey", title, filters, config);
-}
-
-int browse_folder(const char *initial_folder, char *selected) {
-    int res = 1;
-    string init_folder = initial_folder;
-    init_folder.append("/");
-    open_file_dialog("Choose Folder", nullptr, init_folder);
-    return res;
-}
-
-int openfilename(const char *initial_folder, char *selected, char **filter_descriptions, char **filter_extensions, int numFilters) {
-    int res = 1;
-
-    string init_folder = initial_folder;
-    init_folder.append("/");
-    string filters = "";
-    if (numFilters > 0) {
+// Opens the dialog to choose a folder or a file (ImGuiFileDialog >= 0.6): modal, only the "name" column, no "create
+// directory" button. It is asynchronous: main.cpp draws it and writes the choice into app_config_struct.dialog_reference
+// when it closes. Before, browse_item() (with browse_folder() and openfilename()) returned a choice, but only from the
+// old synchronous dialogs: with ImGuiFileDialog it always returned the old value. Before ImGuiFileDialog 0.6, columns and
+// button were removed by changes inside the library.
+void open_browse_dialog(const std::string &initial_folder, bool directory, char **filter_descriptions, char **filter_extensions, int numFilters) {
+    string filters;
+    if (!directory) {
         for (int i = 0; i < numFilters; i++) {
             char *tmp = replaceWord(filter_extensions[i], ";", ",");
             char *tmp3 = replaceWord(filter_extensions[i], ";", " ");
@@ -214,20 +196,17 @@ int openfilename(const char *initial_folder, char *selected, char **filter_descr
             free(tmp2);
             free(tmp3);
         }
+        if (filters.empty()) {
+            filters = "All files (*.*){.*}";
+        }
     }
-    open_file_dialog("Choose File", filters.empty() ? "All files (*.*){.*}" : filters.c_str(), init_folder);
-    return res;
-}
-
-std::string browse_item(std::string saved_path, const char *restore, bool directory, char **filter_descriptions, char **filter_extensions, int numFilters) {
-    char selected[PATH_MAX];
-    int res;
-    res = directory ? browse_folder(saved_path.c_str(), selected) : openfilename(saved_path.c_str(), selected, filter_descriptions, filter_extensions, numFilters);
-    if (!res) {
-        return selected;
-    } else {
-        return restore;
-    }
+    IGFD::FileDialogConfig config;
+    config.path = initial_folder + "/";
+    config.flags = ImGuiFileDialogFlags_Modal |
+                   ImGuiFileDialogFlags_HideColumnType | ImGuiFileDialogFlags_HideColumnSize | ImGuiFileDialogFlags_HideColumnDate |
+                   ImGuiFileDialogFlags_DisableCreateDirectoryButton;
+    ImGuiFileDialog::Instance()->OpenDialog("ChooseDlgKey", directory ? "Choose Folder" : "Choose File",
+                                            directory ? nullptr : filters.c_str(), config);
 }
 
 // The name without the chars not valid in a file name on Windows and on FAT/exFAT cards (\ / : * ? " < > | and the
