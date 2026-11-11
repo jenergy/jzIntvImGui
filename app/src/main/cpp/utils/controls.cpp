@@ -712,113 +712,6 @@ void deallocate_control(Control *ptr) {
     delete ptr;
 }
 
-/*
-vector<SDL_Texture *> textures;
-vector<Control *> allocControls;
-
-SDL_Texture *debug_allocate_control_texture(const char *name, SDL_Renderer *renderer, int64_t ptr) {
-    SDL_Texture *tx = get_texture(name, renderer, ptr);
-    if (tx != nullptr) {
-        Log(LOG_INFO) << "Alloco allocate_control_texture ptr " << std::hex << tx;
-        textures.push_back(tx);
-    }
-    return tx;
-}
-
-void debug_deallocate_control_texture(SDL_Texture *ptr) {
-    vector<SDL_Texture *>::iterator it = textures.begin();
-
-    bool found = false;
-    while (it != textures.end()) {
-        SDL_Texture *teex = (*it);
-        if (teex == ptr) {
-            if (found) {
-                string ss = "Troppi ptr identici";
-                Log(LOG_INFO) << ss;
-                std::stringstream new_ex(ss);
-                throw new_ex;
-            }
-            SDL_DestroyTexture(ptr);
-            it = textures.erase(it);
-            found = true;
-        } else {
-            ++it;
-        }
-    }
-    if (!found) {
-        string ss = "Ptr non trovato";
-        Log(LOG_INFO) << ss;
-        std::stringstream new_ex(ss);
-        throw new_ex;
-    }
-}
-
-
-Control * debug_allocate_control() {
-    Control *c = new Control();
-    allocControls.push_back(c);
-    return c;
-}
-
-void debug_deallocate_control(Control *ptr) {
-    vector<Control *>::iterator it = allocControls.begin();
-
-    bool found = false;
-    while (it != allocControls.end()) {
-        Control *teex = (*it);
-        if (teex == ptr) {
-            if (found) {
-                string ss = "deallocate_control Troppi ptr identici";
-                Log(LOG_INFO) << ss;
-                std::stringstream new_ex(ss);
-                throw new_ex;
-            }
-            delete ptr;
-            it = allocControls.erase(it);
-            found = true;
-        } else {
-            ++it;
-        }
-    }
-    if (!found) {
-        string ss = "deallocate_control Ptr non trovato";
-        Log(LOG_INFO) << ss;
-        std::stringstream new_ex(ss);
-        throw new_ex;
-    }
-}
-
- void debug_print_controls_ptrs() {
-    vector<Control *>::iterator it2 = allocControls.begin();
-    ostringstream oss;
-    oss << "Presenti controls:\n";
-    while (it2 != allocControls.end()) {
-        Control *teex2 = (*it2);
-        if (teex2==test) {
-            oss << std::hex << teex2 << "  ";
-        }
-        ++it2;
-    }
-    Log(LOG_INFO) << oss.str();
-}
-
-void debug_check_textures_freed() {
-    vector<SDL_Texture *>::iterator it = textures.begin();
-    while (it != textures.end()) {
-        SDL_Texture *teex = (*it);
-        Log(LOG_INFO) << "Non è stato liberato (texture): " << std::hex << teex;
-        ++it;
-    }
-
-    vector<Control *>::iterator it2 = allocControls.begin();
-    while (it2 != allocControls.end()) {
-        Control *teex2 = (*it2);
-        Log(LOG_INFO) << "Non è stato liberato (control): " << std::hex << teex2;
-        ++it2;
-    }
-}
-*/
-
 void duplicate_controls(vector<Control *> *source, vector<Control *> *destination) {
     clear_controls(destination);
 
@@ -3490,7 +3383,9 @@ void draw_control(Control *c, SDL_Renderer *renderer) {
     }
 }
 
-void draw_controls(vector<Control *> container[2], SDL_Renderer *renderer, bool update_alpha) {
+// Draws the controls of one vector (before, the parameter was written "container[2]": the callers always passed one vector
+// and only that one was drawn)
+void draw_controls(vector<Control *> *container, SDL_Renderer *renderer, bool update_alpha) {
     if (manage_show_saved) {
         Control *save_control;
         if (manage_show_saved_global) {
