@@ -158,6 +158,7 @@ struct app_config_struct_t {
     bool mobile_mode;
     bool consume_mouse_events_only_for_simulate_controls;
     char *dialog_reference = NULL;
+    int dialog_reference_size = 0; // size of the field dialog_reference given to its text input (with the final 0)
     int act_player;
     bool starting_game = false;
     bool ending_game = false;
@@ -478,6 +479,7 @@ extern bool copy_file(string source, string destination);
 extern std::string remove_invalid_file_name_chars(const std::string &name);
 extern std::string remove_file_extension(const std::string &file_name);
 extern void open_browse_dialog(const std::string &initial_folder, bool directory, char **filter_descriptions = NULL, char **filter_extensions = NULL, int numFilters = 0);
+extern void set_dialog_choice(const std::string &path); // main.cpp
 extern std::string get_formatted_path(const char* path, bool keep_final_slash = false);
 
 // Images

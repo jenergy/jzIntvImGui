@@ -784,6 +784,7 @@ static bool draw_component(int component_type,
                 // the old one, trimmed) was copied back into reference
                 open_browse_dialog(canonical_path_formatted, directory, filter_descriptions, filter_extensions, numFilters);
                 app_config_struct.dialog_reference = reference;
+                app_config_struct.dialog_reference_size = size; // the choice is copied only if it fits (B9)
                 free(canonical_path_formatted);
             }
         }

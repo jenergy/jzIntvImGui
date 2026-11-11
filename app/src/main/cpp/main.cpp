@@ -418,6 +418,19 @@ static bool compareByName(const rom_config_struct_t &a, const rom_config_struct_
     return aa < bb;
 }
 
+// Writes the path chosen in the file dialog into the field of the "Choose" button, only if it fits as a text typed in
+// the field does (dialog_reference_size - 1 chars at most). Before, strcpy() with no check: on Windows (FILENAME_MAX
+// 260) a long folder and a long file name wrote past the field. A path too long leaves the field unchanged, with a
+// popup (shown back in the list of the games).
+void set_dialog_choice(const std::string &path) {
+    if (app_config_struct.dialog_reference_size > 0 && path.size() < (size_t) app_config_struct.dialog_reference_size) {
+        strcpy(app_config_struct.dialog_reference, path.c_str());
+    } else {
+        ADD_POPUP("Path too long", "The chosen path has " << path.size() << " characters, the maximum is "
+                  << app_config_struct.dialog_reference_size - 1 << ". Not changed:\n" << path);
+    }
+}
+
 static void manage_new_frame() {
     try {
         new_frame();
@@ -1652,9 +1665,7 @@ static int start_gui() {
                         if (filePathName.empty()) {
                             filePathName = ImGuiFileDialog::Instance()->GetCurrentPath();
                         }
-                        std::string filePath = ImGuiFileDialog::Instance()->GetCurrentPath();
-                        strcpy(app_config_struct.dialog_reference, filePathName.c_str());
-                        // action
+                        set_dialog_choice(filePathName);
                     }
                     // close
                     ImGuiFileDialog::Instance()->Close();
