@@ -524,7 +524,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                 // The extension: the last 4 chars, or 6 for ".luigi" (before, always 4: the .luigi files, in the list of
                 // the extensions below, never entered the ROM list)
                 const size_t name_len = strlen(Dirent->d_name);
-                if (name_len >= 6 && !strcasecmp(Dirent->d_name + name_len - 6, ".luigi")) {
+                if (has_luigi_extension(Dirent->d_name)) {
                     p = Dirent->d_name + name_len - 6;
                 } else {
                     if (name_len < 4) continue;
@@ -1099,6 +1099,12 @@ bool start_emulation(int index) {
     }
 
     ADD_JZINTV_COMMAND(&commands, "jzintv", false, "", false);
+    // jzintv loads a LUIGI file only with --locutus: it doesn't know the extension and looks for "<name>.luigi.bin"...
+    // (B10, 2026-11-13; before, "Emulation error")
+    if (has_luigi_extension(roms_list_struct.list[index].file_name)) {
+        ADD_JZINTV_COMMAND(&commands, "--locutus", false, "", false);
+        Log(LOG_INFO) << "LUIGI file: --locutus";
+    }
     if (roms_list_struct.list[index].use_tutorvision_gram) {
         ADD_JZINTV_COMMAND(&commands, "-G2", false, "", false);
     }

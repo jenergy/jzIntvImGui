@@ -478,6 +478,7 @@ extern char *get_file_name(string pathname);
 extern bool copy_file(string source, string destination);
 extern std::string remove_invalid_file_name_chars(const std::string &name);
 extern std::string remove_file_extension(const std::string &file_name);
+extern bool has_luigi_extension(const char *file_name);
 extern void open_browse_dialog(const std::string &initial_folder, bool directory, char **filter_descriptions = NULL, char **filter_extensions = NULL, int numFilters = 0);
 extern void set_dialog_choice(const std::string &path); // main.cpp
 extern std::string get_formatted_path(const char* path, bool keep_final_slash = false);

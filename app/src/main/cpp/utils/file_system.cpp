@@ -221,6 +221,12 @@ std::string remove_invalid_file_name_chars(const std::string &name) {
     return res;
 }
 
+// True for a LUIGI file (".luigi", any case): the ROM list takes it (B8) and jzintv needs --locutus to load it (B10)
+bool has_luigi_extension(const char *file_name) {
+    const size_t len = strlen(file_name);
+    return len >= 6 && !strcasecmp(file_name + len - 6, ".luigi");
+}
+
 // The file name without its extension (from the last '.'); before, the callers took away 4 chars ("x.luigi" -> "x.l")
 std::string remove_file_extension(const std::string &file_name) {
     size_t dot = file_name.rfind('.');
