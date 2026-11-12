@@ -275,7 +275,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 .setPositiveButton("Exit", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        onStop();
+                        exitApp();
                     }
                 }).show();
     }
@@ -319,7 +319,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
             @Override
             public void run() {
                 toast.cancel();
-                onStop();
+                exitApp();
             }
         }, 2000);
     }
@@ -629,6 +629,23 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     // when the app went in background (home, another app...) it was closed, and coming back it started again from
     // the list, the game lost. SDL 2.32 keeps the app alive: its main loop waits while the app is paused (the game
     // too: jzintv pauses it, FOCUS_LOST -> PAUSE_ON) and goes on when the app comes back.
+    // But when the user really quits (SDL_main has returned and the activity is finishing) the process ends too: it
+    // stayed alive, and opening the app again ran SDL_main again in the same process, with the native globals of the
+    // run before (e.g. the ROM list was never loaded again: "No games found"). In background (Home, another app) the
+    // activity is only stopped, not destroyed, so the game goes on as before.
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (isFinishing()) {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
+    }
+
+    // Quits when the app can't go on (no permission): the native part may still wait for the permission, so the
+    // process is ended at once, as the old onStop() did (calling onStop() no longer quits)
+    private void exitApp() {
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
 
     protected String[] getLibraries() {
         // SDL2 >= 2.0.18 has hidapi inside libSDL2.so; SDL2_image is no longer used (images loaded with stb_image)
