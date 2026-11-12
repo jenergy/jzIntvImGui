@@ -275,7 +275,10 @@ JNICALL Java_com_jzintvimgui_MainActivity_disableTextInputForPhysicalKeyboard(JN
     return NULL;
 }
 
+void redirect_stdio_to_log(); // plat_android_stdio.cpp
+
 void init_platform(int argc, char **argv) {
+    redirect_stdio_to_log(); // jzintv's messages (stdout, stderr) in logcat, tag "jzintv"
     while (!is_ok_permission()) {
         sleep(1);
     }
