@@ -344,6 +344,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     // never touched. The APK is recognized by its install time (PackageInfo.lastUpdateTime).
     private static final String PREFERENCES = "jzintvimgui";
     private static final String RESOURCES_UPDATED_FOR = "resources_updated_for";
+    private static final String RESOURCES_STATE = "resources_state.txt"; // in the private folder of the app (ResourcesState)
 
     private long getAppUpdateTime() {
         try {
@@ -362,7 +363,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     }
 
     // Last step before the native part starts (it waits for setOkPermission()): resources updated if the app changed.
-    // In a thread: comparing all the resources takes a few seconds.
+    // In a thread: when all the resources are compared (first time, or if the fast way fails) it takes a few seconds.
     private void startWithUpdatedResources() {
         if (!resourcesNeedUpdate()) {
             setOkPermission();
@@ -372,15 +373,35 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                int changed = updateResources("resources");
-                Log.i(TAG, "Resources updated after an update of the app: " + changed + " files copied");
+                long start = System.currentTimeMillis();
+                int copied;
+                String compared;
+                try {
+                    int[] res = ResourcesState.update(ResourcesState.readApk(getApplicationInfo().sourceDir),
+                            new File(getRootFolderForConfiguration()), new File(getFilesDir(), RESOURCES_STATE),
+                            new ResourcesState.Updater() {
+                                @Override
+                                public int update(String path) {
+                                    return updateResource(path);
+                                }
+                            });
+                    copied = res[0];
+                    compared = Integer.toString(res[1]);
+                } catch (IOException e) {
+                    Log.e(TAG, "Fast update of the resources failed: all of them are compared", e);
+                    copied = updateResources("resources");
+                    compared = "all";
+                }
+                Log.i(TAG, "Resources updated after an update of the app: " + copied + " files copied, " + compared
+                        + " compared, " + (System.currentTimeMillis() - start) + " ms");
                 markResourcesUpdated();
                 setOkPermission();
             }
         }).start();
     }
 
-    // Copies the files of the APK folder 'path' that are missing or different in the configuration folder.
+    // Copies the files of the APK folder 'path' that are missing or different in the configuration folder (all of
+    // them are compared: used only when the fast way of ResourcesState fails).
     private int updateResources(String path) {
         int changed = 0;
         try {
@@ -391,7 +412,18 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 }
                 return changed;
             }
-            // A file (AssetManager lists no entries for it)
+        } catch (IOException e) {
+            Log.e(TAG, "Could not list the resources in " + path, e);
+            return 0;
+        }
+        // A file (AssetManager lists no entries for it)
+        return Math.max(updateResource(path), 0);
+    }
+
+    // Copies the resource 'path' of the APK if its file is missing or different: -1 = error, 0 = equal, 1 = copied
+    private int updateResource(String path) {
+        int changed = -1;
+        try {
             File destination = new File(getRootFolderForConfiguration() + path);
             if (destination.exists() && sameAsAsset(path, destination)) {
                 return 0;
@@ -404,9 +436,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 destination.getParentFile().mkdirs();
             }
             FileOutputStream fos = new FileOutputStream(destination);
-            copyFileFromAsset(path, fos);
+            boolean ok = copyFileFromAsset(path, fos);
             fos.close();
-            changed = 1;
+            changed = ok ? 1 : -1;
         } catch (IOException e) {
             Log.e(TAG, "Could not update the resource " + path, e);
         }
@@ -543,7 +575,8 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         }
     }
 
-    private void copyFileFromAsset(String assetName, FileOutputStream fos) {
+    // False if the copy failed (the file may be incomplete)
+    private boolean copyFileFromAsset(String assetName, FileOutputStream fos) {
         Log.v(TAG, "Copying " + assetName + " to accessible locations");
         AssetManager assetManager = this.getAssets();
         try {
@@ -559,8 +592,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 fos.write(buffer, 0, readlen);
             } while (readlen > 0);
             ais.close();
+            return true;
         } catch (IOException e) {
             Log.e(TAG, "Could not open " + assetName + " from assets, that should not happen", e);
+            return false;
         }
     }
 
