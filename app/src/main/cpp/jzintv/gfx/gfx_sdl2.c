@@ -377,9 +377,21 @@ LOCAL int gfx_setup_sdl_display
     set_window(wind);
     update_screen_size();
 
-    const uint32_t wind_pix_fmt = SDL_GetWindowPixelFormat(wind);
+    uint32_t wind_pix_fmt = SDL_GetWindowPixelFormat(wind);
     jzp_printf("gfx:  Window pix format: %s\n",
         SDL_GetPixelFormatName(wind_pix_fmt));
+
+    /* jzIntvImGui: the texture must be 32 bpp. On Android the window is    */
+    /* resized while the game starts (to the full screen), and SDL may then */
+    /* report its default format, RGB565: the texture is made 32 bpp anyway */
+    /* (the renderer converts it to the window). Before (2026-11-13) "gfx   */
+    /* panic: BitsPerPixel = 16" and exit(): the app quit, now and then.    */
+    if (SDL_BYTESPERPIXEL(wind_pix_fmt) != 4)
+    {
+        wind_pix_fmt = SDL_PIXELFORMAT_RGBX8888;
+        jzp_printf("gfx:  Not a 32 bpp window: texture in %s\n",
+            SDL_GetPixelFormatName(wind_pix_fmt));
+    }
 
     SDL_Renderer *rend = SDL_CreateRenderer(wind, -1, rend_flags);
 
