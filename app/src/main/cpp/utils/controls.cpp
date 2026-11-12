@@ -20,6 +20,8 @@ int config_index;
 bool manage_show_saved = false;
 bool manage_show_saved_global = false;
 Uint32 saved_start_ticks;
+#define TOASTER_HOLD_MS 1500 // "saved" toaster fully visible
+#define TOASTER_FADE_MS 500  // then it fades
 int act_configuration_control_index;
 int first_valid_configuration_control_index;
 int last_control_index;
@@ -205,6 +207,11 @@ void custom_show_saved(bool global) {
         save_control->is_visible = 1;
         save_control->alpha_portrait = 255;
         save_control->alpha_landscape = 255;
+        save_control->update_textures_alpha();
+    }
+    Control *saving = get_control_by_event(CONFIGURATION_SAVING_TOASTER, &configuration_controls);
+    if (saving != nullptr) {
+        saving->is_visible = 0;
     }
     saved_start_ticks = SDL_GetTicks();
 }
@@ -236,9 +243,10 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
             }
             Control *saved_as_default = get_control_by_event(CONFIGURATION_SAVED_GLOBAL_TOASTER, &configuration_controls);
             Control *saved_game = get_control_by_event(CONFIGURATION_SAVED_FOR_GAME_TOASTER, &configuration_controls);
+            Control *saving = get_control_by_event(CONFIGURATION_SAVING_TOASTER, &configuration_controls);
             for (int i = 0; i < configuration_controls.size(); i++) {
                 Control *c = configuration_controls[i];
-                if (saved_as_default != c && saved_game != c) {
+                if (saved_as_default != c && saved_game != c && saving != c) {
                     c->is_visible = 1;
                 }
             }
@@ -783,11 +791,50 @@ void print_controls(string message, vector<Control *> *container) {
 
 void normalize_controls_from_delta(int hand_index);
 
+// The two save buttons of the configuration mode (2026-11-13). Saving takes from ~1 to ~2.5 s on Android (debug APK:
+// mostly the controls of every game, normalize_controls_to_delta), and before the screen stood still all that time with no
+// sign of the press, then "saved" appeared already fading. Now the button shows "SAVING CONFIGURATION..." at once and the
+// save is done when that frame is on screen (manage_onscreen_controls), then the "saved" toaster stays 1.5 s and fades in
+// 0.5 s (draw_controls).
+static int pending_save = 0;          // 0 = none, 1 = global, 2 = game
+static Uint32 onscreen_frames = 0;    // frames drawn by manage_onscreen_controls
+static Uint32 pending_save_frame = 0; // value of onscreen_frames when the save was asked
+static void save_changes(int save_val);
+
+static void do_pending_save() {
+    if (pending_save != 0) {
+        int save_val = pending_save;
+        pending_save = 0;
+        save_changes(save_val);
+    }
+}
+
 static void save_changes_callback(void *val) {
+    do_pending_save(); // a save still waiting (very slow frames): done first
+    manage_show_saved = false;
+    Control *saved_as_default = get_control_by_event(CONFIGURATION_SAVED_GLOBAL_TOASTER, &configuration_controls);
+    Control *saved_game = get_control_by_event(CONFIGURATION_SAVED_FOR_GAME_TOASTER, &configuration_controls);
+    Control *saving = get_control_by_event(CONFIGURATION_SAVING_TOASTER, &configuration_controls);
+    if (saved_as_default != nullptr) {
+        saved_as_default->is_visible = 0;
+    }
+    if (saved_game != nullptr) {
+        saved_game->is_visible = 0;
+    }
+    if (saving != nullptr) {
+        saving->is_visible = 1;
+        saving->alpha_portrait = 255;
+        saving->alpha_landscape = 255;
+        saving->update_textures_alpha();
+    }
+    pending_save = *((int *) val);
+    pending_save_frame = onscreen_frames;
+}
+
+static void save_changes(int save_val) {
     // 1: save global
     // 2: save game
     // Only the layout is copied (copy_saved_layout); before 2026-11-11 the whole effective controls were (D3)
-    int save_val = *((int *) val);
     bool is_global = save_val == 1;
     for (int hand_index = 0; hand_index < 2; hand_index++) {
         if (!is_global) {
@@ -1213,7 +1260,8 @@ void Control::set_default_position_and_size(int hand_index) {
         landscape_frect.w = 100;
         landscape_frect.h += 5;
         landscape_frect.y -= 1;
-    } else if (!original_event.compare(CONFIGURATION_SAVED_GLOBAL_TOASTER) || !original_event.compare(CONFIGURATION_SAVED_FOR_GAME_TOASTER)) {
+    } else if (!original_event.compare(CONFIGURATION_SAVED_GLOBAL_TOASTER) || !original_event.compare(CONFIGURATION_SAVED_FOR_GAME_TOASTER)
+               || !original_event.compare(CONFIGURATION_SAVING_TOASTER)) {
         portrait_frect.w = 80;
         portrait_frect.h = 4;
         portrait_frect.x = 10;
@@ -2618,6 +2666,15 @@ static void populate_configuration_controls() {
     c->file_name_pressed = "configuration_saved_for_game.png";
     c->file_name_released = "configuration_saved_for_game.png";
     c->is_visible = 0;
+
+    // Banner shown while the configuration is being saved
+    c = add_new_control(CONFIGURATION_SAVING_TOASTER, &configuration_controls);
+    c->config_func = idle;
+    c->config_parameter = 0;
+    c->is_pressable = false;
+    c->file_name_pressed = "configuration_saving.png";
+    c->file_name_released = "configuration_saving.png";
+    c->is_visible = 0;
 }
 
 static void populate_pause_control() {
@@ -2640,6 +2697,7 @@ void init_effective_and_config_game_controls(int conf_index) {
         first_valid_configuration_control_index = -1;
         configuration_mode = false;
         manage_show_saved = false;
+        pending_save = 0;
         config_index = conf_index;
     }
     populate_pause_control();
@@ -2647,6 +2705,7 @@ void init_effective_and_config_game_controls(int conf_index) {
 
 // At emulation end
 void clear_effective_and_config_game_controls() {
+    do_pending_save(); // the game was closed right after a save button
     if (app_config_struct.mobile_show_controls) {
         release_all_controls();
         on_release_controls.clear();
@@ -3407,19 +3466,22 @@ void draw_controls(vector<Control *> *container, SDL_Renderer *renderer, bool up
             save_control = get_control_by_event(CONFIGURATION_SAVED_FOR_GAME_TOASTER, &configuration_controls);
         }
         if (save_control != nullptr) {
-            Uint32 act_ticks = SDL_GetTicks();
-            if (act_ticks - saved_start_ticks > 5) {
-                int64_t *ptr = screen_is_portrait ? &save_control->alpha_portrait : &save_control->alpha_landscape;
-                if (*ptr > 1) {
-                    save_control->is_visible = 1;
-                    *ptr -= 3;
+            // Fully visible for TOASTER_HOLD_MS, then fades in TOASTER_FADE_MS (before: -3 of alpha every frame from the
+            // first one, ~85 frames, so it looked short and slower or faster with the frame rate)
+            const Uint32 elapsed = SDL_GetTicks() - saved_start_ticks;
+            if (elapsed < TOASTER_HOLD_MS + TOASTER_FADE_MS) {
+                const int64_t alpha = elapsed <= TOASTER_HOLD_MS ? 255 : 255 - 254 * (int64_t) (elapsed - TOASTER_HOLD_MS) / TOASTER_FADE_MS;
+                if (save_control->alpha_portrait != alpha || save_control->alpha_landscape != alpha) {
+                    save_control->alpha_portrait = alpha;
+                    save_control->alpha_landscape = alpha;
                     save_control->update_textures_alpha();
-                    saved_start_ticks = act_ticks;
-                } else {
-                    save_control->is_visible = 0;
-                    *ptr = 255;
-                    manage_show_saved = false;
                 }
+                save_control->is_visible = 1;
+            } else {
+                save_control->is_visible = 0;
+                save_control->alpha_portrait = 255;
+                save_control->alpha_landscape = 255;
+                manage_show_saved = false;
             }
         }
     }
@@ -3473,6 +3535,10 @@ void print_all_controls(string message, bool print_games) {
 }
 
 extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
+    if (pending_save != 0 && onscreen_frames != pending_save_frame) {
+        do_pending_save(); // "SAVING CONFIGURATION..." is on screen since the last frame
+    }
+    onscreen_frames++;
     if (pause_control != nullptr) {
         if (custom_emulation_paused && pause_control->is_visible == 0) {
             pause_control->is_visible = 1;
