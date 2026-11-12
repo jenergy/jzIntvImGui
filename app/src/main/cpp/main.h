@@ -525,6 +525,7 @@ extern bool manage_override_control_for_game(char *key, char *value, struct rom_
 extern void normalize_controls_to_delta(vector<Control *> *new_delta_default_controls, int hand_index, bool source_is_destination = false);
 extern void duplicate_controls(vector<Control *> *source, vector<Control *> *destination);
 extern void refresh_rect_on_screen_size_change();
+extern void set_window_size_for_defaults(int x, int y);
 extern void remove_custom_controls();
 extern void mark_old_custom_layout(struct rom_config_struct_t *act_rom_config);
 extern void manage_on_release_controls_queue();

@@ -182,6 +182,17 @@ extern "C" void update_screen_size() {
     release_all_controls();
 }
 
+// Only the size of the window used by the default positions (controls and screen rectangle), without the other effects
+// of a new size (update_screen_size). x, y in the orientation of now. For the saves of the configuration mode (D4).
+void set_window_size_for_defaults(int x, int y) {
+    window_x = x;
+    window_y = y;
+    const float shorter = (float) (x < y ? x : y);
+    const float longer = (float) (x < y ? y : x);
+    window_ratio_portrait = shorter / longer;
+    window_ratio_landscape = longer / shorter;
+}
+
 extern "C" void check_screen_change() {
     int x;
     int y;

@@ -797,6 +797,8 @@ void normalize_controls_from_delta(int hand_index);
 // save is done when that frame is on screen (manage_onscreen_controls), then the "saved" toaster stays 1.5 s and fades in
 // 0.5 s (draw_controls).
 static int pending_save = 0;          // 0 = none, 1 = global, 2 = game
+static int controls_window_x = 0;     // window when the controls on screen were made (first frame of the game, D4)
+static int controls_window_y = 0;
 static Uint32 onscreen_frames = 0;    // frames drawn by manage_onscreen_controls
 static Uint32 pending_save_frame = 0; // value of onscreen_frames when the save was asked
 static void save_changes(int save_val);
@@ -836,6 +838,21 @@ static void save_changes(int save_val) {
     // 2: save game
     // Only the layout is copied (copy_saved_layout); before 2026-11-11 the whole effective controls were (D3)
     bool is_global = save_val == 1;
+
+    // D4 (2026-11-13): the default positions of the controls (L0) and of the screen rectangle depend on the shape of the
+    // window, and the layout on screen was made with the window of the first frame of the game, which may have changed
+    // since (on Android the height changes when the system bars hide or show). The save compares it with the defaults
+    // of THAT window, in the orientation of now: before, with the window of now, so after "save global" every control
+    // looked moved and [Controls] got the explicit positions of all of them.
+    const int now_x = window_x;
+    const int now_y = window_y;
+    if (controls_window_x > 0 && controls_window_y > 0) {
+        const int shorter = controls_window_x < controls_window_y ? controls_window_x : controls_window_y;
+        const int longer = controls_window_x < controls_window_y ? controls_window_y : controls_window_x;
+        set_window_size_for_defaults(screen_is_portrait ? shorter : longer, screen_is_portrait ? longer : shorter);
+    }
+    Log(LOG_INFO) << "Saving the layout with the default positions of the window " << window_x << "x" << window_y << " (now "
+                  << now_x << "x" << now_y << ")";
     for (int hand_index = 0; hand_index < 2; hand_index++) {
         if (!is_global) {
             copy_saved_layout(&(effective_game_controls[hand_index]), &(selected_rom->controls[hand_index]));
@@ -863,6 +880,7 @@ static void save_changes(int save_val) {
     }
 
     save_config_file();
+    set_window_size_for_defaults(now_x, now_y);
 
     if (is_global) {
         // Restoring default values
@@ -2698,6 +2716,8 @@ void init_effective_and_config_game_controls(int conf_index) {
         configuration_mode = false;
         manage_show_saved = false;
         pending_save = 0;
+        controls_window_x = 0;
+        controls_window_y = 0;
         config_index = conf_index;
     }
     populate_pause_control();
@@ -3534,6 +3554,24 @@ void print_all_controls(string message, bool print_games) {
     }
 }
 
+// First frame of a game: the controls of the game from the global ones and the game's own, at the size of the window of now
+static void init_game_controls() {
+    vector<Control *> new_delta_default_controls[2];
+    for (int hand_index = 0; hand_index < 2; hand_index++) {
+        normalize_controls_to_delta(new_delta_default_controls, hand_index, true);
+        duplicate_controls(&(new_delta_default_controls[hand_index]), &(delta_default_controls[hand_index]));
+        normalize_controls_from_delta(hand_index);
+        clear_controls(&new_delta_default_controls[hand_index]);
+    }
+    convert_old_custom_layouts();
+    populate_effective_game_controls(selected_rom->controls);
+    populate_configuration_controls();
+    controls_window_x = window_x;
+    controls_window_y = window_y;
+    finished_controls_init = true;
+    Log(LOG_INFO) << "Controls made for the window " << window_x << "x" << window_y;
+}
+
 extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
     if (pending_save != 0 && onscreen_frames != pending_save_frame) {
         do_pending_save(); // "SAVING CONFIGURATION..." is on screen since the last frame
@@ -3552,17 +3590,7 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
     }
     if (app_config_struct.mobile_show_controls) {
         if (!finished_controls_init) {
-            vector<Control *> new_delta_default_controls[2];
-            for (int hand_index = 0; hand_index < 2; hand_index++) {
-                normalize_controls_to_delta(new_delta_default_controls, hand_index, true);
-                duplicate_controls(&(new_delta_default_controls[hand_index]), &(delta_default_controls[hand_index]));
-                normalize_controls_from_delta(hand_index);
-                clear_controls(&new_delta_default_controls[hand_index]);
-            }
-            convert_old_custom_layouts();
-            populate_effective_game_controls(selected_rom->controls);
-            populate_configuration_controls();
-            finished_controls_init = true;
+            init_game_controls();
         }
 
         fix_player_selected_visible_status(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
