@@ -2030,7 +2030,11 @@ static Control *add_new_delta_default_control(const char *event, int hand_index)
     return delta_ref;
 }
 
-static Control *add_new_custom_game_control(const char *event, int hand_index, vector<Control *> container[2]) {
+// A control of a game starts as a copy of the global one (delta_ref). With own_layout (the game has a layout of its own,
+// CUSTOM_LAYOUT_OWN: differences from the device array) its layout starts "not set" (-1): what the ini doesn't write
+// comes from the device array at the first game start (normalize_from_delta). Before (D1b, 2026-11-13) it was the
+// global one: after a restart a value of the game equal to the device one became the global one, and was saved.
+static Control *add_new_custom_game_control(const char *event, int hand_index, vector<Control *> container[2], bool own_layout = false) {
     bool was_missing_device = true;
     bool was_missing_delta = true;
     bool was_missing_custom = true;
@@ -2042,6 +2046,13 @@ static Control *add_new_custom_game_control(const char *event, int hand_index, v
     Control *custom_ref = create_control_if_missing(event, container, hand_index, false, &was_missing_custom);
     if (was_missing_custom) {
         copy_control(delta_ref, custom_ref);
+        if (own_layout) {
+            custom_ref->portrait_frect = SDL_FRect{-1, -1, -1, -1};
+            custom_ref->landscape_frect = SDL_FRect{-1, -1, -1, -1};
+            custom_ref->is_visible = -1;
+            custom_ref->alpha_portrait = -1;
+            custom_ref->alpha_landscape = -1;
+        }
     }
     return custom_ref;
 }
@@ -3222,7 +3233,9 @@ bool manage_override_control_for_game(char *key, char *value, struct rom_config_
             int hand_index = get_hand_index(control_key.c_str());
             string real_event = control_key.substr(0, control_key.length() - 3);
 
-            Control *new_control = add_new_custom_game_control(real_event.c_str(), hand_index, act_rom_config->controls);
+            // "mobile_custom_layout = 1" is written before the controls of the game, so custom_layout is known here
+            Control *new_control = add_new_custom_game_control(real_event.c_str(), hand_index, act_rom_config->controls,
+                                                               act_rom_config->custom_layout == CUSTOM_LAYOUT_OWN);
             char *ref_key_alloc = strdup(ref_control_property);
             res = set_control_value(ref_key_alloc, value, new_control);
             if (res) {
