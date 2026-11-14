@@ -1,3 +1,4 @@
+#include <atomic>
 #include <unordered_map>
 #include "main.h"
 
@@ -284,6 +285,22 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
 
 static void idle(void *val) {
 
+}
+
+// Point 19 of the todo list (2026-11-15): draw_control() loads the images of a control the first time it is drawn in a
+// game, so the first time the ECS keyboard was shown all its keys were loaded in one frame (now they are preloaded, see
+// start_preload_images). Time spent in a frame (SDL_GetPerformanceCounter ticks), written in the log at the end of the
+// frame by manage_onscreen_controls()
+static int loaded_images = 0;
+static int loaded_preloaded = 0;      // of them, read by the preload thread
+static Uint64 load_ticks_total = 0;
+static Uint64 load_ticks_decode = 0;  // load_surface_from_file(): reading and decoding the PNG
+static Uint64 load_ticks_texture = 0; // SDL_CreateTextureFromSurface()
+
+static string ticks_ms(Uint64 ticks) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.1f", (double) ticks * 1000.0 / (double) SDL_GetPerformanceFrequency());
+    return buf;
 }
 
 static void switch_ecs_mode(bool active) {
@@ -1715,31 +1732,144 @@ bool Control::normalize_from_delta(Control *parent_control, Control *layout_pare
     return res;
 }
 
+// Point 19 of the todo list (2026-11-15): the images of the ECS keyboard are read and decoded by a thread from the start
+// of the game (init_game_controls), so they are ready when the keyboard is shown the first time: on Android opening a
+// file costs ~7 ms, and the 96 images of the keyboard took ~1.3 s in that frame. IMG_LoadTexture_custom() takes an image
+// from here when the thread has read it (the same surface load_surface_from_file() makes), else it reads the file as
+// before; make_preloaded_textures() makes their textures one control per frame. Kept until the end of the game.
+struct preload_images_t {
+    vector<string> paths;                  // written before the thread starts, then only read
+    vector<SDL_Surface *> surfaces;        // [i] written by the thread before done > i, then read by the main thread only
+    std::atomic<int> done{0};
+    std::atomic<bool> stop{false};
+    std::atomic<Uint64> ticks{0};          // time taken by the thread, written before the last done
+    std::unordered_map<string, int> index; // path -> i (main thread)
+    SDL_Thread *thread = nullptr;
+    size_t next_control = 0;               // make_preloaded_textures(): first control not looked at yet
+    int textures_made = 0;
+    Uint64 textures_ticks = 0;
+    int textures_frames = 0;
+    bool logged = false;
+};
+static preload_images_t *preload = nullptr;
+
+static int preload_thread(void *data) {
+    preload_images_t *p = (preload_images_t *) data;
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    for (size_t i = 0; i < p->paths.size() && !p->stop.load(); i++) {
+        p->surfaces[i] = load_surface_from_file(p->paths[i].c_str());
+        if (i + 1 == p->paths.size()) {
+            p->ticks.store(SDL_GetPerformanceCounter() - t0);
+        }
+        p->done.store((int) i + 1, std::memory_order_release);
+    }
+    return 0;
+}
+
+static string control_image_path(const char *file) {
+    char buf[FILENAME_MAX];
+    snprintf(buf, sizeof(buf), "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Images/Controls", file);
+    return buf;
+}
+
+// At the end of the game (or before a new preload): waits for the thread (it stops after the file it is reading) and frees
+// the images
+static void stop_preload_images() {
+    if (preload == nullptr) {
+        return;
+    }
+    preload->stop.store(true);
+    if (preload->thread != nullptr) {
+        SDL_WaitThread(preload->thread, nullptr);
+    }
+    for (SDL_Surface *surface: preload->surfaces) {
+        if (surface != nullptr) {
+            SDL_FreeSurface(surface);
+        }
+    }
+    delete preload;
+    preload = nullptr;
+}
+
+// The images of the ECS keyboard (controls KEYB_*) of <controls>, read by a thread
+static void start_preload_images(vector<Control *> *controls) {
+    stop_preload_images();
+    preload = new preload_images_t();
+    for (Control *c: *controls) {
+        if (!startsWith(c->original_event.c_str(), "KEYB_")) {
+            continue;
+        }
+        for (const string *name: {&c->file_name_released, &c->file_name_pressed}) {
+            if (!name->empty()) {
+                const string path = control_image_path(name->c_str());
+                if (preload->index.emplace(path, (int) preload->paths.size()).second) {
+                    preload->paths.push_back(path);
+                }
+            }
+        }
+    }
+    preload->surfaces.assign(preload->paths.size(), nullptr);
+    if (!preload->paths.empty()) {
+        preload->thread = SDL_CreateThread(preload_thread, "preload_images", preload);
+    }
+    if (preload->thread == nullptr) {
+        // Nothing to read, or no thread: the images are read when they are shown, as before
+        delete preload;
+        preload = nullptr;
+    }
+}
+
+// 1: read by the thread ; 2: the thread could not read it ; 0: not read yet ; -1: not preloaded
+static int preloaded_state(const string &path, SDL_Surface **surface) {
+    *surface = nullptr;
+    if (preload == nullptr) {
+        return -1;
+    }
+    auto it = preload->index.find(path);
+    if (it == preload->index.end()) {
+        return -1;
+    }
+    if (it->second >= preload->done.load(std::memory_order_acquire)) {
+        return 0;
+    }
+    *surface = preload->surfaces[it->second];
+    return *surface != nullptr ? 1 : 2;
+}
+
 static SDL_Texture *IMG_LoadTexture_custom(SDL_Renderer *renderer, const char *file) {
     SDL_Texture *texture = nullptr;
-    SDL_Surface *surface = load_surface_from_file(file);
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    SDL_Surface *preloaded;
+    preloaded_state(file, &preloaded);
+    SDL_Surface *surface = preloaded != nullptr ? preloaded : load_surface_from_file(file);
+    const Uint64 t1 = SDL_GetPerformanceCounter();
+    load_ticks_decode += t1 - t0;
+    loaded_preloaded += preloaded != nullptr;
     if (surface) {
         SDL_SetColorKey(surface, SDL_TRUE, SDL_MapRGB(surface->format, 0xFF, 0xFF, 0xFF));
         texture = SDL_CreateTextureFromSurface(renderer, surface);
-        SDL_FreeSurface(surface);
+        if (preloaded == nullptr) {
+            SDL_FreeSurface(surface); // the preloaded ones at the end of the game (stop_preload_images)
+        }
+        load_ticks_texture += SDL_GetPerformanceCounter() - t1;
     }
     return texture;
 }
 
 static SDL_Texture *get_texture(const char *file, SDL_Renderer *renderer, int alpha) {
-    char buf[FILENAME_MAX];
-    SDL_Texture *res = nullptr;
-    snprintf(buf, sizeof(buf), "%s%s/%s", app_config_struct.resource_folder_absolute_path, "Images/Controls", file);
-    if (!exist_file(buf)) {
-        ADD_POPUP("File not found", "File not found:'" << file << "'");
-    } else {
-        res = IMG_LoadTexture_custom(renderer, buf);
-        if (res == nullptr) {
-            ADD_POPUP("File not loaded", "Unable to load file:'" << file << "'\nError:" << SDL_GetError());
+    const string path = control_image_path(file);
+    // Point 19 (2026-11-15): the file is opened once. Before, exist_file() opened it only to see if it was there, then the
+    // load opened it again (on Android ~4 ms each time); now exist_file() only chooses the message when the load fails
+    SDL_Texture *res = IMG_LoadTexture_custom(renderer, path.c_str());
+    if (res == nullptr) {
+        if (!exist_file(path.c_str())) {
+            ADD_POPUP("File not found", "File not found:'" << file << "'");
         } else {
-            SDL_SetTextureBlendMode(res, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureAlphaMod(res, alpha);
+            ADD_POPUP("File not loaded", "Unable to load file:'" << file << "'\nError:" << SDL_GetError());
         }
+    } else {
+        SDL_SetTextureBlendMode(res, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureAlphaMod(res, alpha);
     }
     return res;
 }
@@ -2766,6 +2896,7 @@ static void free_overlay(); // overlay of the keypad (below)
 void clear_effective_and_config_game_controls() {
     do_pending_save(); // the game was closed right after a save button
     free_overlay();
+    stop_preload_images();
     if (app_config_struct.mobile_show_controls) {
         release_all_controls();
         on_release_controls.clear();
@@ -3589,23 +3720,37 @@ bool is_compatible_with_act_configuration(Control *c) {
     return true;
 }
 
+// The textures of a control: made the first time it is drawn (draw_control) or, for the preloaded images of the ECS
+// keyboard, a little before (make_preloaded_textures). Returns how many images it loaded.
+static int load_control_textures(Control *c, SDL_Renderer *renderer) {
+    int loaded = 0;
+    int64_t *ptr = screen_is_portrait ? &c->alpha_portrait : &c->alpha_landscape;
+    if (c->tx_released == nullptr && !c->file_name_released.empty()) {
+        c->tx_released = allocate_control_texture(c->file_name_released.c_str(), renderer, *ptr);
+        loaded++;
+        if (c->tx_released == nullptr) {
+            c->tx_released = (SDL_Texture *) -1;
+        }
+    }
+    if (c->tx_pressed == nullptr && !c->file_name_pressed.empty() && c->tx_released != nullptr &&
+        c->tx_released != (SDL_Texture *) -1) {
+        c->tx_pressed = allocate_control_texture(c->file_name_pressed.c_str(), renderer, *ptr);
+        loaded++;
+        if (c->tx_pressed == nullptr) {
+            c->tx_pressed = (SDL_Texture *) -1;
+        }
+    }
+    return loaded;
+}
+
 void draw_control(Control *c, SDL_Renderer *renderer) {
     if (c != nullptr && (c->is_visible == 1 && is_compatible_with_act_configuration(c))) {
         SDL_FRect *frect = c->get_control_frect();
         SDL_Rect pixels_rect = transform_to_sdl_rect(frect);
-        int64_t *ptr = screen_is_portrait ? &c->alpha_portrait : &c->alpha_landscape;
-        if (c->tx_released == nullptr && !c->file_name_released.empty()) {
-            c->tx_released = allocate_control_texture(c->file_name_released.c_str(), renderer, *ptr);
-            if (c->tx_released == nullptr) {
-                c->tx_released = (SDL_Texture *) -1;
-            }
-        }
-        if (c->tx_pressed == nullptr && !c->file_name_pressed.empty() && c->tx_released != nullptr &&
-            c->tx_released != (SDL_Texture *) -1) {
-            c->tx_pressed = allocate_control_texture(c->file_name_pressed.c_str(), renderer, *ptr);
-            if (c->tx_pressed == nullptr) {
-                c->tx_pressed = (SDL_Texture *) -1;
-            }
+        if (c->tx_released == nullptr || c->tx_pressed == nullptr) {
+            const Uint64 t0 = SDL_GetPerformanceCounter();
+            loaded_images += load_control_textures(c, renderer);
+            load_ticks_total += SDL_GetPerformanceCounter() - t0;
         }
         if (c->tx_released == nullptr || c->tx_released == (SDL_Texture *) -1 || c->tx_pressed == nullptr ||
             c->tx_pressed == (SDL_Texture *) -1) {
@@ -3624,6 +3769,45 @@ void draw_control(Control *c, SDL_Renderer *renderer) {
                 manage_button_press_or_release(c, true);
             }
         }
+    }
+}
+
+// The textures of the preloaded images of the ECS keyboard, one control per frame once the thread has read its images
+// (all of them in the frame where the keyboard is shown cost ~170 ms on Android, debug APK). Only the controls whose
+// images were read without errors: the others are left to draw_control(), so its messages come when they came before.
+static void make_preloaded_textures(vector<Control *> *controls, SDL_Renderer *renderer) {
+    if (preload == nullptr || preload->next_control >= controls->size()) {
+        return;
+    }
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    const Uint64 decode = load_ticks_decode;
+    const Uint64 texture = load_ticks_texture;
+    const int from_preload = loaded_preloaded;
+    bool made = false;
+    while (!made && preload->next_control < controls->size()) {
+        Control *c = controls->at(preload->next_control);
+        if (startsWith(c->original_event.c_str(), "KEYB_") && c->tx_released == nullptr && c->tx_pressed == nullptr &&
+            !c->file_name_released.empty()) {
+            SDL_Surface *surface;
+            const int released = preloaded_state(control_image_path(c->file_name_released.c_str()), &surface);
+            const int pressed = c->file_name_pressed.empty() ? 1 : preloaded_state(control_image_path(c->file_name_pressed.c_str()), &surface);
+            if (released == 0 || pressed == 0) {
+                break; // not read yet: next frame
+            }
+            if (released == 1 && pressed == 1) {
+                preload->textures_made += load_control_textures(c, renderer);
+                made = true;
+            }
+        }
+        preload->next_control++;
+    }
+    // Not counted with the images loaded by draw_control (log "Loaded ... images of the controls")
+    load_ticks_decode = decode;
+    load_ticks_texture = texture;
+    loaded_preloaded = from_preload;
+    if (made) {
+        preload->textures_ticks += SDL_GetPerformanceCounter() - t0;
+        preload->textures_frames++;
     }
 }
 
@@ -3720,6 +3904,7 @@ static void init_game_controls() {
 #ifdef __ANDROID__
     apply_overlay_to_keypad(); // only Android draws the keys of the keypad on screen (2026-11-15)
 #endif
+    start_preload_images(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
     populate_configuration_controls();
     controls_window_x = window_x;
     controls_window_y = window_y;
@@ -3751,6 +3936,7 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
         fix_player_selected_visible_status(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
         fix_disc_direction_visible_status(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), DISC_KEY, DISC_DIRECTION_KEY);
         draw_controls(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), renderer, last_screen_is_portrait != screen_is_portrait);
+        make_preloaded_textures(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), renderer);
         if (app_config_struct.mobile_show_configuration_controls) {
             fix_disc_direction_visible_status(&configuration_controls, CONFIGURATION_DISC_KEY, CONFIGURATION_DISC_DIRECTION_KEY);
             draw_controls(&configuration_controls, renderer, last_screen_is_portrait != screen_is_portrait);
@@ -3759,5 +3945,20 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
             }
         }
         last_screen_is_portrait = screen_is_portrait;
+    }
+    if (loaded_images > 0) {
+        Log(LOG_INFO) << "Loaded " << loaded_images << " images of the controls in " << ticks_ms(load_ticks_total) << " ms ("
+                      << loaded_preloaded << " read by the preload thread ; reading and decoding " << ticks_ms(load_ticks_decode)
+                      << ", textures " << ticks_ms(load_ticks_texture) << ")";
+        loaded_images = 0;
+        loaded_preloaded = 0;
+        load_ticks_total = load_ticks_decode = load_ticks_texture = 0;
+    }
+    if (preload != nullptr && !preload->logged && preload->done.load() == (int) preload->paths.size() &&
+        preload->next_control >= effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0].size()) {
+        Log(LOG_INFO) << "ECS keyboard preloaded: " << preload->paths.size() << " images read by a thread in " << ticks_ms(preload->ticks.load())
+                      << " ms, " << preload->textures_made << " textures made in " << ticks_ms(preload->textures_ticks) << " ms in "
+                      << preload->textures_frames << " frames";
+        preload->logged = true;
     }
 }
