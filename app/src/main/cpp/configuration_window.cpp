@@ -400,6 +400,17 @@ void reset_backup_data_for_selected_game() {
         gui_util_str.backup_game.rom_flags.box_file_name[0] = 0;
     }
 
+    // Overlay file name
+    gui_util_str.backup_game.rom_flags.overlay_file_name = (char *) malloc(sizeof(char) * (1 + FILENAME_MAX));
+    if (selected_rom->overlay_file_name != NULL) {
+        strcpy(gui_util_str.backup_game.rom_flags.overlay_file_name, selected_rom->overlay_file_name);
+    } else {
+        gui_util_str.backup_game.rom_flags.overlay_file_name[0] = 0;
+    }
+
+    // Show overlay: -1 (use global) / 1 / 0 -> combo 0 / 1 / 2
+    gui_util_str.backup_game.show_overlay_combo = selected_rom->show_overlay == -1 ? 0 : selected_rom->show_overlay == 1 ? 1 : 2;
+
     // Tutorvision
     gui_util_str.backup_game.rom_flags.use_tutorvision_exec = selected_rom->use_tutorvision_exec;
     gui_util_str.backup_game.rom_flags.use_tutorvision_grom = selected_rom->use_tutorvision_grom;
@@ -1044,6 +1055,9 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                     }
                 }
                 draw_checkbox(&gui_util_str.backup.reset_custom_controls, RESET_CUSTOM_CONTROLS, start_x, end_x, res);
+#ifdef __ANDROID__
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_overlays, "Show overlays on the keypad", start_x, end_x, res);
+#endif
                 draw_scalar_64(&gui_util_str.backup.app_flags.mobile_default_portrait_controls_size, "Portrait controls size", start_x, end_x, res, 1, 4);
                 draw_scalar_64(&gui_util_str.backup.app_flags.mobile_default_landscape_controls_size, "Landscape controls size", start_x, end_x, res, 1, 4);
             }
@@ -1109,6 +1123,9 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
 
             draw_checkbox(&gui_util_str.backup_game.rom_flags.ecs_tape_name_auto, "Ecs tape (automatic name)", start_x, end_x, res);
             draw_checkbox(&gui_util_str.backup_game.rom_flags.jlp_save_file_auto, "Save JLP (automatic name)", start_x, end_x, res);
+#ifdef __ANDROID__
+            draw_combo("Show overlay on the keypad", start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_overlay_combo, -1);
+#endif
         }
 
     } else if (!section.compare(JZINTV_CUSTOM_COMMANDS_SECTION_NAME)) {
@@ -1149,6 +1166,15 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                              selected_rom->box_file_name,
                              res_path.str().c_str(),
                              "Box file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num);
+
+            res_path.str("");
+            res_path.clear();
+            res_path << app_config_struct.resource_folder_absolute_path << "/Images/Overlays";
+
+            draw_select_item(gui_util_str.backup_game.rom_flags.overlay_file_name,
+                             selected_rom->overlay_file_name,
+                             res_path.str().c_str(),
+                             "Overlay file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num);
 
             free_filters(filters_desc, filters_ext, num);
 
@@ -1281,6 +1307,7 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.scrollbar_size = app_config_struct.scrollbar_size;
     gui_util_str.backup.app_flags.mobile_show_controls = app_config_struct.mobile_show_controls;
     gui_util_str.backup.app_flags.mobile_show_configuration_controls = app_config_struct.mobile_show_configuration_controls;
+    gui_util_str.backup.app_flags.mobile_show_overlays = app_config_struct.mobile_show_overlays;
     gui_util_str.backup.app_flags.jzintv_fullscreen = app_config_struct.jzintv_fullscreen;
     gui_util_str.backup.app_flags.use_external_jzintv = app_config_struct.use_external_jzintv;
     gui_util_str.backup.app_flags.mobile_portrait_top_gap_percentage = app_config_struct.mobile_portrait_top_gap_percentage;
@@ -1368,6 +1395,7 @@ static void free_backup_data() {
             free(gui_util_str.backup_game.rom_flags.description);
             free(gui_util_str.backup_game.rom_flags.image_file_name);
             free(gui_util_str.backup_game.rom_flags.box_file_name);
+            free(gui_util_str.backup_game.rom_flags.overlay_file_name);
         }
     }
 }
@@ -1477,6 +1505,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
 
     app_config_struct.mobile_show_controls = gui_util_str.backup.app_flags.mobile_show_controls;
     app_config_struct.mobile_show_configuration_controls = gui_util_str.backup.app_flags.mobile_show_configuration_controls;
+    app_config_struct.mobile_show_overlays = gui_util_str.backup.app_flags.mobile_show_overlays;
     app_config_struct.jzintv_fullscreen = gui_util_str.backup.app_flags.jzintv_fullscreen;
     app_config_struct.use_external_jzintv = gui_util_str.backup.app_flags.use_external_jzintv;
 
@@ -1624,6 +1653,31 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
                 }
             }
 
+            // Overlay file name
+            images_path.str("");
+            images_path.clear();
+            images_path << app_config_struct.resource_folder_absolute_path << "Images/Overlays";
+
+            backup_blank = is_memory_blank(gui_util_str.backup_game.rom_flags.overlay_file_name);
+            origin_blank = is_memory_blank(selected_rom->overlay_file_name);
+            if (!backup_blank || !origin_blank) {
+                image_changed |= update_on_change(&(gui_util_str.backup_game.rom_flags.overlay_file_name),
+                                                  &selected_rom->overlay_file_name,
+                                                  NULL,
+                                                  images_path.str().c_str(),
+                                                  "Specified overlay is not valid",
+                                                  false,
+                                                  true);
+
+                if (roms_configuration[config_index].overlay_file_name != NULL) {
+                    free(roms_configuration[config_index].overlay_file_name);
+                    roms_configuration[config_index].overlay_file_name = NULL;
+                }
+                if (selected_rom->overlay_file_name != NULL) {
+                    roms_configuration[config_index].overlay_file_name = strdup(selected_rom->overlay_file_name);
+                }
+            }
+
             if (image_changed) {
                 gui_util_str.reload_roms_on_refresh = true;
             }
@@ -1661,6 +1715,11 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
             // Jlp
             selected_rom->jlp_save_file_auto = gui_util_str.backup_game.rom_flags.jlp_save_file_auto;
             roms_configuration[config_index].jlp_save_file_auto = selected_rom->jlp_save_file_auto;
+
+            // Show overlay (combo 0 / 1 / 2 -> -1 use global / 1 / 0)
+            const uint64_t show_overlay = gui_util_str.backup_game.show_overlay_combo;
+            selected_rom->show_overlay = show_overlay == 0 ? -1 : show_overlay == 1 ? 1 : 0;
+            roms_configuration[config_index].show_overlay = selected_rom->show_overlay;
         }
     }
 

@@ -130,6 +130,7 @@ struct app_config_struct_t {
     bool mobile_show_controls;
     bool mobile_show_configuration_controls;
     bool mobile_use_inverted_controls;
+    bool mobile_show_overlays; // the keys of the on-screen keypad show their piece of the overlay of the game (Android)
     bool use_external_jzintv;
     double roms_list_width_percentage;
     double image_height_percentage;
@@ -181,6 +182,7 @@ struct rom_config_struct_t {
     char *description;
     char *image_file_name;
     char *box_file_name;
+    char *overlay_file_name; // Images/Overlays: the overlay of the controller, Sprint format (_big_overlay, 300 x 478)
     char *keyboard_hack_file;
     char *palette_file;
     bool use_tutorvision_exec = false;
@@ -192,6 +194,7 @@ struct rom_config_struct_t {
     SDL_FRect mobile_portrait_rect;
     SDL_FRect mobile_landscape_rect;
     int custom_layout; // CUSTOM_LAYOUT_*
+    int show_overlay; // -1 = as the global option (mobile_show_overlays), 0 = no, 1 = yes
     vector<Control *> controls_delta[2];
 
     // Technical members
@@ -203,8 +206,11 @@ struct rom_config_struct_t {
     int original_texture_screenshot_height;
     int original_texture_box_width;
     int original_texture_box_height;
+    int original_texture_overlay_width;
+    int original_texture_overlay_height;
     uint32_t texture_screenshot;
     uint32_t texture_box;
+    uint32_t texture_overlay;
     vector<Control *> controls[2];
 };
 
@@ -223,6 +229,7 @@ struct backup_config_struct_t {
     bool custom_command_was_global[MAX_CUSTOM_COMMANDS];
     bool font_required = false;
     bool reset_custom_controls = false;
+    uint64_t show_overlay_combo = 0; // "Show overlay" of a game: 0 = use global, 1 = yes, 2 = no
 };
 
 struct gui_util_struct_t {

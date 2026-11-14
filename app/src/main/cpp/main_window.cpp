@@ -270,7 +270,7 @@ void manage_key_pressed_main(bool any_popup_visible) {
 //                                }
 //                                gui_util_str.configuration_change_tab_index = true;
 //                            } else {
-                            gui_util_str.act_tab_index = 1 - gui_util_str.act_tab_index;
+                            gui_util_str.act_tab_index = (gui_util_str.act_tab_index + 1) % 3; // Screenshots, Boxes, Overlays
                             gui_util_str.change_tab_index = true;
 //                            }
                             break;
@@ -931,10 +931,18 @@ static void draw_right_up_child() {
                 ImGui::EndTabItem();
             }
 
-            ImGuiID id0 = tab_bar->Tabs[0].ID;
-            ImGuiID id1 = tab_bar->Tabs[1].ID;
+            // The overlay of the controller (shown on every platform; on Android its pieces also go on the keys)
+            if (ImGui::BeginTabItem("Overlays")) {
+                ImGui::EndTabItem();
+            }
+
             ImGuiID act_id = tab_bar->SelectedTabId;
-            int actual_id = (act_id == id0) ? 0 : (act_id == id1) ? 1 : -1;
+            int actual_id = -1;
+            for (int t = 0; t < tab_bar->Tabs.Size && t < 3; t++) {
+                if (tab_bar->Tabs[t].ID == act_id) {
+                    actual_id = t;
+                }
+            }
             if (actual_id != -1 && gui_util_str.act_tab_index != actual_id && !gui_util_str.change_tab_index) {
                 gui_util_str.change_tab_index = true;
                 gui_util_str.act_tab_index = actual_id;

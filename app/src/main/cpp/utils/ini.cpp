@@ -192,6 +192,17 @@ static string print_custom_layout(const char *key, void **val) {
     return s.str();
 }
 
+// rom_config_struct_t.show_overlay: "mobile_show_overlay = 0/1" only when the game does not follow the global option
+static bool condition_show_overlay(void **val) {
+    return *(static_cast<int *>(*val)) != -1;
+}
+
+static string print_show_overlay(const char *key, void **val) {
+    ostringstream s;
+    s << key << " = " << *(static_cast<int *>(*val));
+    return s.str();
+}
+
 static string save_controls_section(vector<Control *> *controls_ptr, bool override);
 
 static string print_vector_control_pointer(const char *key, void **val) {
@@ -293,6 +304,7 @@ static ini_option_t ini_options_general[] =
                 {MOBILE_SHOW_CONTROLS_OPTION,                   BOOL_T,           GENERAL(mobile_show_controls),                   NULL, NULL},
                 {MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION,     BOOL_T,           GENERAL(mobile_show_configuration_controls),     NULL, NULL},
                 {MOBILE_USE_INVERTED_CONTROLS_OPTION,           BOOL_T,           GENERAL(mobile_use_inverted_controls),           NULL, NULL},
+                {MOBILE_SHOW_OVERLAYS_OPTION,                   BOOL_T,           GENERAL(mobile_show_overlays),                   NULL, NULL},
                 {USE_EXTERNAL_JZINTV_OPTION,                    BOOL_T,           GENERAL(use_external_jzintv),                    NULL, NULL},
                 {ROMS_LIST_WIDTH_PERCENTAGE_OPTION,             DOUBLE_T,         GENERAL(roms_list_width_percentage),             NULL, NULL},
                 {IMAGE_HEIGHT_PERCENTAGE_OPTION,                DOUBLE_T,         GENERAL(image_height_percentage),                NULL, NULL},
@@ -327,6 +339,7 @@ static ini_option_t ini_options_games[] =
                 {DESCRIPTION_OPTION,                            CHAR_POINTER_T,   GAME(description),                               NULL, print_char_pointer_replace_new_line},
                 {IMAGE_FILE_NAME_OPTION,                        CHAR_POINTER_T,   GAME(image_file_name),                           NULL, NULL},
                 {BOX_FILE_NAME_OPTION,                          CHAR_POINTER_T,   GAME(box_file_name),                             NULL, NULL},
+                {OVERLAY_FILE_NAME_OPTION,                      CHAR_POINTER_T,   GAME(overlay_file_name),                         NULL, NULL},
                 {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   GAME(keyboard_hack_file),                        NULL, NULL},
                 {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   GAME(palette_file),                              NULL, NULL},
                 {USE_TUTORVISION_EXEC_OPTION,                   BOOL_T,           GAME(use_tutorvision_exec),                      NULL, NULL},
@@ -336,6 +349,7 @@ static ini_option_t ini_options_games[] =
                 {JLP_SAVE_FILE_AUTO_OPTION,                     BOOL_T,           GAME(jlp_save_file_auto),                        NULL, NULL},
                 {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GAME(custom_commands),                           NULL, print_vector_string_pointer},
                 {MOBILE_CUSTOM_LAYOUT_OPTION,                   INT_64_T,         GAME(custom_layout),                             condition_custom_layout, print_custom_layout},
+                {MOBILE_SHOW_OVERLAY_OPTION,                    INT_64_T,         GAME(show_overlay),                              condition_show_overlay, print_show_overlay},
                 {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      GAME(mobile_portrait_rect),                      NULL, NULL},
                 {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      GAME(mobile_landscape_rect),                     NULL, NULL},
                 {GAME_CONTROLS_OPTION,                          VECTOR_POINTER_T, GAME(controls_delta),                            condition_vector_control_pointer, print_vector_control_pointer},
@@ -641,6 +655,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
         app_conf->mobile_ecs_portrait_alpha = string_to_int(value);
     } else if (!strcmp(key, MOBILE_SHOW_CONTROLS_OPTION)) {
         app_conf->mobile_show_controls = string_to_bool(value);
+    } else if (!strcmp(key, MOBILE_SHOW_OVERLAYS_OPTION)) {
+        app_conf->mobile_show_overlays = string_to_bool(value);
     } else if (!strcmp(key, MOBILE_SCREEN_LANDSCAPE_X_PERC_OPTION)) {
         app_conf->mobile_landscape_rect.x = string_to_float(value);
     } else if (!strcmp(key, MOBILE_SCREEN_LANDSCAPE_Y_PERC_OPTION)) {
@@ -712,6 +728,12 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         if (strlen(act_rom_config->box_file_name) > FILENAME_MAX) {
             act_rom_config->box_file_name[FILENAME_MAX] = 0;
         }
+    } else if (!strcmp(key, OVERLAY_FILE_NAME_OPTION)) {
+        free(act_rom_config->overlay_file_name);
+        act_rom_config->overlay_file_name = strdup(value);
+        if (strlen(act_rom_config->overlay_file_name) > FILENAME_MAX) {
+            act_rom_config->overlay_file_name[FILENAME_MAX] = 0;
+        }
     } else if (!strcmp(key, KEYBOARD_HACK_FILE_OPTION)) {
         free(act_rom_config->keyboard_hack_file);
         act_rom_config->keyboard_hack_file = strdup(value);
@@ -749,6 +771,8 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         if (string_to_bool(value)) {
             act_rom_config->custom_layout = CUSTOM_LAYOUT_OWN;
         }
+    } else if (!strcmp(key, MOBILE_SHOW_OVERLAY_OPTION)) {
+        act_rom_config->show_overlay = string_to_bool(value) ? 1 : 0;
     } else {
         res = false;
     }

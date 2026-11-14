@@ -35,6 +35,7 @@
 #define DESCRIPTION_OPTION "description"
 #define IMAGE_FILE_NAME_OPTION "image_file_name"
 #define BOX_FILE_NAME_OPTION "box_file_name"
+#define OVERLAY_FILE_NAME_OPTION "overlay_file_name"
 
 #define USE_TUTORVISION_EXEC_OPTION "use_tutorvision_exec"
 #define USE_TUTORVISION_GROM_OPTION "use_tutorvision_grom"
@@ -63,6 +64,8 @@
 #define MOBILE_LANDSCAPE_LEFT_GAP_PERCENTAGE_OPTION "mobile_landscape_left_gap_perc"
 #define MOBILE_LANDSCAPE_RIGHT_GAP_PERCENTAGE_OPTION "mobile_landscape_right_gap_perc"
 #define MOBILE_SHOW_CONTROLS_OPTION "mobile_show_controls"
+#define MOBILE_SHOW_OVERLAYS_OPTION "mobile_show_overlays" // [General]
+#define MOBILE_SHOW_OVERLAY_OPTION "mobile_show_overlay"   // a game
 #define MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION "mobile_show_configuration_controls"
 #define MOBILE_USE_INVERTED_CONTROLS_OPTION "mobile_use_inverted_controls"
 #define MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION "mobile_screen_portrait_s_perc"

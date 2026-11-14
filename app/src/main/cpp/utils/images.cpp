@@ -144,6 +144,11 @@ void clear_roms_textures(struct roms_list_struct_t *roms_list_struct) {
             glDeleteTextures(1, &(rom_config->texture_box));
         }
         rom_config->texture_box = 0;
+
+        if (rom_config->texture_overlay > 0) {
+            glDeleteTextures(1, &(rom_config->texture_overlay));
+        }
+        rom_config->texture_overlay = 0;
     }
 }
 
@@ -157,24 +162,33 @@ void manage_image_window(ImVec2 size,
                          long *last_millis_checked,
                          int *last_rom_index_checked) {
 
-    char sub_folder[100];
-    bool is_screenshot = tab_selected == 0;
+    // The three tabs: 0 = Screenshots, 1 = Boxes, 2 = Overlays (2026-11-15)
+    rom_config_struct_t *rom = &roms_list_struct->list[rom_index_selected];
+    const char *sub_folder;
+    char *image_file_name;
     uint32_t *txtr;
     int *orig_width;
     int *orig_height;
-    if (is_screenshot) {
-        sprintf(sub_folder, "%s", "Images/Screenshots");
-        game_image_texture = roms_list_struct->list[rom_index_selected].texture_screenshot;
-        txtr = &roms_list_struct->list[rom_index_selected].texture_screenshot;
-        orig_width = &roms_list_struct->list[rom_index_selected].original_texture_screenshot_width;
-        orig_height = &roms_list_struct->list[rom_index_selected].original_texture_screenshot_height;
+    if (tab_selected == 0) {
+        sub_folder = "Images/Screenshots";
+        image_file_name = rom->image_file_name;
+        txtr = &rom->texture_screenshot;
+        orig_width = &rom->original_texture_screenshot_width;
+        orig_height = &rom->original_texture_screenshot_height;
+    } else if (tab_selected == 1) {
+        sub_folder = "Images/Boxes";
+        image_file_name = rom->box_file_name;
+        txtr = &rom->texture_box;
+        orig_width = &rom->original_texture_box_width;
+        orig_height = &rom->original_texture_box_height;
     } else {
-        sprintf(sub_folder, "%s", "Images/Boxes");
-        game_image_texture = roms_list_struct->list[rom_index_selected].texture_box;
-        txtr = &roms_list_struct->list[rom_index_selected].texture_box;
-        orig_width = &roms_list_struct->list[rom_index_selected].original_texture_box_width;
-        orig_height = &roms_list_struct->list[rom_index_selected].original_texture_box_height;
+        sub_folder = "Images/Overlays";
+        image_file_name = rom->overlay_file_name;
+        txtr = &rom->texture_overlay;
+        orig_width = &rom->original_texture_overlay_width;
+        orig_height = &rom->original_texture_overlay_height;
     }
+    game_image_texture = *txtr;
 
     if (game_image_texture == 0) {
         bool loadImage = false;
@@ -198,11 +212,10 @@ void manage_image_window(ImVec2 size,
             *last_rom_index_checked = rom_index_selected;
         }
         if (loadImage) {
-            char *act_image_ptr = is_screenshot ? roms_list_struct->list[rom_index_selected].image_file_name : roms_list_struct->list[rom_index_selected].box_file_name;
-            if (act_image_ptr != NULL) {
+            if (image_file_name != NULL) {
                 char complete_filename[FILENAME_MAX];
                 snprintf(complete_filename, sizeof(complete_filename), "%s%s/%s", app_config_struct->resource_folder_absolute_path, sub_folder,
-                        (is_screenshot ? roms_list_struct->list[rom_index_selected].image_file_name : roms_list_struct->list[rom_index_selected].box_file_name));
+                         image_file_name);
                 if (exist_file(complete_filename)) {
                     bool res = LoadTextureFromFile(complete_filename, &game_image_texture, &game_image_width, &game_image_height);
                     if (res) {

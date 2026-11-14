@@ -84,6 +84,10 @@ void free_rom_config_struct(rom_config_struct_t *rom_config) {
         free(rom_config->box_file_name);
         rom_config->box_file_name = nullptr;
     }
+    if (rom_config->overlay_file_name != nullptr) {
+        free(rom_config->overlay_file_name);
+        rom_config->overlay_file_name = nullptr;
+    }
     if (rom_config->file_name != nullptr) {
         free(rom_config->file_name);
         rom_config->file_name = nullptr;
@@ -112,6 +116,11 @@ void free_rom_config_struct(rom_config_struct_t *rom_config) {
         glDeleteTextures(1, &(rom_config->texture_box));
     }
     rom_config->texture_box = 0;
+
+    if (rom_config->texture_overlay > 0) {
+        glDeleteTextures(1, &(rom_config->texture_overlay));
+    }
+    rom_config->texture_overlay = 0;
     clear_controls(&(rom_config->controls[0]));
     clear_controls(&(rom_config->controls[1]));
     clear_controls(&(rom_config->controls_delta[0]));
@@ -225,6 +234,7 @@ static void apply_default_settings() {
     app_conf->jzintv_fullscreen = false;
     app_conf->use_external_jzintv = false;
     app_conf->mobile_use_inverted_controls = false;
+    app_conf->mobile_show_overlays = true;
     app_conf->act_player = 0;
 
     app_conf->custom_commands = new vector<string>();
@@ -329,6 +339,11 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
         act_config->box_file_name = strdup(original_config->box_file_name);
     }
 
+    act_config->overlay_file_name = nullptr;
+    if (original_config->overlay_file_name != nullptr) {
+        act_config->overlay_file_name = strdup(original_config->overlay_file_name);
+    }
+
     if (original_config->keyboard_hack_file != nullptr) {
         act_config->keyboard_hack_file = strdup(original_config->keyboard_hack_file);
     } else {
@@ -367,6 +382,7 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
     memcpy(&act_config->mobile_portrait_rect, &original_config->mobile_portrait_rect, sizeof(SDL_FRect));
     memcpy(&act_config->mobile_landscape_rect, &original_config->mobile_landscape_rect, sizeof(SDL_FRect));
     act_config->custom_layout = original_config->custom_layout;
+    act_config->show_overlay = original_config->show_overlay;
 
     act_config->crc32 = original_config->crc32;
     act_config->double_row = original_config->double_row;
@@ -375,8 +391,11 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
     act_config->original_texture_screenshot_height = original_config->original_texture_screenshot_height;
     act_config->original_texture_box_width = original_config->original_texture_box_width;
     act_config->original_texture_box_height = original_config->original_texture_box_height;
+    act_config->original_texture_overlay_width = original_config->original_texture_overlay_width;
+    act_config->original_texture_overlay_height = original_config->original_texture_overlay_height;
     act_config->texture_screenshot = original_config->texture_screenshot;
     act_config->texture_box = original_config->texture_box;
+    act_config->texture_overlay = original_config->texture_overlay;
 }
 
 void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
@@ -393,6 +412,10 @@ void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
     act_rom_config->texture_screenshot = 0;
     act_rom_config->texture_box = 0;
     act_rom_config->box_file_name = nullptr;
+    act_rom_config->original_texture_overlay_height = 0;
+    act_rom_config->original_texture_overlay_width = 0;
+    act_rom_config->texture_overlay = 0;
+    act_rom_config->overlay_file_name = nullptr;
     act_rom_config->crc32 = crc32;
     act_rom_config->game_name = nullptr;
     act_rom_config->keyboard_hack_file = nullptr;
@@ -406,6 +429,7 @@ void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
     clear_sdl_frect(&act_rom_config->mobile_landscape_rect);
     clear_sdl_frect(&act_rom_config->mobile_portrait_rect);
     act_rom_config->custom_layout = CUSTOM_LAYOUT_NONE;
+    act_rom_config->show_overlay = -1;
 
     act_rom_config->custom_commands = nullptr;
 }

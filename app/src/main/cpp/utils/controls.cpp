@@ -2723,9 +2723,12 @@ void init_effective_and_config_game_controls(int conf_index) {
     populate_pause_control();
 }
 
+static void free_overlay(); // overlay of the keypad (below)
+
 // At emulation end
 void clear_effective_and_config_game_controls() {
     do_pending_save(); // the game was closed right after a save button
+    free_overlay();
     if (app_config_struct.mobile_show_controls) {
         release_all_controls();
         on_release_controls.clear();
@@ -3293,7 +3296,119 @@ void init_controls() {
     init_files_default_map();
 }
 
+// Overlays on the keypad (Android, 2026-11-15). The overlay of the game (Images/Overlays, the Sprint card: 300 x 478 or any
+// size, scaled) is cut in 12 CELLS, one per key: the cell of a key goes half way to the next key, so with the default
+// layout (12 square keys side by side) the keypad shows the keypad part of the overlay as one picture; a moved or resized
+// key keeps its cell, stretched. The title and the borders of the card are only in the third tab of the list. Cells
+// measured on the overlays of the Sprint (keys 40-105 / 119-185 / 198-264 and 142-205 /
+// 224-287 / 308-371 / 390-453 ; cells to the middle of the gaps).
+#define OVERLAY_W 300.0f
+#define OVERLAY_H 478.0f
+static const float overlay_cell_x[4] = {33, 112, 191, 270};
+static const float overlay_cell_y[5] = {132, 214, 297, 380, 462};
+#define OVERLAY_PIECE_PREFIX "\x01overlay:" // file name of a key that shows its piece: "\x01overlay:<cell>" or ":<cell>p"
+#define OVERLAY_PRESSED_DARK 160          // color mod of a pressed piece (255 = as it is)
+static string overlay_path;               // overlay of the game being played ("" = none)
+static SDL_Surface *overlay_surface = nullptr;
+
+// Cell of a key of the keypad (row by row: 1 2 3 / 4 5 6 / 7 8 9 / CLEAR 0 ENTER), -1 if not a key of the keypad
+static int overlay_cell_of_event(const string &event) {
+    static const char *keys[12][2] = {{PD0L_KP1, PD0R_KP1}, {PD0L_KP2, PD0R_KP2}, {PD0L_KP3, PD0R_KP3},
+                                      {PD0L_KP4, PD0R_KP4}, {PD0L_KP5, PD0R_KP5}, {PD0L_KP6, PD0R_KP6},
+                                      {PD0L_KP7, PD0R_KP7}, {PD0L_KP8, PD0R_KP8}, {PD0L_KP9, PD0R_KP9},
+                                      {PD0L_KPC, PD0R_KPC}, {PD0L_KP0, PD0R_KP0}, {PD0L_KPE, PD0R_KPE}};
+    for (int i = 0; i < 12; i++) {
+        if (!event.compare(keys[i][0]) || !event.compare(keys[i][1])) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void free_overlay() {
+    if (overlay_surface != nullptr) {
+        SDL_FreeSurface(overlay_surface);
+        overlay_surface = nullptr;
+    }
+    overlay_path.clear();
+}
+
+// The piece of a key: its cell of the overlay (darker when pressed). nullptr if the overlay cannot be read.
+static SDL_Surface *overlay_piece_surface(int cell, bool pressed) {
+    if (overlay_surface == nullptr && !overlay_path.empty()) {
+        overlay_surface = load_surface_from_file(overlay_path.c_str());
+        if (overlay_surface == nullptr) {
+            Log(LOG_ERROR) << "Overlay not loaded: " << overlay_path << " (" << SDL_GetError() << ")";
+            overlay_path.clear();
+        }
+    }
+    if (overlay_surface == nullptr || cell < 0 || cell > 11) {
+        return nullptr;
+    }
+    const float sx = overlay_surface->w / OVERLAY_W;
+    const float sy = overlay_surface->h / OVERLAY_H;
+    SDL_Rect src;
+    src.x = (int) (overlay_cell_x[cell % 3] * sx + 0.5f);
+    src.y = (int) (overlay_cell_y[cell / 3] * sy + 0.5f);
+    src.w = (int) (overlay_cell_x[cell % 3 + 1] * sx + 0.5f) - src.x;
+    src.h = (int) (overlay_cell_y[cell / 3 + 1] * sy + 0.5f) - src.y;
+    SDL_Surface *piece = SDL_CreateRGBSurfaceWithFormat(0, src.w, src.h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (piece != nullptr) {
+        SDL_SetSurfaceBlendMode(overlay_surface, SDL_BLENDMODE_NONE);
+        const Uint8 mod = pressed ? OVERLAY_PRESSED_DARK : 255;
+        SDL_SetSurfaceColorMod(overlay_surface, mod, mod, mod);
+        SDL_BlitSurface(overlay_surface, &src, piece, nullptr);
+        SDL_SetSurfaceColorMod(overlay_surface, 255, 255, 255);
+    }
+    return piece;
+}
+
+// At the start of a game (Android): if the overlay of the game is shown (its option, or the global one) and its file
+// exists, the 12 keys of the keypad of the controls of the game get their piece instead of the image of the number.
+// Only the controls of the game being played change: the saves copy only their layout, never the image names.
+static void apply_overlay_to_keypad() {
+    free_overlay();
+    if (selected_rom == nullptr || is_memory_blank(selected_rom->overlay_file_name)) {
+        return;
+    }
+    const bool show = selected_rom->show_overlay == -1 ? app_config_struct.mobile_show_overlays : selected_rom->show_overlay == 1;
+    if (!show) {
+        return;
+    }
+    string path = string(app_config_struct.resource_folder_absolute_path) + "Images/Overlays/" + selected_rom->overlay_file_name;
+    if (!exist_file(path.c_str())) {
+        Log(LOG_INFO) << "Overlay not found: " << path;
+        return;
+    }
+    overlay_path = path;
+    for (int hand_index = 0; hand_index < 2; hand_index++) {
+        for (Control *c: effective_game_controls[hand_index]) {
+            const int cell = overlay_cell_of_event(c->original_event);
+            if (cell != -1) {
+                c->file_name_released = string(OVERLAY_PIECE_PREFIX) + std::to_string(cell);
+                c->file_name_pressed = string(OVERLAY_PIECE_PREFIX) + std::to_string(cell) + "p";
+            }
+        }
+    }
+    Log(LOG_INFO) << "Overlay on the keypad: " << path;
+}
+
 SDL_Texture *allocate_control_texture(const char *name, SDL_Renderer *renderer, int64_t ptr) {
+    if (startsWith(name, OVERLAY_PIECE_PREFIX)) {
+        // A piece of the overlay: no white made transparent (get_texture does it for the images of the buttons)
+        const char *n = name + strlen(OVERLAY_PIECE_PREFIX);
+        SDL_Surface *piece = overlay_piece_surface(atoi(n), n[strlen(n) - 1] == 'p');
+        if (piece == nullptr) {
+            return nullptr;
+        }
+        SDL_Texture *tx = SDL_CreateTextureFromSurface(renderer, piece);
+        SDL_FreeSurface(piece);
+        if (tx != nullptr) {
+            SDL_SetTextureBlendMode(tx, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(tx, ptr);
+        }
+        return tx;
+    }
     SDL_Texture *tx = get_texture(name, renderer, ptr);
     return tx;
 }
@@ -3565,6 +3680,9 @@ static void init_game_controls() {
     }
     convert_old_custom_layouts();
     populate_effective_game_controls(selected_rom->controls);
+#ifdef __ANDROID__
+    apply_overlay_to_keypad(); // only Android draws the keys of the keypad on screen (2026-11-15)
+#endif
     populate_configuration_controls();
     controls_window_x = window_x;
     controls_window_y = window_y;
