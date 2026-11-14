@@ -57,6 +57,9 @@ static void fake_osd(uint8_t*, uint32_t);
  *  RELEASE      -- Program name / release
  * ============================================================================
  */
+/* jzIntvImGui: title of the window of the game, written by the app before every start ("" = the one of jzintv) */
+char jzintvimgui_window_title[128] = "";
+
 static char * release(void)
 {
     static char buf[32];
@@ -379,7 +382,12 @@ reload:
         fprintf(stderr, "r = \'%s\', len = %d\n", r, (int)strlen(r));
         fprintf(stderr, "n = \'%s\', len = %d\n", n, (int)strlen(n));
         */
-        snprintf(title, 128, "jzintv %.32s : %.64s", r, n);
+        /* jzIntvImGui: the title given by the app ("jzIntvImGui 3.0.0 - <game>"), */
+        /* if any; before, "jzintv <release> : <name in the ROM header>"       */
+        if (jzintvimgui_window_title[0])
+            snprintf(title, 128, "%s", jzintvimgui_window_title);
+        else
+            snprintf(title, 128, "jzintv %.32s : %.64s", r, n);
         title[127] = 0;
         /*
         fprintf(stderr, "t = \'%s\', len = %d\n", title, (int)strlen(title));

@@ -1367,6 +1367,8 @@ bool start_emulation(int index) {
             system(external_jzintv_command.c_str());
 
         } else {
+            // Title of the window of the game (seen on the desktop): the name of the game in the list (point 14)
+            snprintf(jzintvimgui_window_title, sizeof(jzintvimgui_window_title), "jzIntvImGui %s - %s", VERSION, gameName.c_str());
             if (-10 == jzintv_entry_point(argc, argv)) {
                 ADD_POPUP("Emulation error", "Emulation error. Check console window for details");
             }

@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "2.3.7"
+#define VERSION "3.0.0"
 #define EMBEDDED_JZINTV_VERSION "jzintv-20200822-mod-8bc08d8"  // our jzintv (20200822 + mods), see jzintv-8bc08d8-src.zip
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
@@ -366,6 +366,7 @@ extern "C" {
 #include "jzintv/event/event_plat.h"
 extern unsigned int file_crc32(char *fname);
 extern int jzintv_entry_point(int argc, char *argv[]);
+extern char jzintvimgui_window_title[128]; // jzintv/jzintv.c
 extern void event_enqueue_custom(int press_status, const char *ev_name);
 }
 
