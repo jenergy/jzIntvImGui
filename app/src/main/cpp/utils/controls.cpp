@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "main.h"
 
 extern bool screen_is_portrait;
@@ -732,6 +733,28 @@ void duplicate_controls(vector<Control *> *source, vector<Control *> *destinatio
 
 void deallocate_control(Control *ptr);
 
+// Index of a vector of controls: event -> the FIRST control with that event (as get_control_by_event). Point 4 of the
+// todo list (2026-11-15): the saves went over every game (~540) and, for each of its ~90 controls, scanned a vector of
+// ~90 controls comparing strings (millions of compares: ~1 s for "save global" on Linux at -O0, ~2.5 s on Android);
+// with the index, one look up each. Same results.
+typedef std::unordered_map<string, Control *> control_index_t;
+
+static control_index_t index_controls(vector<Control *> *container) {
+    control_index_t res;
+    if (container != nullptr) {
+        res.reserve(container->size());
+        for (Control *c: *container) {
+            res.emplace(c->original_event, c); // emplace keeps the first one
+        }
+    }
+    return res;
+}
+
+static Control *find_in_index(const control_index_t &index, const string &event) {
+    auto it = index.find(event);
+    return it != index.end() ? it->second : nullptr;
+}
+
 //  Se siamo nel caso del delta (quindi con parent array device), visible a 0 non lo mettiamo mai a -1, anche se il valore coincide con il parent.
 //    Nel caso di controllo standard, se visible = 0 vuol dire che è un delta rispetto all'array device, che ha tutti i controlli standard con visible=1. Quindi come da comportamento normale, non viene messo a -1.
 //    Nel caso di un controllo NON standard invece vogliamo ricordarci che cmq non è visibile, altrimenti, combaciando con il valore visible=0 dell'array device (visto che non è standard), sparirebbe dall'ini,
@@ -744,13 +767,17 @@ void deallocate_control(Control *ptr);
 //  2026-11-11 (D1 della fase 2): un gioco col layout suo (CUSTOM_LAYOUT_OWN) ha come genitore del LAYOUT (posizione,
 //    grandezza, visible, alpha) l'array device (layout_parent): le sue scelte restano anche se coincidono con delta, e
 //    cambiare delta non lo tocca. Immagini e override_event hanno sempre come genitore l'array delta.
-static void purge_duplicate_elements(vector<Control *> *parent, vector<Control *> *destination, bool keep_univisible = true, vector<Control *> *layout_parent = nullptr) {
+// parent_index / layout_parent_index: indexes of parent / layout_parent (index_controls), when the caller has them
+static void purge_duplicate_elements(vector<Control *> *parent, vector<Control *> *destination, bool keep_univisible = true, vector<Control *> *layout_parent = nullptr,
+                                     const control_index_t *parent_index = nullptr, const control_index_t *layout_parent_index = nullptr) {
     vector<Control *>::iterator it = destination->begin();
 
     while (it != destination->end()) {
         Control *dest_control = (*it);
-        Control *parent_control = get_control_by_event(dest_control->original_event, parent);
-        Control *layout_parent_control = layout_parent != nullptr ? get_control_by_event(dest_control->original_event, layout_parent) : nullptr;
+        const string &event = dest_control->original_event;
+        Control *parent_control = parent_index != nullptr ? find_in_index(*parent_index, event) : get_control_by_event(event, parent);
+        Control *layout_parent_control = layout_parent == nullptr ? nullptr
+                : layout_parent_index != nullptr ? find_in_index(*layout_parent_index, event) : get_control_by_event(event, layout_parent);
         if (dest_control->normalize_to_delta(parent_control, keep_univisible, layout_parent_control)) {
             deallocate_control(dest_control);
             it = destination->erase(it);
@@ -2130,13 +2157,18 @@ Control *add_new_delta_default_control_by_undecoded_event(const char *event) {
     return add_new_delta_default_control(real_event.c_str(), hand_index);
 }
 
-void normalize_control_from_delta(string event, vector<Control *> container[2], int hand_index, Control *ref, Control *layout_ref = nullptr) {
-    Control *new_control = get_control_by_event(event, &(container[hand_index]));
+// index: index of container[hand_index] (index_controls), kept up to date, when the caller has it
+void normalize_control_from_delta(string event, vector<Control *> container[2], int hand_index, Control *ref, Control *layout_ref = nullptr,
+                                  control_index_t *index = nullptr) {
+    Control *new_control = index != nullptr ? find_in_index(*index, event) : get_control_by_event(event, &(container[hand_index]));
     if (new_control == nullptr) {
         new_control = add_new_control(event, &(container[hand_index]));
         copy_control(ref, new_control);
         if (layout_ref != nullptr) {
             copy_control_layout(layout_ref, new_control);
+        }
+        if (index != nullptr) {
+            index->emplace(event, new_control);
         }
     } else {
         new_control->normalize_from_delta(ref, layout_ref);
@@ -2149,11 +2181,6 @@ static vector<Control *> *get_layout_parent(rom_config_struct_t *config, int han
     return config->custom_layout == CUSTOM_LAYOUT_OWN ? &(device_default_controls[hand_index]) : nullptr;
 }
 
-static Control *get_layout_ref(rom_config_struct_t *config, string event, int hand_index) {
-    vector<Control *> *layout_parent = get_layout_parent(config, hand_index);
-    return layout_parent != nullptr ? get_control_by_event(event, layout_parent) : nullptr;
-}
-
 void normalize_controls_from_delta(int hand_index) {
     // Normalize delta from device
     for (int i = 0; i < device_default_controls[hand_index].size(); i++) {
@@ -2163,19 +2190,25 @@ void normalize_controls_from_delta(int hand_index) {
         normalize_control_from_delta(event, delta_default_controls, hand_index, device_ref);
     }
 
-    // Normalize games from delta
-    for (int j = 0; j < delta_default_controls[hand_index].size(); j++) {
-        Control *delta_ref = delta_default_controls[hand_index][j];
-        string event = delta_ref->original_event;
-        for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
-            rom_config_struct_t &roms_config = roms_configuration[i];
-            normalize_control_from_delta(event, roms_config.controls, hand_index, delta_ref, get_layout_ref(&roms_config, event, hand_index));
+    // Normalize games from delta: game by game, each with the index of its controls (point 4). Before, control by control
+    // and for each one every game: the same result, as every step changes only the controls of its own game, and the
+    // controls added to a game come in the same order (the one of delta).
+    const control_index_t device_index = index_controls(&device_default_controls[hand_index]);
+    auto normalize_game = [&](rom_config_struct_t *roms_config) {
+        control_index_t game_index = index_controls(&roms_config->controls[hand_index]);
+        const bool own_layout = get_layout_parent(roms_config, hand_index) != nullptr;
+        for (int j = 0; j < delta_default_controls[hand_index].size(); j++) {
+            Control *delta_ref = delta_default_controls[hand_index][j];
+            const string &event = delta_ref->original_event;
+            Control *layout_ref = own_layout ? find_in_index(device_index, event) : nullptr;
+            normalize_control_from_delta(event, roms_config->controls, hand_index, delta_ref, layout_ref, &game_index);
         }
-
-        for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
-            rom_config_struct_t *roms_config = &(roms_list_struct.list[i]);
-            normalize_control_from_delta(event, roms_config->controls, hand_index, delta_ref, get_layout_ref(roms_config, event, hand_index));
-        }
+    };
+    for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
+        normalize_game(&roms_configuration[i]);
+    }
+    for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
+        normalize_game(&roms_list_struct.list[i]);
     }
 }
 
@@ -2268,6 +2301,10 @@ void normalize_controls_to_delta(vector<Control *> new_delta_default_controls[2]
         purge_duplicate_elements(&(device_default_controls[hand_index]), &new_delta_default_controls[hand_index]);
     }
 
+    // Indexes made once for every game (point 4): delta and device are not changed below
+    const control_index_t delta_index = index_controls(&delta_default_controls[hand_index]);
+    const control_index_t device_index = index_controls(&device_default_controls[hand_index]);
+
     for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
         vector<Control *> *ctrls_to_purge = source_is_destination ? &(roms_configuration[i].controls[hand_index]) : &(roms_configuration[i].controls_delta[hand_index]);
         if (!source_is_destination) {
@@ -2275,7 +2312,7 @@ void normalize_controls_to_delta(vector<Control *> new_delta_default_controls[2]
             duplicate_controls(ctrls_to_copy_from, ctrls_to_purge);
         }
         vector<Control *> *ctrls_from_purge = &(delta_default_controls[hand_index]);
-        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_configuration[i], hand_index));
+        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_configuration[i], hand_index), &delta_index, &device_index);
     }
 
     for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
@@ -2285,7 +2322,7 @@ void normalize_controls_to_delta(vector<Control *> new_delta_default_controls[2]
             duplicate_controls(ctrls_to_copy_from, ctrls_to_purge);
         }
         vector<Control *> *ctrls_from_purge = &(delta_default_controls[hand_index]);
-        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_list_struct.list[i], hand_index));
+        purge_duplicate_elements(ctrls_from_purge, ctrls_to_purge, false, get_layout_parent(&roms_list_struct.list[i], hand_index), &delta_index, &device_index);
     }
 }
 
