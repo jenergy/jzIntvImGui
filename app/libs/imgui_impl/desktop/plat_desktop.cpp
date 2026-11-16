@@ -159,14 +159,19 @@ void render() {
     SDL_GL_SwapWindow(window);
 }
 
-int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
+// Linux: X11 first (through XWayland on a Wayland desktop), Wayland only if there's no X11: Wayland doesn't let a program
+// place its window, so after a game the window couldn't come back where it was (SDL3 under sdl2-compat prefers
+// Wayland). SDL_VIDEODRIVER in the environment still wins (e.g. SDL_VIDEODRIVER=wayland). SDL_Quit() forgets the hint:
+// it is given again before every SDL_Init(): the window of the app, and the one of a game started from the command line
+// (point 3 of the todo list; a game started from the list runs before the SDL_Quit() of the app).
+void prefer_x11_video_driver() {
 #ifdef __linux__
-    // X11 first (through XWayland on a Wayland desktop), Wayland only if there's no X11: Wayland doesn't let a program
-    // place its window, so after a game the window couldn't come back where it was (SDL3 under sdl2-compat prefers
-    // Wayland). SDL_VIDEODRIVER in the environment still wins (e.g. SDL_VIDEODRIVER=wayland). SDL_Quit() forgets the
-    // hint: it is given again before every SDL_Init(), the game's window too (jzintv runs before SDL_Quit()).
     SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland");
 #endif
+}
+
+int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
+    prefer_x11_video_driver();
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
     const char *video_driver = SDL_GetCurrentVideoDriver();
     Log(LOG_INFO) << "Creating SDL_Window (video driver " << (video_driver != NULL ? video_driver : "none") << ")";

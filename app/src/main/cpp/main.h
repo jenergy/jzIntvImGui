@@ -422,6 +422,9 @@ extern void manage_key_pressed_config();
 
 // Platform dependent
 extern int setup_window(int desired_w, int desired_h, bool maximized, char *title);
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
+extern void prefer_x11_video_driver();
+#endif
 extern void new_frame();
 extern void get_window_size(int *w, int *h);
 extern void render();
@@ -498,6 +501,7 @@ extern char *normalize_path(const char *path, bool is_directory);
 extern void create_folder(string folder);
 extern char *get_absolute_path(const char *original_root_path, const char *append_path, bool is_path_free, int *result);
 extern bool exist_file(const char *fileName);
+extern bool is_absolute_path(const char *path);
 extern bool exist_folder(string pathname);
 extern char *get_file_name(string pathname);
 extern bool copy_file(string source, string destination);

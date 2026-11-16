@@ -16,6 +16,19 @@ bool exist_file(const char *fileName) {
     return infile.good();
 }
 
+// "/..." (on Windows also "C:..." and "\..."): a full path, not a name relative to a folder
+bool is_absolute_path(const char *path) {
+    if (path == nullptr) {
+        return false;
+    }
+#ifdef WIN32
+    if ((isalpha((unsigned char) path[0]) && path[1] == ':') || path[0] == '\\') {
+        return true;
+    }
+#endif
+    return path[0] == '/';
+}
+
 bool exist_folder(string pathname) {
     char *realPathname = normalize_path(pathname.c_str(), false); // stat fails if there's a final slash
     bool res = false;

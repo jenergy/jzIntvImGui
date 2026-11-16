@@ -932,7 +932,8 @@ static void add_jzintv_command(vector<string> *commands_list, const char* option
 
 static bool check_file_presence(const char *main_message, char *fileName) {
     std::stringstream file;
-    file << app_config_struct.roms_folder_absolute_path << fileName;
+    // A name in the roms folder, or a full path (a game started from the command line, point 3 of the todo list)
+    file << (is_absolute_path(fileName) ? "" : app_config_struct.roms_folder_absolute_path) << fileName;
     if (!exist_file(file.str().c_str())) {
         ADD_POPUP(main_message, main_message << ":\n" << fileName << "\n\n");
         return false;
@@ -1037,7 +1038,10 @@ extern "C" void manage_screenshot_file(char *filename) {
     if (exist_file(filename)) {
         vector<string> prefixes;
 
-        string prefix_file = remove_file_extension(roms_list_struct.list[gui_util_str.rom_index_selected].file_name);
+        // Only the name of the file: a game started from the command line has a full path (point 3 of the todo list)
+        char *rom_file_name = get_file_name(roms_list_struct.list[gui_util_str.rom_index_selected].file_name);
+        string prefix_file = remove_file_extension(rom_file_name);
+        free(rom_file_name);
         prefixes.push_back(prefix_file);
 
         int index = find_roms_config_index(gui_util_str.rom_index_selected);
@@ -1144,14 +1148,15 @@ bool start_emulation(int index) {
         ADD_JZINTV_COMMAND(&commands, "--fullscreen", false, "", false);
     }
 
+    // The ROM: in the roms folder, or anywhere for a game started from the command line (get_rom_path())
     if (app_config_struct.use_external_jzintv) {
 #ifdef WIN32
-        ADD_JZINTV_COMMAND(&commands, "", false, app_config_struct.roms_folder_absolute_path << roms_list_struct.list[index].file_name, true);
+        ADD_JZINTV_COMMAND(&commands, "", false, get_rom_path(index), true);
 #else
-        ADD_JZINTV_COMMAND(&commands, "", false,app_config_struct.roms_folder_absolute_path << "\"" << roms_list_struct.list[index].file_name << "\"", true);
+        ADD_JZINTV_COMMAND(&commands, "", false, "\"" << get_rom_path(index) << "\"", true);
 #endif
     } else {
-        ADD_JZINTV_COMMAND(&commands, "", false, app_config_struct.roms_folder_absolute_path << roms_list_struct.list[index].file_name, true);
+        ADD_JZINTV_COMMAND(&commands, "", false, get_rom_path(index), true);
     }
 
     bool ecs_tape_auto = roms_list_struct.list[index].ecs_tape_name_auto;
@@ -1820,6 +1825,111 @@ void free_all() {
     clear_events();
 }
 
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
+// Errors of a game started from the command line: on the standard error and in a message box (there is no window of the
+// app, and on Windows maybe no console)
+static void command_line_error(const string &title, const string &text) {
+    std::cerr << title << ": " << text << std::endl;
+    // On Linux (SDL3 under sdl2-compat) LeakSanitizer sees a few hundred bytes of the message box never freed inside SDL3,
+    // as long as the text: not freed by SDL_Quit() either (tried); once, just before the app ends
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr);
+}
+
+// The full path of an existing file (malloc), or NULL
+static char *full_path_of_file(const char *path) {
+#ifdef WIN32
+    char *full_path = _fullpath(nullptr, path, 0);
+#else
+    char *full_path = realpath(path, nullptr);
+#endif
+    struct stat file_info;
+    if (full_path != nullptr && (stat(full_path, &file_info) != 0 || !S_ISREG(file_info.st_mode))) {
+        free(full_path);
+        full_path = nullptr;
+    }
+    return full_path;
+}
+
+// "jzIntvImGui "<ROM file>"" (point 3 of the todo list, Linux and Windows): the game starts at once, as with jzintv, and the
+// app ends with it, without the list of the games. As jzintv does with its ROM path, the file is looked for as written
+// (full path, or relative to the current folder), then in the roms folder of the ini ("jzIntvImGui "Frank_The_Grower.bin"").
+// The ROM can be anywhere (a .cfg next to a .bin is read as usual): its settings are the ones of the database for the same
+// CRC32, as for the game in the list, else the global ones; the BIOS files are the ones of the roms folder, as for every
+// game. The ini is read and never written. Returns the exit code: 0, or 1 when the game could not start (or ended with an
+// emulation error).
+static int start_game_from_command_line(const char *arg) {
+    char *full_path = full_path_of_file(arg);
+    if (full_path == nullptr && !is_absolute_path(arg)) {
+        full_path = full_path_of_file((string(app_config_struct.roms_folder_absolute_path) + arg).c_str());
+    }
+    if (full_path == nullptr) {
+        command_line_error("Rom not found", string("Cannot find the game:\n") + arg + "\n\n(not even in the roms folder " +
+                                            app_config_struct.roms_folder_absolute_path + ")");
+        return 1;
+    }
+    const uint32_t crc32 = file_crc32(full_path);
+    if (crc32 == 0) {
+        command_line_error("Rom not valid", string("Cannot read the game:\n") + full_path);
+        free(full_path);
+        return 1;
+    }
+
+    // The list of the games as the GUI makes it, with the games of the database not in the roms folder too; nothing is
+    // drawn (show_loading: no loading screen, there is no window)
+    gui_util_str.show_loading = true;
+    roms_list_struct = roms_list_struct_t{};
+    roms_list_struct.folder = strdup(app_config_struct.roms_folder_absolute_path);
+    load_roms(&app_config_struct, &roms_list_struct, roms_configuration, false);
+
+    int index = -1;
+    for (int i = 0; i < (int) roms_list_struct.list.size(); i++) {
+        if (roms_list_struct.list[i].crc32 == crc32) {
+            index = i;
+            break;
+        }
+    }
+    if (index == -1) {
+        // Not in the database nor in the roms folder: the global settings, the name of the file as name (as in the list)
+        rom_config_struct_t config;
+        reset_rom_config(&config, crc32);
+        config.controls[0].clear();
+        config.controls[1].clear();
+        config.controls_delta[0].clear();
+        config.controls_delta[1].clear();
+        config.game_name = get_file_name(full_path);
+        config.available_status = ROM_AVAILABLE_STATUS_UNKNOWN;
+        roms_list_struct.list.push_back(config);
+        roms_list_struct.total_roms_num++;
+        index = (int) roms_list_struct.list.size() - 1;
+    }
+    // The file given, wherever it is (NULL before for a game of the database not in the roms folder)
+    free(roms_list_struct.list[index].file_name);
+    roms_list_struct.list[index].file_name = full_path;
+    gui_util_str.rom_index_selected = index;
+    selected_rom = &(roms_list_struct.list[index]);
+    Log(LOG_INFO) << "Game from the command line: " << full_path << " (" << roms_list_struct.list[index].game_name << ")";
+
+    // As a game started from the list (main_window.cpp, START_GAME_EVENT), without the window of the app
+    prefer_x11_video_driver();
+    window_x = 0;
+    window_y = 0;
+    init_jzintv_screen_references();
+    const bool started = start_emulation(index);
+    resume_game_ended();
+    reset_mappings();
+    if (popup != nullptr) {
+        string text;
+        for (const string &message : popup->messages) {
+            text.append(message).append("\n");
+        }
+        command_line_error(popup->title, text);
+        free_popup();
+        return 1;
+    }
+    return started ? 0 : 1;
+}
+#endif
+
 int main(int argc, char **argv) {
     init_platform(argc, argv);
     init_controls();
@@ -1829,6 +1939,27 @@ int main(int argc, char **argv) {
         normalize_default_controls();
     }
     normalize_events();
+
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
+    // A game from the command line (point 3 of the todo list): no list, the app ends with the game
+    if (argc > 1) {
+        int res;
+        if (argc == 2 && argv[1][0] != '-') {
+            res = start_game_from_command_line(argv[1]);
+        } else {
+            const bool help = argc == 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"));
+            std::cout << "Usage: jzIntvImGui [\"ROM file\"]\n"
+                         "  without arguments: the list of the games\n"
+                         "  with a ROM file: that game at once, with its settings of the list (the app ends with the game);\n"
+                         "  the file as written (full path, or relative to the current folder), else in the roms folder,\n"
+                         "  e.g. jzIntvImGui \"Frank_The_Grower.bin\""
+                      << std::endl;
+            res = help ? 0 : 1;
+        }
+        free_all();
+        return res;
+    }
+#endif
 
     // Start all
     start_gui();

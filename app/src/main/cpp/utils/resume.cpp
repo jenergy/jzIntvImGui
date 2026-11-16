@@ -22,8 +22,14 @@ static string get_note_path() {
     return get_saves_folder() + "/" + INTERRUPTED_GAME_NOTE;
 }
 
+// The ROM of the game "index": its file in the roms folder, or a full path already (a game started from the command
+// line, point 3 of the todo list)
 string get_rom_path(int index) {
-    return string(app_config_struct.roms_folder_absolute_path) + roms_list_struct.list[index].file_name;
+    const char *file_name = roms_list_struct.list[index].file_name;
+    if (is_absolute_path(file_name)) {
+        return file_name;
+    }
+    return string(app_config_struct.roms_folder_absolute_path) + file_name;
 }
 
 static bool read_note(string *rom_path, string *state_path) {
