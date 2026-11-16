@@ -20,7 +20,7 @@ fi
 
 $PODMAN run --rm --network none -v "$REPO:/project" -w /project "$IMAGE" bash -c "
     cmake -S app/src/main/cpp -B $OUT -DCMAKE_TOOLCHAIN_FILE=\$DEVKITPRO/cmake/Switch.cmake \
-          -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 &&
+          -DCMAKE_BUILD_TYPE=Release &&
     cmake --build $OUT -j\$(nproc)
 " 2>&1 | tee "$REPO/$OUT/build.log"
 ls -l "$REPO/$OUT/jzIntvImGui.nro"
