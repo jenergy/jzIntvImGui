@@ -305,7 +305,7 @@ static void show_info_and_thanks() {
     ImGui::TextWrapped("%s\n", "");
 
     string igfdTitle = "ImGuiFileDialog (V. ";
-    igfdTitle.append(IGFD_VERSION[0] == 'v' ? IGFD_VERSION + 1 : IGFD_VERSION); // "v0.6.8" -> "0.6.8"
+    igfdTitle.append(IGFD_VERSION[0] == 'v' ? &IGFD_VERSION[1] : IGFD_VERSION); // "v0.6.8" -> "0.6.8"
     igfdTitle.append(")");
     add_section_info_thanks(igfdTitle, "File and folder dialogs for Dear ImGui, by Aiekick.", IMGUI_FILE_DIALOG_URL, false, 5);
     ImGui::TextWrapped("%s\n", "");
