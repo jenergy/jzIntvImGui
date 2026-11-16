@@ -7,6 +7,7 @@
 #include "imgui_impl_opengl3.h"
 #include "jni.h"
 #include <unistd.h>
+#include <atomic>
 
 // Official Dear ImGui backends (1.93), like on the desktop: platform = SDL2, renderer = OpenGL3 with an
 // OpenGL ES 3.0 context. Before: the ES2/ES3 backends of github.com/sfalexrog/Imgui_Android (2019).
@@ -196,6 +197,59 @@ extern "C" JNIEXPORT jstring
 JNICALL Java_com_jzintvimgui_MainActivity_setClosedSoftKeyboard(JNIEnv *env, jobject obj) {
     wait_for_click_to_reopen_keyb = true;
     return NULL;
+}
+
+// Edges of the screen in the window, side by side (left, top, right, bottom; point 9 of the todo list): safe insets of
+// the camera hole and largest radius of the rounded corners. Written by the UI thread of Java
+// (MainActivity.handleScreenEdgesHook()), read by the GUI to stay out of them (get_gap_pixels())
+static std::atomic<int> screen_hole[4] = {{0}, {0}, {0}, {0}};
+static std::atomic<int> screen_corner[4] = {{0}, {0}, {0}, {0}};
+// Where the hole is along the top edge: from x to x (-1 if there is none there)
+static std::atomic<int> screen_hole_top_span[2] = {{-1}, {-1}};
+// One more at every change, after the new values: whoever uses them remembers the version it used and reads them again
+// only when it changes (a read of one number at every frame, as for the size of the window)
+static std::atomic<int> screen_edges_version{0};
+
+extern "C" JNIEXPORT jstring
+JNICALL Java_com_jzintvimgui_MainActivity_setScreenEdges(JNIEnv *env, jobject obj, jint hole_left, jint hole_top, jint hole_right,
+                                                        jint hole_bottom, jint corner_left, jint corner_top, jint corner_right,
+                                                        jint corner_bottom, jint hole_top_from, jint hole_top_to) {
+    const int hole[4] = {hole_left, hole_top, hole_right, hole_bottom};
+    const int corner[4] = {corner_left, corner_top, corner_right, corner_bottom};
+    const int span[2] = {hole_top_from, hole_top_to};
+    bool changed = false;
+    for (int i = 0; i < 4; i++) {
+        changed |= screen_hole[i] != hole[i] || screen_corner[i] != corner[i];
+        screen_hole[i] = hole[i];
+        screen_corner[i] = corner[i];
+    }
+    for (int i = 0; i < 2; i++) {
+        changed |= screen_hole_top_span[i] != span[i];
+        screen_hole_top_span[i] = span[i];
+    }
+    if (changed) {
+        screen_edges_version++;
+        Log(LOG_INFO) << "Screen edges (left, top, right, bottom): camera hole " << hole[0] << ", " << hole[1] << ", " << hole[2]
+                      << ", " << hole[3] << " (on the top edge from " << span[0] << " to " << span[1] << ") ; rounded corners "
+                      << corner[0] << ", " << corner[1] << ", " << corner[2] << ", " << corner[3];
+    }
+    return NULL;
+}
+
+int get_screen_edges_version() {
+    return screen_edges_version;
+}
+
+void get_screen_edges(int hole[4], int corner[4]) {
+    for (int i = 0; i < 4; i++) {
+        hole[i] = screen_hole[i];
+        corner[i] = screen_corner[i];
+    }
+}
+
+void get_hole_top_span(int span[2]) {
+    span[0] = screen_hole_top_span[0];
+    span[1] = screen_hole_top_span[1];
 }
 
 extern "C" JNIEXPORT jstring

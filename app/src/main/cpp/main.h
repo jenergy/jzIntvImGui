@@ -438,6 +438,10 @@ extern "C" void set_window(SDL_Window * w);
 #ifdef __ANDROID__
 extern char *get_internal_sd_path();
 extern char *get_external_sd_path();
+extern void get_screen_edges(int hole[4], int corner[4]);
+extern void get_hole_top_span(int span[2]);
+extern int get_screen_edges_version();
+extern void place_switch_mode_control();
 #endif
 extern void openUrl(string url);
 extern int get_default_font_size();

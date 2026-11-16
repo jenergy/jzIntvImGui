@@ -1600,13 +1600,21 @@ void get_gap_pixels(int *l, int *r, int *t, int *b) {
     int top_gap_pixels = 0;
     int bottom_gap_pixels = 0;
     if (app_config_struct.mobile_mode) {
+        // The app draws on the whole screen (point 9 of the todo list): the GUI stays out of the band of the camera hole
+        // (added to the gap of the options, as when Android left that band out) and of the rounded corners, on the sides it
+        // already moves away from (top and bottom in portrait, left and right in landscape). Index: left, top, right, bottom
+        int hole[4] = {0, 0, 0, 0};
+        int corner[4] = {0, 0, 0, 0};
+#ifdef __ANDROID__
+        get_screen_edges(hole, corner);
+#endif
         if (gui_util_str.portrait) {
-            top_gap_pixels = get_pixel_percentage(gui_util_str.act_window_height, app_config_struct.mobile_portrait_top_gap_percentage);
-            bottom_gap_pixels = get_pixel_percentage(gui_util_str.act_window_height, app_config_struct.mobile_portrait_bottom_gap_percentage);
+            top_gap_pixels = max(get_pixel_percentage(gui_util_str.act_window_height, app_config_struct.mobile_portrait_top_gap_percentage) + hole[1], corner[1]);
+            bottom_gap_pixels = max(get_pixel_percentage(gui_util_str.act_window_height, app_config_struct.mobile_portrait_bottom_gap_percentage) + hole[3], corner[3]);
             gui_util_str.left_gap_pixels = 0;
         } else {
-            left_gap_pixels = get_pixel_percentage(gui_util_str.act_window_width, app_config_struct.mobile_landscape_left_gap_percentage);
-            right_gap_pixels = get_pixel_percentage(gui_util_str.act_window_width, app_config_struct.mobile_landscape_right_gap_percentage);
+            left_gap_pixels = max(get_pixel_percentage(gui_util_str.act_window_width, app_config_struct.mobile_landscape_left_gap_percentage) + hole[0], corner[0]);
+            right_gap_pixels = max(get_pixel_percentage(gui_util_str.act_window_width, app_config_struct.mobile_landscape_right_gap_percentage) + hole[2], corner[2]);
             gui_util_str.left_gap_pixels = left_gap_pixels;
         }
     }

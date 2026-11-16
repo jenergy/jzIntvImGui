@@ -20,8 +20,11 @@ import android.os.Environment;
 import android.os.Handler;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.DisplayCutout;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
@@ -225,9 +228,62 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         }, 500);
     }
 
+    // The app draws on the whole screen (forceFullScreen()), but the GUI stays out of the band of the camera hole and of
+    // the rounded corners (point 9 of the todo list): the safe insets of the hole (Android 9+) and the radius of the corners
+    // (Android 12+), side by side as the layout of SDL gets them, go to the native code. Android sends them again at every
+    // rotation, also by 180 degrees, when the size of the window does not change. Also where the hole is along the top
+    // edge (from x to x, -1 if there is none there): the gear of the configuration stays beside it (point 9)
+    private void handleScreenEdgesHook() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || mLayout == null) {
+            return;
+        }
+        mLayout.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int[] hole = {0, 0, 0, 0};
+                int holeTopFrom = -1;
+                int holeTopTo = -1;
+                DisplayCutout cutout = insets.getDisplayCutout();
+                if (cutout != null) {
+                    hole = new int[]{cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(), cutout.getSafeInsetRight(),
+                            cutout.getSafeInsetBottom()};
+                    for (Rect r : cutout.getBoundingRects()) {
+                        if (!r.isEmpty() && r.top <= 0) {
+                            holeTopFrom = holeTopFrom < 0 ? r.left : Math.min(holeTopFrom, r.left);
+                            holeTopTo = Math.max(holeTopTo, r.right);
+                        }
+                    }
+                }
+                int[] corner = {0, 0, 0, 0};
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    corner = getCornerRadiusBySide(insets);
+                }
+                setScreenEdges(hole[0], hole[1], hole[2], hole[3], corner[0], corner[1], corner[2], corner[3], holeTopFrom,
+                        holeTopTo);
+                return v.onApplyWindowInsets(insets);
+            }
+        });
+    }
+
+    // Largest radius of the rounded corners of each side: left, top, right, bottom (Android 12+)
+    private static int[] getCornerRadiusBySide(WindowInsets insets) {
+        int topLeft = getCornerRadius(insets, RoundedCorner.POSITION_TOP_LEFT);
+        int topRight = getCornerRadius(insets, RoundedCorner.POSITION_TOP_RIGHT);
+        int bottomRight = getCornerRadius(insets, RoundedCorner.POSITION_BOTTOM_RIGHT);
+        int bottomLeft = getCornerRadius(insets, RoundedCorner.POSITION_BOTTOM_LEFT);
+        return new int[]{Math.max(topLeft, bottomLeft), Math.max(topLeft, topRight), Math.max(topRight, bottomRight),
+                Math.max(bottomLeft, bottomRight)};
+    }
+
+    private static int getCornerRadius(WindowInsets insets, int position) {
+        RoundedCorner corner = insets.getRoundedCorner(position);
+        return corner == null ? 0 : corner.getRadius();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        handleScreenEdgesHook();
         handleSoftKeyboardHook();
         handleTickHookLong();
         handleTickHookShort();
@@ -712,12 +768,18 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     }
 
     public String forceFullScreen() {
-        int flags = View.INVISIBLE;
+        // The LAYOUT_ flags are the ones of the full screen of SDL (SDLActivity, COMMAND_CHANGE_WINDOW_STYLE): the app draws
+        // on the whole screen, also in the band of the camera hole (point 9 of the todo list: without them Android left that
+        // band out and the game screen was not centered on the screen). The GUI stays out of it: handleScreenEdgesHook().
+        // Also with the soft keyboard open: the navigation bar then goes over the GUI, but nothing moves (if the GUI moved,
+        // the text field would move and the SDL2 backend of Dear ImGui would open the keyboard again, even after "back")
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.INVISIBLE;                             // Nasconde status bar
         if (!isKeyboardShowing) {
-            flags = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |   // Nasconde navigation bar
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |  // Nasconde automaticamente navigation bar
-                    View.INVISIBLE;                         // Nasconde status bar
-
+            flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |  // Nasconde navigation bar
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;   // Nasconde automaticamente navigation bar
         }
         getWindow().getDecorView().setSystemUiVisibility(flags);
         return "";
@@ -779,4 +841,8 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     public native String enableTextInputForPhysicalKeyboard();
 
     public native String disableTextInputForPhysicalKeyboard();
+
+    public native String setScreenEdges(int holeLeft, int holeTop, int holeRight, int holeBottom,
+                                        int cornerLeft, int cornerTop, int cornerRight, int cornerBottom,
+                                        int holeTopFrom, int holeTopTo);
 }

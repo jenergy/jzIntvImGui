@@ -24,6 +24,10 @@ bool manage_show_saved_global = false;
 Uint32 saved_start_ticks;
 #define TOASTER_HOLD_MS 1500 // "saved" toaster fully visible
 #define TOASTER_FADE_MS 500  // then it fades
+#define SWITCH_MODE_PORTRAIT_X 90.0f // default position (%) of the gear of the configuration
+#define SWITCH_MODE_PORTRAIT_Y 0.5f
+#define SWITCH_MODE_LANDSCAPE_X 92.0f
+#define SWITCH_MODE_LANDSCAPE_Y 1.0f
 int act_configuration_control_index;
 int first_valid_configuration_control_index;
 int last_control_index;
@@ -1214,8 +1218,9 @@ void Control::set_default_position_and_size(int hand_index) {
         compute_position_and_size(&portrait_frect, 2, 1, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 2, 1, false, true, hand_index, false);
     } else if (!original_event.compare(DISC_KEY)) {
-        compute_position_and_size(&portrait_frect, 0, 3, false, false, hand_index, true, true);
-        compute_position_and_size(&landscape_frect, 0, 3, false, false, hand_index, false, true);
+        // Rows 4-9: one free row below SAVE and LOAD (row 2), the bottom aligned with the keypad (2026-11-17)
+        compute_position_and_size(&portrait_frect, 0, 4, false, false, hand_index, true, true);
+        compute_position_and_size(&landscape_frect, 0, 4, false, false, hand_index, false, true);
     } else if (!original_event.compare(CONFIGURATION_PREV)) {
         portrait_frect.w = get_portrait_width(w_controls_portrait_disc_size);
         portrait_frect.h = portrait_frect.w * window_ratio_portrait;
@@ -1335,12 +1340,12 @@ void Control::set_default_position_and_size(int hand_index) {
     } else if (!original_event.compare(CONFIGURATION_SWITCH_MODE)) {
         portrait_frect.w = 9;
         portrait_frect.h = portrait_frect.w * window_ratio_portrait;
-        portrait_frect.x = 90;
-        portrait_frect.y = 0.5;
+        portrait_frect.x = SWITCH_MODE_PORTRAIT_X;
+        portrait_frect.y = SWITCH_MODE_PORTRAIT_Y;
         landscape_frect.h = 9;
         landscape_frect.w = landscape_frect.h / window_ratio_landscape;
-        landscape_frect.y = 1;
-        landscape_frect.x = 92;
+        landscape_frect.y = SWITCH_MODE_LANDSCAPE_Y;
+        landscape_frect.x = SWITCH_MODE_LANDSCAPE_X;
         // ECS
     } else if (startsWith(original_event.c_str(), "KEYB")) {
         alpha_portrait = 255 - app_config_struct.mobile_ecs_portrait_alpha;
@@ -3906,11 +3911,46 @@ static void init_game_controls() {
 #endif
     start_preload_images(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
     populate_configuration_controls();
+#ifdef __ANDROID__
+    place_switch_mode_control();
+#endif
     controls_window_x = window_x;
     controls_window_y = window_y;
     finished_controls_init = true;
     Log(LOG_INFO) << "Controls made for the window " << window_x << "x" << window_y;
 }
+
+#ifdef __ANDROID__
+// The app draws on the whole screen (point 9 of the todo list): the gear of the configuration stays at the top, out of
+// the area of the game, moved to the left out of the rounded corner when it is nearer to the right edge than the radius
+// (in portrait), and down below the band of the camera hole only when the hole is just there along the top edge. Done
+// when the controls are made and then only when the window or the edges of the screen change (check_screen_change():
+// the band and the corners change side with the rotation, also by 180 degrees)
+void place_switch_mode_control() {
+    Control *c = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
+    if (c == nullptr || window_x <= 0 || window_y <= 0) {
+        return;
+    }
+    int hole[4];
+    int corner[4];
+    int hole_top_span[2];
+    get_screen_edges(hole, corner);
+    get_hole_top_span(hole_top_span);
+    SDL_FRect *frect = c->get_control_frect();
+    frect->x = screen_is_portrait ? SWITCH_MODE_PORTRAIT_X : SWITCH_MODE_LANDSCAPE_X;
+    frect->y = screen_is_portrait ? SWITCH_MODE_PORTRAIT_Y : SWITCH_MODE_LANDSCAPE_Y;
+    const float right_limit = (float) (window_x - corner[1]);
+    const float right_pixels = (frect->x + frect->w) * window_x / 100;
+    if (right_pixels > right_limit) {
+        frect->x -= 100.0f * (right_pixels - right_limit) / window_x;
+    }
+    const float from_pixels = frect->x * window_x / 100;
+    const float to_pixels = (frect->x + frect->w) * window_x / 100;
+    if (hole_top_span[0] >= 0 && hole_top_span[0] < to_pixels && hole_top_span[1] > from_pixels) {
+        frect->y += 100.0f * hole[1] / window_y;
+    }
+}
+#endif
 
 extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
     if (pending_save != 0 && onscreen_frames != pending_save_frame) {

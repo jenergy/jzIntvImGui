@@ -394,6 +394,13 @@ static void force_scroll(int rom_index, float scrollOffset) {
     window->ScrollTarget.y = dest;
 }
 
+#ifdef __ANDROID__
+// Version of the edges of the screen used by the margins of the list: they change also without a change of size (the
+// band of the camera hole and the rounded corners go to the other side when the device turns by 180 degrees, point 9
+// of the todo list)
+static int list_edges_version = 0;
+#endif
+
 static void update_clean_data() {
     app_config_struct.window_width = gui_util_str.act_window_width;
     app_config_struct.window_height = gui_util_str.act_window_height;
@@ -403,9 +410,13 @@ static void update_clean_data() {
 static bool manage_window_size_changes() {
     bool mouse_released = false;
     bool res = false;
+    bool edges_changed = false;
+#ifdef __ANDROID__
+    edges_changed = get_screen_edges_version() != list_edges_version;
+#endif
 
     if (app_config_struct.window_width != gui_util_str.act_window_width ||
-        app_config_struct.window_height != gui_util_str.act_window_height) {
+        app_config_struct.window_height != gui_util_str.act_window_height || edges_changed) {
 
         mouse_released = !custom_is_dragging();
     }
@@ -1089,6 +1100,9 @@ static void draw_window() {
         int right_gap_pixels = 0;
         int top_gap_pixels = 0;
         int bottom_gap_pixels = 0;
+#ifdef __ANDROID__
+        list_edges_version = get_screen_edges_version(); // before the edges are read: a change after it is not lost
+#endif
         get_gap_pixels(&left_gap_pixels, &right_gap_pixels, &top_gap_pixels, &bottom_gap_pixels);
 
         if (app_config_struct.mobile_mode) {

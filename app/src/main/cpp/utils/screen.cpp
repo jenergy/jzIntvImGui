@@ -197,7 +197,18 @@ extern "C" void check_screen_change() {
     int x;
     int y;
     get_window_size(&x, &y);
-    if (window_x != x || window_y != y) {
+    const bool changed = window_x != x || window_y != y;
+    if (changed) {
         update_screen_size();
     }
+#ifdef __ANDROID__
+    // The app draws on the whole screen (point 9 of the todo list): the gear of the configuration is placed again when
+    // the window changes or Android sends new edges of the screen (also after a rotation by 180 degrees)
+    static int placed_edges_version = -1;
+    const int edges_version = get_screen_edges_version();
+    if (changed || edges_version != placed_edges_version) {
+        placed_edges_version = edges_version;
+        place_switch_mode_control();
+    }
+#endif
 }
