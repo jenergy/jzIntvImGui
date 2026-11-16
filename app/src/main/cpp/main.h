@@ -367,6 +367,8 @@ extern "C" {
 extern unsigned int file_crc32(char *fname);
 extern int jzintv_entry_point(int argc, char *argv[]);
 extern char jzintvimgui_window_title[128]; // jzintv/jzintv.c
+extern int jzintvimgui_resume_state;       // jzintv/jzintv.c
+extern void jzintv_request_autosave(void);
 extern void event_enqueue_custom(int press_status, const char *ev_name);
 }
 
@@ -395,6 +397,15 @@ extern bool start_emulation(int index);
 extern void update_roms_list();
 extern int get_pixel_percentage(int whole, double perc);
 extern void get_gap_pixels(int *l, int *r, int *t, int *b);
+
+// Resuming the game that Android closed in background (utils/resume.cpp)
+extern string get_saves_folder();
+extern string get_rom_path(int index);
+extern bool get_interrupted_game(string *rom_path);
+extern void forget_interrupted_game();
+extern void resume_interrupted_game();
+extern void resume_game_starting(int index);
+extern void resume_game_ended();
 
 // Main window
 extern void manage_key_pressed_main(bool any_popup_visible);
@@ -563,6 +574,7 @@ extern void throw_by_stream(std::basic_ostream<char, std::char_traits<char>> &os
 
 // Popup
 extern void add_popup_by_stream(const char *title, std::basic_ostream<char, std::char_traits<char>> &ostream);
+extern bool add_question_popup(const char *title, const char *message, void (*on_answer)(bool yes));
 
 // Events
 extern bool manage_pause;

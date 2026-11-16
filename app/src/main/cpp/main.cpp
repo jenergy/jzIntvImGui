@@ -1288,15 +1288,14 @@ bool start_emulation(int index) {
         // Save states (F2/F3, SAVE/LOAD buttons): resources/Saves/<CRC32 of the ROM>.sav on every platform (next to
         // the ROM, as jzintv does by default, the folder may not be writable, e.g. an Android SD card)
         {
-            ostringstream oss_folder;
-            oss_folder << app_config_struct.resource_folder_absolute_path << "Saves";
-            create_folder(oss_folder.str());
+            const string saves_folder = get_saves_folder();
+            create_folder(saves_folder);
 #ifdef WIN32
-            _putenv_s("JZINTV_SAVEDIR", oss_folder.str().c_str());
+            _putenv_s("JZINTV_SAVEDIR", saves_folder.c_str());
 #else
-            setenv("JZINTV_SAVEDIR", oss_folder.str().c_str(), 1);
+            setenv("JZINTV_SAVEDIR", saves_folder.c_str(), 1);
 #endif
-            Log(LOG_INFO) << "Save states folder:" << oss_folder.str();
+            Log(LOG_INFO) << "Save states folder:" << saves_folder;
         }
 
         char *resolution_arg = get_forced_resolution_argument();
@@ -1369,6 +1368,7 @@ bool start_emulation(int index) {
         } else {
             // Title of the window of the game (seen on the desktop): the name of the game in the list (point 14)
             snprintf(jzintvimgui_window_title, sizeof(jzintvimgui_window_title), "jzIntvImGui %s - %s", VERSION, gameName.c_str());
+            resume_game_starting(index);
             if (-10 == jzintv_entry_point(argc, argv)) {
                 ADD_POPUP("Emulation error", "Emulation error. Check console window for details");
             }

@@ -21,3 +21,13 @@ void add_popup_by_stream(const char *title, std::basic_ostream<char, std::char_t
         popup->messages.insert(ss.str().c_str());
     }
 }
+
+// A question (buttons Yes and No): only when no other popup is open, whose messages it would get
+bool add_question_popup(const char *title, const char *message, void (*on_answer)(bool yes)) {
+    if (popup != NULL) {
+        return false;
+    }
+    popup = new Popup(title, message);
+    popup->on_answer = on_answer;
+    return true;
+}

@@ -50,6 +50,7 @@ extern bool consume_special_event(int map, SDL_Event *event);
 extern bool check_pause_event(SDL_Event *event, const event_num_t event_num[2],
                               bool may_combo);
 extern int  get_current_map(evt_pvt_t *const pvt);
+extern int  jzintv_autosave_pending(void);    /* jzintv.c */
 
 /* The event core of the running game (NULL when no game is running), so   */
 /* the GUI can queue events into it.                                        */
@@ -174,7 +175,12 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
     /*  Now, process all pending events.                                    */
     /* -------------------------------------------------------------------- */
     getWiiJoyEvents();
-    while (event_queue_has_room(evt_pvt, 4) && SDL_PollEvent(&event))
+    /* jzIntvImGui: while the automatic save of an app going in background  */
+    /* is pending (jzintv.c), the events stay in the SDL queue: on Android  */
+    /* SDL stops this thread only after SDL_APP_DIDENTERBACKGROUND has been */
+    /* read, so the main loop saves first.                                  */
+    while (event_queue_has_room(evt_pvt, 4) && !jzintv_autosave_pending() &&
+           SDL_PollEvent(&event))
     {
 #ifdef JZINTV_SPRINT
 #ifdef ADD_JZINTV_MENU

@@ -18,6 +18,7 @@ file(GLOB SOURCE_FILES main.cpp
         utils/controls.cpp
         utils/screen.cpp
         utils/exceptions.cpp
+        utils/resume.cpp
         imgui_scrollable.cpp
         popup.cpp
         jzintv/misc/file_crc32.c

@@ -48,9 +48,32 @@
 cfg_t intv;
 
 double elapsed(const bool);
-void save_state(int);
-void load_dump(void);
+int  save_state(int);
+void load_dump(int);
 static void fake_osd(uint8_t*, uint32_t);
+static void autosave(void);
+static void resume_autosave(void);
+
+/* jzIntvImGui: the app goes in background on Android (Home, another app):   */
+/* the state is saved in a file of its own before SDL stops this thread, so  */
+/* the game can be resumed if Android closes the app meanwhile.  The app     */
+/* requests it (jzintv_request_autosave), event_sdl.c leaves the SDL events  */
+/* in the queue until it is done (SDL stops the thread only after reading    */
+/* SDL_APP_DIDENTERBACKGROUND), the main loop saves and tells the app.       */
+/* jzintvimgui_resume_state: written by the app before a start, 1 = load     */
+/* that file and delete it (the game Android closed is resumed), after      */
+/* RESUME_AFTER_CYCLES of emulated time, as a LOAD during the game: at the  */
+/* start the CPU has a pending reset (it jumps to $1000 at its first        */
+/* instruction, after a load) and load_dump() moves the times of the saved  */
+/* machine onto the current one (at time 0 the past ones would go below 0). */
+#define SAVESTATE_AUTO (2)  /* save_state() / load_dump(): <crc>.auto.sav    */
+#define RESUME_AFTER_CYCLES (30 * 14934)    /* half a second (30 frames)    */
+int jzintvimgui_resume_state = 0;
+static int autosave_requested = 0;
+extern void autosave_written(const char *path);   /* the app               */
+
+void jzintv_request_autosave(void) { autosave_requested = 1; }
+int  jzintv_autosave_pending(void) { return autosave_requested; }
 
 /*
  * ============================================================================
@@ -280,6 +303,7 @@ int jzintv_entry_point(int argc, char *argv[])
     /* non JLP game after a JLP game).                                      */
     jlp_accel_on    = 0;
     lto_isa_enabled = 0;
+    autosave_requested = 0;
 
     int iter = 0, arg;
     double cycles = 0, rate, irate, then, now, icyc;
@@ -447,8 +471,16 @@ restart:
         {
 			jzp_printf("\nLoad requested.\n");
             intv.do_load = 0;
-			load_dump();
+			load_dump(0);
 		}
+
+        /* jzIntvImGui: the app goes in background / the game is resumed    */
+        if (autosave_requested)
+            autosave();
+
+        if (jzintvimgui_resume_state &&
+            intv.intv->periph.now >= RESUME_AFTER_CYCLES)
+            resume_autosave();
 
         if (do_reset)
         {
@@ -601,6 +633,10 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
 
         if (intv.gui_mode)
             do_gui_mode();
+
+        /* jzIntvImGui: the machine is off here, nothing to save; without    */
+        /* this, event_sdl.c would never read the events again               */
+        autosave_requested = 0;
 
         if (intv.do_reset) arg = 1;
         if ((intv.do_reset == 0 && arg) || intv.do_reset == 2)
@@ -798,7 +834,8 @@ static uint32_t savestate_rom_crc(void)
 }
 
 /* Path for the save-state file: $JZINTV_SAVESTATE if set, else "dump.sav".
- * altname!=0 selects a ".chk" companion file (debug verification only). */
+ * altname==1 selects a ".chk" companion file (debug verification only),
+ * altname==SAVESTATE_AUTO the automatic save of jzIntvImGui (<crc>.auto.sav). */
 static const char *savestate_path(int altname)
 {
     static char buf[1200], def[1200];
@@ -837,15 +874,26 @@ static const char *savestate_path(int altname)
         }
         else base = "dump.sav";                    /* no game loaded: fallback  */
     }
+    if (altname == SAVESTATE_AUTO)
+    {
+        const size_t len = strlen(base);           /* <crc>.sav -> <crc>.auto.sav */
+        if (len > 4 && !strcmp(base + len - 4, ".sav"))
+            snprintf(buf, sizeof(buf), "%.*s.auto.sav", (int)(len - 4), base);
+        else
+            snprintf(buf, sizeof(buf), "%s.auto.sav", base);
+        return buf;
+    }
     if (altname) { snprintf(buf, sizeof(buf), "%s.chk", base); return buf; }
     return base;
 }
 
-void save_state(int altname)
+/* Returns 0 if the whole file was written, -1 otherwise. */
+int save_state(int altname)
 {
 #if 0
     UNUSED(altname);
     jzp_printf("Loading and saving dumps currently disabled.\n");
+    return -1;
 #else
     FILE *f;
     int addr, i, k;
@@ -858,7 +906,7 @@ void save_state(int altname)
         jzp_printf("couldn't open dump.sav.\n");
         if (!altname) gfx_osd_message("SAVE FAILED", intv.grom_img);
 
-		return;
+		return -1;
     }
 
     /* Header: its size field is written again once the file is complete.  */
@@ -1219,8 +1267,11 @@ void save_state(int altname)
         jzp_printf("ERROR:  could not write the save state '%s'.\n",
                    savestate_path(altname));
         if (!altname) gfx_osd_message("SAVE FAILED", intv.grom_img);
-    } else if (!altname)
+        return -1;
+    }
+    if (!altname)
         gfx_osd_message("STATE SAVED", intv.grom_img);
+    return 0;
 #endif
 }
 
@@ -1267,9 +1318,11 @@ static void jzintv_time_shift(int64_t d)
  * ============================================================================
  */
 
-void load_dump()
+/* altname: the file, as in save_state() (0 = SAVE/LOAD, SAVESTATE_AUTO). */
+void load_dump(int altname)
 {
 #if 0
+    UNUSED(altname);
     jzp_printf("Loading and saving dumps currently disabled.\n");
 #else
     FILE *f;
@@ -1278,7 +1331,7 @@ void load_dump()
 	char phase[8];
     memset(phase, 0, sizeof(phase));
 
-    f = fopen(savestate_path(0),"rb");
+    f = fopen(savestate_path(altname),"rb");
     if (!f)
     {
         perror("fopen(\"dump.sav\", \"r\")");
@@ -1321,7 +1374,7 @@ void load_dump()
 
         if (err)
         {
-            jzp_printf("Load refused: %s: %s\n", savestate_path(0), err);
+            jzp_printf("Load refused: %s: %s\n", savestate_path(altname), err);
             gfx_osd_message(osd, intv.grom_img);
             fclose(f);
             return;
@@ -1687,6 +1740,30 @@ void load_dump()
 	jzp_printf("load ended\n");
     gfx_osd_message("STATE LOADED", intv.grom_img);
 #endif
+}
+
+/* jzIntvImGui: the app goes in background (see autosave_requested): the    */
+/* state in <crc>.auto.sav, without on-screen message; the app is told only */
+/* if the whole file was written.                                           */
+static void autosave(void)
+{
+    autosave_requested = 0;
+    jzp_printf("\nAutomatic save (the app goes in background).\n");
+    if (save_state(SAVESTATE_AUTO) == 0)
+        autosave_written(savestate_path(SAVESTATE_AUTO));
+    else
+        remove(savestate_path(SAVESTATE_AUTO));
+}
+
+/* jzIntvImGui: the game Android closed in background is resumed: its       */
+/* automatic save is loaded (or refused, with the usual message), then it   */
+/* is deleted.                                                              */
+static void resume_autosave(void)
+{
+    jzintvimgui_resume_state = 0;
+    jzp_printf("\nResuming the game: loading the automatic save.\n");
+    load_dump(SAVESTATE_AUTO);
+    remove(savestate_path(SAVESTATE_AUTO));
 }
 
 static const char *const osd_top[] =

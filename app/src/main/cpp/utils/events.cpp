@@ -207,6 +207,18 @@ extern "C" bool consume_special_event(int map, SDL_Event *event) {
                 manage_button_motion(event);
             }
             return true;
+#ifdef __ANDROID__
+        case SDL_APP_WILLENTERBACKGROUND:
+            // The app goes in background (Home, another app...): jzintv saves the state before SDL stops this thread,
+            // in case Android closes the app meanwhile (utils/resume.cpp)
+            Log(LOG_INFO) << "The app goes in background: automatic save requested";
+            jzintv_request_autosave();
+            return true;
+        case SDL_APP_DIDENTERFOREGROUND:
+            // Back in the app, which Android did not close: the automatic save is not needed
+            forget_interrupted_game();
+            return true;
+#endif
     }
     return false;
 }

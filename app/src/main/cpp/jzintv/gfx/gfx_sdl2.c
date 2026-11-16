@@ -39,6 +39,7 @@ extern void update_screen_size(void);
 extern void set_window(SDL_Window *w);
 extern void manage_onscreen_controls(SDL_Renderer *renderer);
 extern void update_jzintv_rendering_rect(const SDL_Rect *rect);
+extern int  jzintvimgui_resume_state;   /* jzintv.c: a game being resumed  */
 
 const double frame_delta = 0.0166;  /* Slightly faster than 60Hz.           */
 
@@ -738,7 +739,10 @@ LOCAL int gfx_flip(const gfx_t *const gfx)
     update_jzintv_rendering_rect(&dest);
     SDL_SetRenderDrawColor(rend, 0, 0, 0, 255);
     SDL_RenderClear(rend);
-    if (pvt->vid_enable || gfx->debug_blank)
+    /*  jzIntvImGui: no picture while a game waits to be resumed (jzintv.c: */
+    /*  it runs half a second before its state is loaded, and would show    */
+    /*  the start of the game, e.g. its title).                             */
+    if ((pvt->vid_enable || gfx->debug_blank) && !jzintvimgui_resume_state)
         SDL_RenderCopy(rend, text, NULL,
                        gfx->scrshot & GFX_RESET ? NULL : &dest);
 #endif

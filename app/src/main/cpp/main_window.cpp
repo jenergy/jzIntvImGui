@@ -210,6 +210,66 @@ static void send_linux_fake_event() {
 
 static void open_config_window();
 
+// The popup is answered (OK, or Yes / No for a question): it's closed by the next GUI event, the answer is given at once
+static void answer_popup() {
+    submit_gui_event(CLOSE_POPUP_EVENT, 0, 0);
+    if (popup->on_answer != nullptr && !popup->answered) {
+        popup->answered = true;
+        popup->on_answer(popup->yes_selected);
+    }
+}
+
+// At the start, the game that Android closed in background can be resumed (point 7 of the todo list, utils/resume.cpp)
+static string interrupted_game_path;
+
+static int find_rom_index_by_path(const string &rom_path) {
+    for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
+        if (roms_list_struct.list[i].available_status != ROM_AVAILABLE_STATUS_NOT_FOUND &&
+            roms_list_struct.list[i].file_name != nullptr && get_rom_path(i) == rom_path) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void answer_interrupted_game(bool yes) {
+    const int index = find_rom_index_by_path(interrupted_game_path);
+    if (!yes || index < 0) {
+        Log(LOG_INFO) << "Interrupted game not resumed";
+        forget_interrupted_game();
+        return;
+    }
+    // Started as with Enter on that game
+    resume_interrupted_game();
+    gui_util_str.rom_index_selected = index;
+    selected_rom = &(roms_list_struct.list[index]);
+    app_config_struct.last_crc32 = selected_rom->crc32;
+    send_linux_fake_event();
+    submit_gui_event(PREPARE_FOR_LAUNCH_GAME_EVENT, index, 0);
+}
+
+// Once, when the list is ready and nothing else is going on
+static void check_interrupted_game() {
+    static bool checked = false;
+    if (checked || popup != nullptr || !gui_events.empty()) {
+        return;
+    }
+    checked = true;
+    if (!get_interrupted_game(&interrupted_game_path)) {
+        return;
+    }
+    const int index = find_rom_index_by_path(interrupted_game_path);
+    if (index < 0) {
+        Log(LOG_INFO) << "Interrupted game not in the list: " << interrupted_game_path;
+        forget_interrupted_game();
+        return;
+    }
+    Log(LOG_INFO) << "Interrupted game: " << interrupted_game_path;
+    std::stringstream message;
+    message << "Resume the game interrupted when the app was closed?\n\n" << roms_list_struct.list[index].game_name;
+    add_question_popup("Resume game", message.str().c_str(), answer_interrupted_game);
+}
+
 void manage_key_pressed_main(bool any_popup_visible) {
     static int last_char = 0;
     static bool last_char_released = true;
@@ -323,10 +383,11 @@ void manage_key_pressed_main(bool any_popup_visible) {
                         }
                     }
                 } else {
-                    // Popup
+                    // Popup: Enter answers (OK, or the highlighted Yes / No of a question), the arrows choose Yes or No
                     if (pressed == ENTER_KEY_INDEX) {
-                        // Enter
-                        submit_gui_event(CLOSE_POPUP_EVENT, 0, 0);
+                        answer_popup();
+                    } else if ((pressed == LEFT_KEY_INDEX || pressed == RIGHT_KEY_INDEX) && popup->on_answer != nullptr) {
+                        popup->yes_selected = !popup->yes_selected;
                     }
                 }
             }
@@ -580,13 +641,38 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
 
     ImGui::Separator();
 
-    // Ok Button
+    // Ok Button, or Yes and No for a question
     ImGui::BeginChild("okPopup", ImVec2{0, 0});
     Push_buttons_size(true);
-    const ImVec2 &ok_button_message_size = ImGui::CalcTextSize(ok_button_message, nullptr, true);
-    ImGui::SetCursorPos(ImVec2((ImGui::GetCurrentWindow()->Size.x - ok_button_message_size.x) / 2, ImGui::GetCurrentWindowRead()->Size.y - app_config_struct.buttons_size));
-    if (ImGui::Button("OK")) {
-        res = true;
+    if (p->on_answer == nullptr) {
+        const ImVec2 &ok_button_message_size = ImGui::CalcTextSize(ok_button_message, nullptr, true);
+        ImGui::SetCursorPos(ImVec2((ImGui::GetCurrentWindow()->Size.x - ok_button_message_size.x) / 2, ImGui::GetCurrentWindowRead()->Size.y - app_config_struct.buttons_size));
+        if (ImGui::Button("OK")) {
+            res = true;
+        }
+    } else {
+        // Both as wide, the one chosen with the arrows / D-pad highlighted
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float button_width = ImGui::CalcTextSize("Yes").x + 4 * style.FramePadding.x;
+        const float spacing = button_width / 2;
+        ImGui::SetCursorPos(ImVec2((ImGui::GetCurrentWindow()->Size.x - 2 * button_width - spacing) / 2, ImGui::GetCurrentWindowRead()->Size.y - app_config_struct.buttons_size));
+        for (int i = 0; i < 2; i++) {
+            const bool yes = i == 0;
+            const bool highlighted = yes == p->yes_selected;
+            if (!yes) {
+                ImGui::SameLine(0, spacing);
+            }
+            if (highlighted) {
+                ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+            }
+            if (ImGui::Button(yes ? "Yes" : "No", ImVec2(button_width, 0))) {
+                p->yes_selected = yes;
+                res = true;
+            }
+            if (highlighted) {
+                ImGui::PopStyleColor();
+            }
+        }
     }
     Pop_buttons_size();
     ImGui::EndChild();
@@ -601,7 +687,7 @@ static void manage_popup() {
             if (app_config_struct.mobile_mode) {
                 gui_util_str.force_unhover = true;
             }
-            submit_gui_event(CLOSE_POPUP_EVENT, 0, 0);
+            answer_popup();
         }
     }
 }
@@ -1167,6 +1253,7 @@ static bool manage_next_gui_event() {
                     init_jzintv_screen_references();
 
                     emulation_ok = start_emulation(gui_util_str.rom_index_selected);
+                    resume_game_ended();
                     gui_util_str.center_at_rom_index_if_needed = true;
                     app_config_struct.act_player = 0;
                     if (app_config_struct.mobile_mode) {
@@ -1310,6 +1397,7 @@ void draw_main_window() {
             check_for_clean_status();
         }
     } else if (!gui_util_str.changed_size_while_cleaning) {
+        check_interrupted_game();
         if (!manage_next_gui_event()) {
             if (gui_util_str.center_at_rom_index_if_needed) {
                 if (need_center_rom_index()) {
