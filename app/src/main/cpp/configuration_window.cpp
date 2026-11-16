@@ -233,7 +233,7 @@ static void add_section_info_thanks(string title, string description, string url
     ImGui::TextWrapped("%s\n", description.c_str());
     if (!url.empty()) {
         ImVec2 siz = ImGui::GetCurrentWindowRead()->Size;
-        const vector<std::string> &tmp = get_vector_string(url.c_str(), siz.x - 2 * gui_util_str.border.x);
+        const vector<std::string> &tmp = get_vector_string(url.c_str(), siz.x - 2 * gui_util_str.border.x, true);
         bool found = false;
         bool res = false;
         for (int i = 0; i < tmp.size(); i++) {

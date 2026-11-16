@@ -90,11 +90,6 @@ bool startsWith(const char *a, const char *b) {
     return 0;
 }
 
-static int imgui_size(const char *str) {
-    const ImVec2 label_size = ImGui::CalcTextSize(str, NULL, true);
-    return label_size.x;
-}
-
 std::vector<std::string> split(const char *str, const char *delimiter, bool accept_empty) {
     using namespace std;
     vector<string> res;
@@ -129,100 +124,54 @@ std::vector<std::string> split(const char *str, const char *delimiter, bool acce
     return res;
 }
 
-vector<std::string> get_vector_string(string str, int size) {
-    std::string qq = std::string(str);
-    trim(qq);
-
-    vector<std::string> res;
-
-    if (imgui_size(qq.c_str()) < size) {
-        res.push_back(qq);
-    } else {
-        vector<std::string> delimiters;
-        delimiters.push_back(" ");
-        delimiters.push_back("");
-
-        bool try_no_space;
-        while (!qq.empty()) {
-            for (int i = 0; i < 2; i++) {
-                const char *delimiter = delimiters[i].c_str();
-                char *dup = strdup(qq.c_str());
-                vector<std::string> vec = split(dup, delimiter, false);
-                free(dup);
-                string new_string = "";
-                int max = vec.size();
-                while (max > 0) {
-                    new_string.clear();
-                    for (int i = 0; i < max; i++) {
-                        new_string.append(vec.at(i)).append(delimiter);
-                    }
-                    trim(new_string);
-                    bool sizeok = imgui_size(new_string.c_str()) <= size;
-                    if (sizeok || max == 1) {
-                        try_no_space = !sizeok && i == 0;
-                        if (!try_no_space) {
-                            res.push_back(new_string);
-                            string next_string = "";
-                            for (int i = max; i < vec.size(); i++) {
-                                next_string.append(vec.at(i)).append(delimiter);
-                            }
-                            trim(next_string);
-                            qq = next_string;
-                            dup = strdup(qq.c_str());
-                            vec = split(dup, delimiter, false);
-                            free(dup);
-                            max = vec.size();
-                        } else {
-                            break;
-                        }
-                    } else {
-                        max--;
-                    }
-                }
-                if (!try_no_space) {
-                    break;
-                }
-            }
-        }
+// The end of the first row of text that fits in "size" pixels, measured by Dear ImGui with the current font. Before point
+// 17 of the todo list: our own wrap, measuring the text word by word (and char by char for a long word).
+// - word wrap of Dear ImGui (the one of TextWrapped()): it breaks after the blanks and after .,;!?" (a word longer than a
+//   row is cut);
+// - cut_anywhere (the URLs): as many characters as fit, as before (a row fits when it is at most "size" pixels wide).
+static const char *end_of_row(const char *text, const char *text_end, int size, bool cut_anywhere) {
+    ImFont *font = ImGui::GetFont();
+    if (!cut_anywhere) {
+        return font->CalcWordWrapPosition(ImGui::GetFontSize(), text, text_end, (float) size);
     }
+    const char *nl = (const char *) memchr(text, '\n', text_end - text);
+    const char *remaining = text;
+    font->CalcTextSizeA(ImGui::GetFontSize(), (float) size + 0.01f, 0.0f, text, nl != nullptr ? nl : text_end, &remaining);
+    return remaining > text ? remaining : text + ImTextCountUtf8BytesFromChar(text, text_end); // at least one character
+}
+
+// The rows of a text (trimmed) in "size" pixels
+vector<std::string> get_vector_string(string str, int size, bool cut_anywhere) {
+    trim(str);
+    vector<std::string> res;
+    const char *s = str.c_str();
+    const char *end = s + str.size();
+    do {
+        const char *eol = end_of_row(s, end, size, cut_anywhere);
+        string row(s, eol);
+        trim(row);
+        res.push_back(row);
+        s = ImTextCalcWordWrapNextLineStart(eol, end); // skips the blanks (and a '\n') after the row
+    } while (s < end);
     return res;
 }
 
+// The name of a game on two rows at most (list of the games): the first row that fits in "size" pixels, then "\n" and all
+// the rest (it can be longer than a row)
 char *wrap_string_by_size(char *str, int size) {
-    std::string qq = std::string(str);
-    trim(qq);
-
-    if (imgui_size(qq.c_str()) < size) {
-        return strdup(qq.c_str());
+    string text(str);
+    trim(text);
+    const char *s = text.c_str();
+    const char *end = s + text.size();
+    const char *eol = end_of_row(s, end, size, false);
+    if (eol >= end) {
+        return strdup(s);
     }
-    using namespace std;
-    const char *delimit1 = " ";
-    const char *delimit2 = "";
-
-    for (int j = 0; j < 2; j++) {
-        const vector<std::string> &vec = split(str, j == 0 ? delimit1 : delimit2, false);
-        string new_string = "";
-        int max = vec.size();
-        while (max > 0) {
-            new_string.clear();
-            for (int i = 0; i < max; i++) {
-                new_string.append(vec.at(i)).append(j == 0 ? delimit1 : delimit2);
-            }
-            trim(new_string);
-            if (imgui_size(new_string.c_str()) <= size) {
-                string next_string = "";
-                for (int i = max; i < vec.size(); i++) {
-                    next_string.append(vec.at(i)).append(j == 0 ? delimit1 : delimit2);
-                }
-                trim(next_string);
-                const char *resu = new_string.append("\n").append(next_string).c_str();
-                return strdup(resu);
-            } else {
-                max--;
-            }
-        }
-    }
-    return NULL;
+    string first(s, eol);
+    string rest(ImTextCalcWordWrapNextLineStart(eol, end), end);
+    trim(first);
+    trim(rest);
+    return strdup(first.append("\n").append(rest).c_str());
 }
 
 int strlen_trim(char *str) {

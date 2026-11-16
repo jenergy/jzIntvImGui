@@ -472,7 +472,7 @@ extern float string_to_float(char *val);
 extern uint32_t string_to_int(char *val);
 extern bool string_to_bool(char *val);
 extern uint32_t hex_to_uint32(char *val);
-extern vector<std::string> get_vector_string(string str, int size);
+extern vector<std::string> get_vector_string(string str, int size, bool cut_anywhere = false);
 
 // Messages
 extern void add_message_by_stream(std::basic_ostream<char, std::char_traits<char>> &ostream, int level);
