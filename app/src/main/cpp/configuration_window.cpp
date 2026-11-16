@@ -88,6 +88,16 @@ static bool update_on_change(char **backup_ref,
         if (accepted) {
             if (copy) {
                 if (!exist_folder(root_folder)) {
+                    // E.g. Images/Overlays (2026-11-15) in the resources of an older version: made here, with its parent
+                    // (before, "Destination folder does not exist" and the image was not assigned)
+                    const string folder = root_folder;
+                    const size_t last_separator = folder.find_last_of("/\\");
+                    if (last_separator != string::npos && last_separator > 0) {
+                        create_folder(folder.substr(0, last_separator));
+                    }
+                    create_folder(folder);
+                }
+                if (!exist_folder(root_folder)) {
                     ADD_POPUP("Destination folder does not exist", "Destination folder does not exist:" << root_folder);
                     return false;
                 }
