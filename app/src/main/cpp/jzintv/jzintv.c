@@ -1426,6 +1426,8 @@ void load_dump(int altname)
     fread(&intv.cp1600.req_q.wr,      sizeof(intv.cp1600.req_q.wr),       1, f);
     fread(&intv.cp1600.req_q.rd,      sizeof(intv.cp1600.req_q.rd),       1, f);
 
+    /* jzIntvImGui: the queue of the file, put back after the memory (below) */
+    const req_q_t loaded_req_q = intv.cp1600.req_q;
 
 	fread(phase, sizeof(phase)-1, 1, f);
 	jzp_printf("phase read: %s\n", phase); //2
@@ -1467,6 +1469,16 @@ void load_dump(int altname)
                                addr, data);
         }
 	}
+
+    /* jzIntvImGui: these writes reach the STIC too ($41-$7F, the aliases   */
+    /* of its registers, the BTAB in System RAM, the GRAM), and every STIC  */
+    /* write simulates the STIC up to now: it could queue the requests of a */
+    /* frame of the machine before the load into the queue just loaded,     */
+    /* then moved by jzintv_time_shift() with the loaded times (a queue in  */
+    /* the past: the CPU stopped for ever; or an INTRQ that doesn't match:  */
+    /* assert in stic_do_req_ack).  The STIC state is read below; the queue */
+    /* of the file is put back.                                             */
+    intv.cp1600.req_q = loaded_req_q;
 
 	fread(phase, sizeof(phase)-1, 1, f);
 	jzp_printf("phase read: %s\n", phase); //6
