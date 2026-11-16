@@ -34,13 +34,15 @@
 #include <sys/stat.h>
 
 #define VERSION "3.0.0"
-#define EMBEDDED_JZINTV_VERSION "jzintv-20200822-mod-8bc08d8"  // our jzintv (20200822 + mods), see jzintv-8bc08d8-src.zip
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
 #define DEAR_IMGUI_VERSION IMGUI_VERSION // from imgui.h (was a fixed "1.84")
 #define DEAR_IMGUI_URL "https://github.com/ocornut/imgui"
 #define LIBSDL2_URL "https://www.libsdl.org/"
+#define IMGUI_FILE_DIALOG_URL "https://github.com/aiekick/ImGuiFileDialog"
+#define STB_IMAGE_VERSION "2.30" // stb_image.h has no version macro: to update together with stb_image.h
+#define STB_URL "https://github.com/nothings/stb"
 
 
 #define MY_FAVOURITE_BORDER 5

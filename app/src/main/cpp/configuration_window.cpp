@@ -1,4 +1,5 @@
 #include "main.h"
+#include <ImGuiFileDialog.h> // IGFD_VERSION, for the About tab
 
 #define TAB_CONFIGURATION_ID_STRING "##configuration_tabs"
 
@@ -6,8 +7,9 @@ extern void request_for_scroll(int mode);
 
 extern gui_util_struct_t gui_util_str;
 
-bool old_held[5] = {false, false, false, false, false};
-bool new_held[5] = {false, false, false, false, false};
+// One per link of the About tab (index of add_section_info_thanks())
+bool old_held[7] = {false, false, false, false, false, false, false};
+bool new_held[7] = {false, false, false, false, false, false, false};
 
 static bool is_in_folder(string full_file_path, const char *folder) {
     bool res = false;
@@ -254,12 +256,13 @@ static void show_info_and_thanks() {
     jzIntvImGuiTitle.append(" (V. ");
     jzIntvImGuiTitle.append(VERSION);
     jzIntvImGuiTitle.append(") - by jenergy (jenergy@tiscali.it)");
-    string jzIntvImGuiDesc = "This is a cross-platform frontend for jzIntv, based on Dear Imgui. \n\n"
-                             "With jzIntvImGui you can easily manage and play your collection of Intellivision games. You can configure global keyboard hack file, palette file and up to 10 jzIntv commands, but for every game you can override them in order to have full customization. Obviously for every game, you can also assign images (screenshots and box), and its description.\n\n"
+    string jzIntvImGuiDesc = "This is a cross-platform frontend for jzIntv, based on Dear ImGui. \n\n"
+                             "With jzIntvImGui you can easily manage and play your collection of Intellivision games. You can configure global keyboard hack file, palette file and up to 10 jzIntv parameters, but for every game you can override them in order to have full customization. Obviously for every game, you can also assign images (screenshots, box and overlay), and its description.\n\n"
                              "Games are managed through a local database, if a new or unknown game is found in roms folder, it can be easily added and configured in database.\n\n"
-                             "You can launch games using embedded jzIntv, which is a little modified version of the official one, allowing the use of configurable on-screen controls (useful for mobile devices), configurable globally or on every single game. \n"
-                             // "On desktop systems, you can also configure interface in order to launch any external version of jzIntv.\n"
-                             "\nIt actually works on Windows, Linux, Android and Nintendo Switch.";
+                             "You can launch games using embedded jzIntv, which is a little modified version of the official one, allowing the use of configurable on-screen controls (useful for mobile devices), configurable globally or on every single game. "
+                             "You can also save and load the state of a game at any time, and on Android a game interrupted when the system closes the app can be resumed at the next start.\n"
+                             "On Windows and Linux, you can also launch an external jzIntv (the jzintv executable placed in the app folder) instead of the embedded one.\n"
+                             "\nIt works on Windows, Linux, Android and Nintendo Switch.";
     add_section_info_thanks(jzIntvImGuiTitle, jzIntvImGuiDesc, "", false, -1);
 
     char buffer[2048];
@@ -267,10 +270,9 @@ static void show_info_and_thanks() {
     ImGui::Separator();
     ImGui::TextWrapped("%s\n\n", buffer);
 
+    // No version: the embedded jzIntv is the official one with our changes (see the description above). Before,
+    // "(Embedded version: jzintv-20200822-mod-<commit>)", which no longer matched the code.
     string jzintvTitle = "jzIntv";
-    jzintvTitle.append(" (Embedded version: ");
-    jzintvTitle.append(EMBEDDED_JZINTV_VERSION);
-    jzintvTitle.append(")");
     string jzintvDesc = "Terrific emulator of Intellivision written by Joe Zbiciak!";
     add_section_info_thanks(jzintvTitle, jzintvDesc, JZINTV_URL, false, 0);
     ImGui::TextWrapped("%s\n\n", "");
@@ -302,13 +304,25 @@ static void show_info_and_thanks() {
     add_section_info_thanks(libsdlTitle, libsdlDesc, LIBSDL2_URL, false, 2);
     ImGui::TextWrapped("%s\n", "");
 
+    string igfdTitle = "ImGuiFileDialog (V. ";
+    igfdTitle.append(IGFD_VERSION[0] == 'v' ? IGFD_VERSION + 1 : IGFD_VERSION); // "v0.6.8" -> "0.6.8"
+    igfdTitle.append(")");
+    add_section_info_thanks(igfdTitle, "File and folder dialogs for Dear ImGui, by Aiekick.", IMGUI_FILE_DIALOG_URL, false, 5);
+    ImGui::TextWrapped("%s\n", "");
+
+    string stbImageTitle = "stb_image (V. ";
+    stbImageTitle.append(STB_IMAGE_VERSION);
+    stbImageTitle.append(")");
+    add_section_info_thanks(stbImageTitle, "Image loader in a single file, by Sean Barrett (public domain).", STB_URL, false, 6);
+    ImGui::TextWrapped("%s\n", "");
+
     add_section_info_thanks("Zendocon", "For his support, suggestions and tests for android port, images and much more!", ZENDOCON_URL, false, 3);
     ImGui::TextWrapped("%s\n", "");
 
     add_section_info_thanks("larryvgs", "For his support, suggestions and tests for Windows / Amazon fire sticks ports!", LARRYVGS_URL, false, 4);
     ImGui::TextWrapped("%s\n", "");
 
-    add_section_info_thanks("Emanuele Zangara", "For creation of terrific configurations buttons and disc button too\nemanuele.zangara@yahoo.it", "",false, 5);
+    add_section_info_thanks("Emanuele Zangara", "For creation of terrific configurations buttons and disc button too\nemanuele.zangara@yahoo.it", "",false, -1); // no link (was 5, now ImGuiFileDialog's)
 
 //    show_messages(&roms_list_struct);
 }

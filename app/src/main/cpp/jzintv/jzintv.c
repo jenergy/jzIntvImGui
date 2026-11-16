@@ -87,8 +87,8 @@ static char * release(void)
 {
     static char buf[32];
 
-    /* jzIntvImGui: the embedded jzintv (20200822 + our mods, commit 8bc08d8) */
-    snprintf(buf, 32, "%s", "20200822-mod-8bc08d8");
+    /* jzIntvImGui: the embedded jzintv (20200822 with our changes) */
+    snprintf(buf, 32, "%s", "20200822-mod");
 
     return buf;
 }

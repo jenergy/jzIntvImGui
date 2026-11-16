@@ -138,7 +138,7 @@ set(SOURCE_FILES
 #  Generic configuration #
 ##########################
 set(LIBS_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/../../../libs)
-# jzintv 20200822 (our jzintv, see jzintv-8bc08d8-src.zip): SDL2 is USE_SDL=2 (20200712: USE_SDL2)
+# jzintv 20200822 with our changes: SDL2 is USE_SDL=2 (20200712: USE_SDL2)
 if (ANDROID)
     add_definitions(-DUSE_SDL=2 -DLINUX -DDOSTMP -DUSE_BOOKMARK)
 elseif (NINTENDO_SWITCH)
