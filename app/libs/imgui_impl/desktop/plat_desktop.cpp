@@ -10,6 +10,43 @@ static SDL_Window *window;
 static SDL_GLContext ctx;
 static ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 
+// The window is destroyed before a game and made again after it (see clean()): where it was, its size and whether it
+// was maximized, so that it comes back the same. Before, the new window was placed by the system (often centered).
+// Wayland doesn't let a program place its window: there position doesn't come back (see setup_window()).
+static bool window_state_saved = false;
+static int saved_window_x;
+static int saved_window_y;
+static int saved_window_w;
+static int saved_window_h;
+static bool saved_window_maximized;
+
+// Position and size of the window when it was last not maximized (see remember_normal_window()): a window maximized
+// before the game is made again with them and then maximized, so that "restore" gives them back. Before, it was made
+// as big as the screen and "restore" left it so.
+static bool normal_window_known = false;
+static int normal_window_x;
+static int normal_window_y;
+static int normal_window_w;
+static int normal_window_h;
+static int last_frame_window_w = -1;
+static int last_frame_window_h = -1;
+
+// Every frame: the window as it is when not maximized, fullscreen or minimized. Only when its size is the same as in
+// the previous frame: while it becomes maximized, a frame can already have the big size without the maximized state.
+static void remember_normal_window() {
+    int w, h;
+    SDL_GetWindowSize(window, &w, &h);
+    const Uint32 not_normal = SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED;
+    if ((SDL_GetWindowFlags(window) & not_normal) == 0 && w == last_frame_window_w && h == last_frame_window_h) {
+        SDL_GetWindowPosition(window, &normal_window_x, &normal_window_y);
+        normal_window_w = w;
+        normal_window_h = h;
+        normal_window_known = true;
+    }
+    last_frame_window_w = w;
+    last_frame_window_h = h;
+}
+
 typedef bool(initImgui_t)(SDL_Window *, const char *);
 
 typedef bool(processEvent_t)(SDL_Event *);
@@ -123,12 +160,26 @@ void render() {
 }
 
 int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
+#ifdef __linux__
+    // X11 first (through XWayland on a Wayland desktop), Wayland only if there's no X11: Wayland doesn't let a program
+    // place its window, so after a game the window couldn't come back where it was (SDL3 under sdl2-compat prefers
+    // Wayland). SDL_VIDEODRIVER in the environment still wins (e.g. SDL_VIDEODRIVER=wayland). SDL_Quit() forgets the
+    // hint: it is given again before every SDL_Init(), the game's window too (jzintv runs before SDL_Quit()).
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland");
+#endif
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
-    Log(LOG_INFO) << "Creating SDL_Window";
-    int maximized_flag = maximized ? SDL_WINDOW_MAXIMIZED : 0;
-    window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, desired_w,
-                              desired_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | maximized_flag);
+    const char *video_driver = SDL_GetCurrentVideoDriver();
+    Log(LOG_INFO) << "Creating SDL_Window (video driver " << (video_driver != NULL ? video_driver : "none") << ")";
+    // At the start of the app the ini decides; after a game, the window as it was before the game
+    int x = window_state_saved ? saved_window_x : SDL_WINDOWPOS_UNDEFINED;
+    int y = window_state_saved ? saved_window_y : SDL_WINDOWPOS_UNDEFINED;
+    int w = window_state_saved ? saved_window_w : desired_w;
+    int h = window_state_saved ? saved_window_h : desired_h;
+    int maximized_flag = (window_state_saved ? saved_window_maximized : maximized) ? SDL_WINDOW_MAXIMIZED : 0;
+    window = SDL_CreateWindow(title, x, y, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | maximized_flag);
     SDL_SetWindowMinimumSize(window, 640, 480);
+    last_frame_window_w = -1; // a new window: its size counts from its second frame
+    last_frame_window_h = -1;
     ctx = createCtx(window);
     initImgui(window, NULL);
     return true;
@@ -139,6 +190,7 @@ void move_mouse(int x, int y) {
 }
 
 void new_frame() {
+    remember_normal_window();
     newFrame(window);
 }
 
@@ -151,6 +203,21 @@ void clean(int mode) {
     // destroying the last OpenGL window lets SDL unload the OpenGL library, so after the game the OpenGL
     // function pointers (then glad's, now those of Dear ImGui's own loader) pointed to unmapped memory and
     // the backend shutdown crashed (wild jump).
+    if (mode == BEFORE_EMULATION) {
+        saved_window_maximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+        if (saved_window_maximized && normal_window_known) {
+            saved_window_x = normal_window_x;
+            saved_window_y = normal_window_y;
+            saved_window_w = normal_window_w;
+            saved_window_h = normal_window_h;
+        } else {
+            SDL_GetWindowPosition(window, &saved_window_x, &saved_window_y);
+            SDL_GetWindowSize(window, &saved_window_w, &saved_window_h);
+        }
+        window_state_saved = true;
+        Log(LOG_INFO) << "Window before the game: " << saved_window_x << "," << saved_window_y << " " << saved_window_w
+                      << "x" << saved_window_h << (saved_window_maximized ? ", maximized" : "");
+    }
     if (mode == BEFORE_EMULATION || mode == EXITING) {
         shutdownGui();
         ImGui::DestroyContext();
@@ -177,7 +244,10 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
             escape_pressed = true;
         } else if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_ESCAPE && escape_pressed) {
             escape_pressed = false;
-        } else {
+        } else if (event.type == SDL_WINDOWEVENT) {
+            // Only for a window event: before, also the other events were read as window events, and a button of a
+            // game controller (8 = right stick, 9 = left shoulder, in the same place as event.window.event) set the
+            // window as maximized or not, so it came back maximized after the next game.
             switch (event.window.event) {
                 case SDL_WINDOWEVENT_MAXIMIZED:
                     config->window_maximized = true;
