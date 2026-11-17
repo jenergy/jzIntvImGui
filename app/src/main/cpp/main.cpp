@@ -1825,14 +1825,22 @@ void free_all() {
     clear_events();
 }
 
-#if !defined(__ANDROID__) && !defined(__SWITCH__)
+#ifndef __ANDROID__
 // Errors of a game started from the command line: on the standard error and in a message box (there is no window of the
 // app, and on Windows maybe no console)
 static void command_line_error(const string &title, const string &text) {
     std::cerr << title << ": " << text << std::endl;
+#ifdef __SWITCH__
+    // No message box of SDL on the Switch: the error dialog of the system (error applet of libnx, waits for the user)
+    ErrorSystemConfig error;
+    if (R_SUCCEEDED(errorSystemCreate(&error, title.c_str(), (title + "\n\n" + text).c_str()))) {
+        errorSystemShow(&error);
+    }
+#else
     // On Linux (SDL3 under sdl2-compat) LeakSanitizer sees a few hundred bytes of the message box never freed inside SDL3,
     // as long as the text: not freed by SDL_Quit() either (tried); once, just before the app ends
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr);
+#endif
 }
 
 // The full path of an existing file (malloc), or NULL
@@ -1850,9 +1858,10 @@ static char *full_path_of_file(const char *path) {
     return full_path;
 }
 
-// "jzIntvImGui "<ROM file>"" (point 3 of the todo list, Linux and Windows): the game starts at once, as with jzintv, and the
-// app ends with it, without the list of the games. As jzintv does with its ROM path, the file is looked for as written
-// (full path, or relative to the current folder), then in the roms folder of the ini ("jzIntvImGui "Frank_The_Grower.bin"").
+// "jzIntvImGui "<ROM file>"" (point 3 of the todo list, Linux, Windows and the Switch, where a forwarder in the HOME menu
+// passes the ROM): the game starts at once, as with jzintv, and the app ends with it, without the list of the games. As
+// jzintv does with its ROM path, the file is looked for as written (full path, or relative to the current folder), then
+// in the roms folder of the ini ("jzIntvImGui "Frank_The_Grower.bin"").
 // The ROM can be anywhere (a .cfg next to a .bin is read as usual): its settings are the ones of the database for the same
 // CRC32, as for the game in the list, else the global ones; the BIOS files are the ones of the roms folder, as for every
 // game. The ini is read and never written. Returns the exit code: 0, or 1 when the game could not start (or ended with an
@@ -1910,7 +1919,9 @@ static int start_game_from_command_line(const char *arg) {
     Log(LOG_INFO) << "Game from the command line: " << full_path << " (" << roms_list_struct.list[index].game_name << ")";
 
     // As a game started from the list (main_window.cpp, START_GAME_EVENT), without the window of the app
+#ifndef __SWITCH__
     prefer_x11_video_driver();
+#endif
     window_x = 0;
     window_y = 0;
     init_jzintv_screen_references();
@@ -1940,23 +1951,33 @@ int main(int argc, char **argv) {
     }
     normalize_events();
 
-#if !defined(__ANDROID__) && !defined(__SWITCH__)
-    // A game from the command line (point 3 of the todo list): no list, the app ends with the game
+#ifndef __ANDROID__
+    // A game from the command line (point 3 of the todo list): no list, the app ends with the game. On the Switch the
+    // arguments come from the forwarder of the HOME menu (or from nxlink, written after the .nro file: libnx already takes
+    // away the argument that nxlink adds for the logs)
     if (argc > 1) {
         int res;
         if (argc == 2 && argv[1][0] != '-') {
             res = start_game_from_command_line(argv[1]);
         } else {
             const bool help = argc == 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"));
-            std::cout << "Usage: jzIntvImGui [\"ROM file\"]\n"
-                         "  without arguments: the list of the games\n"
-                         "  with a ROM file: that game at once, with its settings of the list (the app ends with the game);\n"
-                         "  the file as written (full path, or relative to the current folder), else in the roms folder,\n"
-                         "  e.g. jzIntvImGui \"Frank_The_Grower.bin\""
-                      << std::endl;
+#define COMMAND_LINE_USAGE "Usage: jzIntvImGui [\"ROM file\"]\n"                                                             \
+                           "  without arguments: the list of the games\n"                                                \
+                           "  with a ROM file: that game at once, with its settings of the list (the app ends with the game);\n" \
+                           "  the file as written (full path, or relative to the current folder), else in the roms folder,\n"    \
+                           "  e.g. jzIntvImGui \"Frank_The_Grower.bin\""
+#ifdef __SWITCH__
+            // Nobody reads the standard output there
+            command_line_error("Wrong arguments", COMMAND_LINE_USAGE);
+#else
+            std::cout << COMMAND_LINE_USAGE << std::endl;
+#endif
             res = help ? 0 : 1;
         }
         free_all();
+#ifdef __SWITCH__
+        socketExit(); // as clean(EXITING) when the GUI closes (init_platform: the sockets of nxlink)
+#endif
         return res;
     }
 #endif
