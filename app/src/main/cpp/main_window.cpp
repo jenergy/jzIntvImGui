@@ -114,7 +114,9 @@ void update_positions_ptr() {
     // is generated from an orientation change, we would compute center rom index with wrong positions.
     // This implies that we change positions here, and of course we must be sure we're not dragging mouse, otherwise we would
     // update positions related new orientation, and when we release mouse, manage_window_size_changes would use again wrong positions.
-    if (!custom_is_dragging()) {
+    // The first time always: there are no old positions yet, and the list would use a null pointer (crash on the Switch
+    // now and then, 2026-11-18: SDL saw a mouse button pressed during all the start of the app).
+    if (gui_util_str.positions == nullptr || !custom_is_dragging()) {
         if (gui_util_str.portrait) {
             gui_util_str.positions = &(gui_util_str.portrait_positions_vec);
             gui_util_str.landscape_positions_vec.clear();
