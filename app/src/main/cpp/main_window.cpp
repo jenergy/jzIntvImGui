@@ -6,6 +6,15 @@ extern long loading_millis;
 
 #define TAB_ID_STRING "##images_tabs"
 
+// List of the games and description used with a finger as in mobile mode (they scroll by dragging, a second tap on the
+// same game starts it): in mobile mode, and on the Switch while the mouse events come from the touch screen (2026-11-18:
+// before, dragging did not scroll, and the game under the lifted finger stayed highlighted, as under a mouse)
+#ifdef __SWITCH__
+#define TOUCH_UI (app_config_struct.mobile_mode || ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen)
+#else
+#define TOUCH_UI app_config_struct.mobile_mode
+#endif
+
 void request_for_scroll(int mode) {
     gui_util_str.request_for_update_list_view = true;
     if (mode == RELOAD_ROMS_AND_RECOMPILE_MODE) {
@@ -888,9 +897,27 @@ static void draw_left_child() {
                         ImGui::PopStyleColor(2);
                     }
                 } else {
+#ifdef __SWITCH__
+                    // With a finger, as in mobile mode above but with the rows of the desktop: the selected game is not
+                    // highlighted while the list scrolls, and the game under the finger never is
+                    const bool touch = ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen;
+                    const bool is_selected = gui_util_str.rom_index_selected == i &&
+                                             !(touch && (gui_util_str.roms_list_scrollable.is_dragging ||
+                                                         gui_util_str.roms_list_scrollable.is_auto_scrolling));
+                    if (touch && !is_selected) {
+                        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+                        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+                    }
+                    selectable_res = ImGui::Selectable(label, is_selected,
+                                                       ImGuiSelectableFlags_SelectOnClick | ImGuiSelectableFlags_AllowDoubleClick);
+                    if (touch && !is_selected) {
+                        ImGui::PopStyleColor(2);
+                    }
+#else
                     selectable_res = ImGui::Selectable(label,
                                                        gui_util_str.rom_index_selected == i,
                                                        ImGuiSelectableFlags_SelectOnClick | ImGuiSelectableFlags_AllowDoubleClick);
+#endif
                 }
             }
             if (selectable_res) {
@@ -910,7 +937,7 @@ static void draw_left_child() {
                 // in the same item of first click, even if it's not in the same exact mouse position
                 if (!launch_game &&
                     ImGui::IsItemHovered() &&
-                    app_config_struct.mobile_mode &&
+                    TOUCH_UI &&
                     !gui_util_str.portrait &&
                     ImGui::IsMouseClicked(0)) {
                     long millis = get_act_millis();
@@ -959,7 +986,7 @@ static void draw_left_child() {
         ImGui::Text("No games found. \nPlease select roms folder.");
     }
 
-    if (app_config_struct.mobile_mode) {
+    if (TOUCH_UI) {
         gui_util_str.roms_list_scrollable.scroll();
     }
 
@@ -1111,7 +1138,7 @@ static void draw_right_down_child() {
                       ? "No description available"
                       : selected_rom->description);
     }
-    if (app_config_struct.mobile_mode) {
+    if (TOUCH_UI) {
         gui_util_str.description_scrollable.scroll();
     }
     // Right stick of a game controller: scrolls the description, faster when pushed more (Switch todo S3). The
