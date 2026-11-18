@@ -177,6 +177,10 @@ if (ANDROID)
     set(SDL_SHARED ON CACHE BOOL "" FORCE)
     set(SDL_STATIC OFF CACHE BOOL "" FORCE)
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    # The paths of the sources written into the libraries (__FILE__ in the messages of SDL) relative to the repository,
+    # not with the folder of the computer that builds them
+    get_filename_component(REPO_FOLDER "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+    add_compile_options("-ffile-prefix-map=${REPO_FOLDER}/=")
     add_subdirectory(${SDL2_FOLDER} buildSdl2)
     # SDL2 >= 2.0.18 links the Android system libraries PRIVATE: the app links the ones it uses itself
     set(SDL2_LIBRARY SDL2 SDL2main GLESv3 log android)
