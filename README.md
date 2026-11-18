@@ -2,13 +2,15 @@
 # jzIntvImGui
 ------------
 
-Welcome to jzIntvImGui! It's an all-in-one powerful Dear ImGui interface which allows you to manage your collection of Intellivision games, offering an easy and immediate way to select and play a specific game through the magic of jzIntv. Actually you don't need to have jzIntv as external program, since it is integrated in the product.
+Welcome to jzIntvImGui! It's an all-in-one powerful Dear ImGui interface which allows you to manage your collection of Intellivision games, offering an easy and immediate way to select and play a specific game through the magic of jzIntv. You don't need to have jzIntv as external program, since it is integrated in the product.
 
-A port of jzIntvImGui exists for:
-- Windows
+jzIntvImGui runs on:
+- Windows (64 bit)
 - Linux
-- Android
-- [Nintendo Switch](https://github.com/jenergy/jzIntvImGui/tree/Nintendo_Switch)
+- Android (5.1 or later)
+- Nintendo Switch (homebrew)
+
+All of them are built from the same sources, in this branch.
 
 This is the main interface Window, showing the list of games.
 
@@ -20,6 +22,8 @@ An item is RED when the program DIDN'T find the rom file related to a game confi
 
 An item is YELLOW when the program found a rom file with a not configured CRC32.
 
+The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshots, Boxes, Overlays).
+
 The same view is available on android too when device orientation is landscape
 
 ![image](https://user-images.githubusercontent.com/57037540/140434140-7e401212-87a6-4f5f-92ef-747a3abfa361.png)
@@ -28,7 +32,7 @@ While in portrait mode you'll have only the list of games
 
 ![image](https://user-images.githubusercontent.com/57037540/140434219-e99a8593-47e6-497f-82e0-be5e0d2ce4bf.png)
 
-Obviously, you have to choose the folder containing roms (and bioses) of your collection. By default, the program will search them in the "Roms" folder located in the resources folder, but you can change it by browsing your file system.
+Obviously, you have to choose the folder containing roms (and bioses) of your collection: exec.bin and grom.bin are always needed, ecs.bin for the ECS games. By default, the program will search them in the "Roms" folder located in the resources folder, but you can change it by browsing your file system.
 You can change this and other configurations in the "General options" section
 ![image](https://user-images.githubusercontent.com/57037540/167163743-79e2f43b-1768-48ec-b872-3dd370688c8e.png)
 
@@ -48,14 +52,45 @@ After saving your data, you'll have your game into database
 
 ![image](https://user-images.githubusercontent.com/57037540/140433366-6522c3c0-9052-486b-8880-269b4d7797d3.png)
 
+### Game controllers
+The whole interface can be used with a game controller (on the Nintendo Switch, with its own controllers):
+  - D-pad or left stick: move in the list of games
+  - A: start the selected game
+  - L / R: change the tab of images
+  - Start (+ on the Nintendo Switch): open the Options; B closes them
+  - Right stick: scroll the description
+
+The Options and the file dialog can be used with the controller too.
+During a game, the buttons are the ones of the keyboard hack file of the game (see "Configs" below).
+
+### Save states
+During a game you can save its state, and load it back later:
+  - Windows and Linux: F2 saves, F3 loads
+  - Android: SAVE and LOAD buttons on the screen
+  - Nintendo Switch: ZL saves, ZR loads
+
+There is one save for every game, in the "Saves" folder of the resources. A short message on the game screen tells when the state is saved or loaded. A save of another game, or of an older version, is refused, and the game goes on.
+
+### Start a game directly
+On Windows, Linux and Nintendo Switch, the program starts a game at once, without the list, when it gets the rom file as argument:
+
+     jzIntvImGui "4-tris.rom"
+
+The game uses its settings of the list (found by CRC32), and the program ends with the game. The file is looked for as written (full path, or relative to the current folder), then in the roms folder. If something goes wrong (for example, the rom is not found), a message box tells why.
+On the Nintendo Switch, this is how a forwarder in the HOME menu starts a single game (see Execution notes).
+
+### Android
 In order to play, on Android devices by default you'll have all the needed buttons on the screen
 
 ![image](https://user-images.githubusercontent.com/57037540/140434457-d56ea511-f4a7-48ac-8042-71b0b9815668.png)
+
+When a game has an overlay, the 12 keys of the keypad show their piece of it (option "Show overlays on the keypad", which can also be changed for a single game).
 
 And if needed, there's a realistic ECS Keyboard too
 
 ![image](https://user-images.githubusercontent.com/57037540/140434559-3776fad6-e428-409f-a9d9-4178b3d2f38d.png)
 
+If Android closes the app while it is in background during a game, the game is saved: at the next start, the app asks if you want to resume it.
 
 JzIntvImGui allows to change property of every control (size, position, transparency ecc..), and to save current configuration as default, or to save it only for the actual game
 
@@ -91,7 +126,7 @@ Included in the package there's the "resources" folder, containing all the image
 It is composed by these subfolders:
 
 - #### Configs 
-Keyboard hack files and palette files to pass as parameters to jzIntv.
+Keyboard hack files and palette files to pass as parameters to jzIntv. The "hackfile_switch" ones are made for the Nintendo Switch controllers.
 - #### Fonts
 Ttf and otf fonts file you can use in the interface.
 - #### Images
@@ -100,25 +135,40 @@ Images used by the interface. All image formats are supported.
 Screenshots of the games, shown in interface. When you get a screenshot during jzIntv emulation (by default by F11 key), it will be moved in this folder.
 - #### Images/Boxes
 Box images of the games, shown in interface.
+- #### Images/Overlays
+Overlays of the controller for the games, shown in interface (and on the keypad, on Android).
 - #### Images/Interface
 Support images for the interface.
 - #### Images/Controls
 Images used in Android as buttons, in order to play with touch screen of the device.
+- #### Roms
+The default folder of roms and bioses.
+- #### Saves and Jlp
+Made by the program: the save states, and the flash memory of the JLP games (for example, the high scores).
 
 Feel free to replace/add your custom files in any of those folders. :blush:
-With the exception of Android, this "resources" folder must be located in the same folder of executable file. In Android devices instead, this folder will be written inside the folder "jzIntvImGui", automatically created in the root of the internal SD of the device once app is executed for the first time.
+With the exception of Android, this "resources" folder must be located in the same folder of executable file, and the program must be started from that folder (it is its current folder). In Android devices instead, this folder will be written inside the folder "jzIntvImGui", automatically created in the root of the internal SD of the device once app is executed for the first time.
+
+### Configuration file
+All configuration options are read and wrote from/to the configuration file, called "jzIntvImGui.ini", next to the "resources" folder. Every parameter is managed directly in the interface, so you don't need to edit it manually.
+The package has "jzIntvImGui.default.ini" (the game database, valid on every device): when there is no "jzIntvImGui.ini", the program copies it as "jzIntvImGui.ini" (the default file stays as it is), and from then on every device has its own. Since the package has no "jzIntvImGui.ini", installing a new version over the old one never overwrites it.
+So, after an update, the program keeps your games and settings, but also the database of your old version. To get the new database (new games, images, overlays), with the default settings:
+- Windows, Linux and Nintendo Switch: rename or delete your "jzIntvImGui.ini" before starting the program (or put the new version in a new folder): it will be made again from "jzIntvImGui.default.ini". Copying the package of 2.3.7 or older, you got "jzIntvImGui.ini" directly: copying 3.0.0 over it, the old one stays.
+- Android: uninstall the old version and install the new one. When the app asks for the permission to read your files and finds a previous "jzIntvImGui.ini", it asks if you want to overwrite it or maintain it: "Overwrite" takes the new database, and keeps the old file as "jzIntvImGui.ini.bak".
+
+### Libraries
+jzIntvImGui uses Dear ImGui 1.93.0, SDL2 2.32.10, ImGuiFileDialog 0.6.8 and stb_image 2.30. The embedded jzIntv is the 20200822 version, with fixes and some additions (save states, TutorVision, 4:3 aspect ratio option...).
+The libraries are in "app/libs", the embedded jzIntv in "app/src/main/cpp/jzintv": there, every change made for jzIntvImGui is marked by a "jzIntvImGui" comment.
 
 -----------------
 # Hackish behaviours for Android
 
-JzIntvImGui offers by default all the configuration you may need to play with your games on Android. You have all the controller numbered buttons, clear and enter buttons, side buttons, for both left and right controllers. The program also provides useful buttons to pause, reset and quit emulation, buttons for change player, get a screenshot and show Ecs keyboard.
-All configuration options are read and wrote from/to the configuration file, called "jzIntvImGui.ini". Every parameter is managed directly in the interface, so you don't need to edit it manually. 
-The app is given with "jzIntvImGui.default.ini" (the game database, valid on every device): at the first start it becomes "jzIntvImGui.ini", and from then on every device has its own. Installing a new version over the old one never overwrites "jzIntvImGui.ini".
+JzIntvImGui offers by default all the configuration you may need to play with your games on Android. You have all the controller numbered buttons, clear and enter buttons, side buttons, for both left and right controllers. The program also provides useful buttons to pause, reset and quit emulation, to save and load the state, buttons for change player, get a screenshot and show Ecs keyboard.
 But, if you wish, you can override standard behaviour of every button, or you can also add custom buttons producing jzIntv events not 'included' by default.
 For example, you can add a button generating the "AVI" event, in order to record a VIDEO of your game.
 Or, you can decide that in a particular game, side buttons would behave as volume up and volume down.
 
-Well, actually this can be done only by manual editing the configuration file. This file structured with the typical key-value pair management, and it is composed in three different sections:
+Well, actually this can be done only by manual editing the configuration file "jzIntvImGui.ini". This file structured with the typical key-value pair management, and it is composed in three different sections:
 
 - General section, starting with string "[General]"
 - Controls section, starting with string "[Controls]". This is available only in Android.
@@ -195,140 +245,125 @@ If you want to have the same behaviour also for the other layout, repeat with 'R
 
 -------------------
 #### Windows
-Provided "bin" folder contains all the needed files. The "Microsoft Visual C++ Redistributable per Visual Studio x86" package must be installed (https://docs.microsoft.com/it-it/cpp/windows/latest-supported-vc-redist?view=msvc-170)
+Provided "bin" folder contains all the needed files. jzIntvImGui.exe is a 64 bit program, and it needs nothing else to be installed.
 
 -------------------
 #### Linux
-jzIntvImGui needs libSDL2 to be executed. In my Debian GNU/Linux distro, I need to install them (as superUser) with commands:
+jzIntvImGui needs SDL2 and OpenGL to be executed. In a Debian GNU/Linux distro, you can install them (as superUser) with commands:
 
      sudo apt-get --assume-yes update 
-     sudo apt-get --assume-yes install libsdl2-image-2.0-0
+     sudo apt-get --assume-yes install libsdl2-2.0-0 libgl1
+
+Then start it from its folder:
+
+     cd bin
+     ./jzIntvImGui
+
+The provided executable is built on a recent distro: if it does not start on yours, build it as described in the Development notes.
 
 -------------------
 #### Android
-Just install the apk file in "bin" folder 
+Just install the apk file in "bin" folder (Android 5.1 or later).
+At the first start, the app asks for the permission to read your files (on Android 11 and later, "All files access": needed to read your roms in any folder).
+If Android refuses to install it over an older version, uninstall the old one first: the "jzIntvImGui" folder of the internal SD, with your configuration, stays where it is.
 
 -------------------
 #### Nintendo Switch
-[See here](https://github.com/jenergy/jzIntvImGui/tree/Nintendo_Switch#execution-notes)
+- Copy all the content of "bin" folder in the folder "switch/jzIntvImGui" of the SD card (jzIntvImGui.nro, jzIntvImGui.default.ini and the "resources" folder)
+- Copy all your roms and bioses in the "resources/Roms" subfolder, or choose your folder in the Options
+- Start it from the Homebrew Menu. It's better to open the Homebrew Menu by holding R while starting a game, rather than from the Album: this way the program has all the memory of the console.
+
+In the interface you can use the touch screen (drag the list and the description to scroll them, tap twice a game to start it) or the controllers, as described in "Game controllers". Pressing + and - together in the list closes the program. The text fields of the Options open the keyboard of the console.
+
+During a game, the buttons are the ones of the keyboard hack file chosen in the General options, by default "hackfile_switch.cfg" (in "resources/Configs"):
+
+```
+D-pad              --> Disc
+Left Stick         --> Disc (16 directions)
+A or B             --> Side button
+Y                  --> 1
+L                  --> 2
+R                  --> 3
+Right Stick Right  --> Enter
+Right Stick Left   --> Clear
++                  --> Pause
+-                  --> Reset
++ + - (together)   --> Quit game
+ZL                 --> Save state
+ZR                 --> Load state
+```
+
+A second controller plays with the right Intellivision controller.
+Some games need other buttons: the other "hackfile_switch" files are made for them (for example, in Night Stalker and Tron: Deadly Discs X, Y, B and A fire up, left, down and right). You can choose them in the Options of the game, which win over the General options for that game.
+
+If you wish to have jzIntvImGui, or a single game, in the HOME menu, you can install an NSP forwarder: it starts sdmc:/switch/jzIntvImGui/jzIntvImGui.nro, with the name of a rom as argument for a single game (see "Start a game directly"), and when you quit you go back to the HOME menu. An NSP is not provided, since it must be made with the keys of your own console. For example, nsp-forwarder 0.0.8 or later (https://github.com/TooTallNate/switch-nsp-forwarder) makes one for jzIntvImGui on the console itself, and nton (https://github.com/TooTallNate/nton, option --rom) makes one for a single game.
 
 -------------------------
 # Development notes
-jzIntvImGui is a CMake project. For both Windows and Linux I use jetbrains CLion (https://www.jetbrains.com/clion/) to manage it
+jzIntvImGui is a CMake project (app/src/main/cpp/CMakeLists.txt, CMake 3.10 or later), the same for Windows, Linux, Android and Nintendo Switch. You can open it with an IDE supporting CMake (for example jetbrains CLion, https://www.jetbrains.com/clion/), or build it from the command line, as shown below.
+
+To start the program you built, use "app/bin" as current folder: it has the "resources" folder and "jzIntvImGui.default.ini". For example, on Linux:
+
+     cd app/bin
+     ../../build/linux/jzIntvImGui
+
+-------------------
+#### Linux
+- Install packages (Debian GNU/Linux)
+     ```
+     sudo apt-get --assume-yes update
+     sudo apt-get --assume-yes install build-essential cmake libsdl2-dev libgl-dev
+     ```
+- Build
+     ```
+     cmake -S app/src/main/cpp -B build/linux -DCMAKE_BUILD_TYPE=Release
+     cmake --build build/linux -j4
+     ```
 
 -------------------
 #### Windows
-- Install MINIMAL Mingw (https://sourceforge.net/projects/mingw/). Select and mark for installation mingw32-base and mingw32-gcc-g++. Then, by clicking on "All Packages" be sure that mingw32-make is selected. Then click on "Apply Changes" on "Installation" menu item.
-- Install/Download CLion and open project by selecting "jzIntvImGui" folder
-- To check that all is ok, when project is open click on File --> Settings --> Build, Execution, Deployment --> Toolchains and in Toolset be sure that your Mingw installation in selected
--------------------
-#### Linux
-- Install packages
-     ```
-     sudo apt-get --assume-yes update
-     sudo apt-get --assume-yes install libsdl2-image-dev libglfw3-dev build-essential
-     ```
+The Windows version is built from Linux, with mingw-w64 (package "mingw-w64" in Debian GNU/Linux) and the toolchain file of the project:
 
-- Install/Download CLion and open project by selecting "jzIntvImGui" folder
--------------------
-####                          
-Once project is open in Clion (Both Windows and Linux):
-- Right click on app/src/main/cpp/CmakeLists.txt and choose "Load CMake project"
-- Force build directory to app/bin (File --> Settings --> Build, Execution, Deployment --> Cmake --> Build Directory)
-- Choose your build type (File --> Settings --> Build, Execution, Deployment --> Cmake --> Build type)
-- Build in "Build" menu, or press the green "Play" button in the toolbar
-- Recreate cache if requested (Tools -> CMake -> Reset Cache and Reload Project)
+     cmake -S app/src/main/cpp -B build/windows -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/app/src/main/cpp/cmake/mingw-w64-x86_64.cmake
+     cmake --build build/windows -j4
+
+SDL2 for mingw-w64 is in "app/libs/SDL2-Precompiled", and the runtime of mingw-w64 is linked into the executable.
+On Windows, a mingw-w64 toolchain (for example the one of MSYS2) should work the same way, without the toolchain file (not tested).
 
 -------------------
-#### Android (Apk created on Windows)
-Project should be loaded directly by Android Studio. I personally use Intellij ULTIMATE (https://www.jetbrains.com/idea/) since it's a little smaller.
-Before opening project, if you don't have Android sdk/ndk installed:
-- With Android Studio you will be automatically prompted to install Android SDK components and SDK Manager
-- With Intellij ULTIMATE, you can follow these three steps:
-  - Manual create SDK folder (example: c:\androidSdk)
-  - Open Intellij ULTIMATE.
-  - Choose new project --> Android. You'll be asked to configure/install Android SDK into your folder (ex. C:\androidSdk). This step is a quick shortcut that allows you to use SDK Manager from intellij, you don't really need to
- create a new project, so when SDK Manager is installed you can click on cancel.
+#### Android
+Project can be loaded directly by Android Studio, or built from the command line. It needs:
+- JDK 17
+- Android SDK Platform 36
+- NDK 29.0.14206865
+- CMake 3.22.1 (from the SDK Manager)
 
-Now (Both Intellij ULTIMATE and Android Studio):
-- Go to Tools --> Android --> SDK Manager
-  - On SDK Platforms click "show package details" and install:
-    -  Android 11.0 (R) SDK Platform 30.
-    -  Accept all licenses.
-  - On SDK Tools click "show package details" and install: 
-    -  Google Usb driver
-    -  Android SDK Platform-tools
-    -  Android SDK Build-Tools 31 ->30.0.2
-    -  ndkVersion "21.1.6352462"
-    -  Cmake 3.10.2.4988404
-    -  Android Emulator(if you need it, I don't)
-    -  Accept all licenses. 
-  - If requested by IDE, download pre-build shared indexes.
+Android Gradle Plugin (9.5) and Gradle (9.6, by the wrapper) are downloaded by the build. From the command line:
 
-- Open project and wait until ALL is loaded (the first time will take SOME minutes)
-- To check if all is ok:
-  - File --> Project Structure:
-    - Project:
-      -  Project SDK: jbr-11 JetBrains Runtime version 11.0.11
-      -  Project language level: SDK default (11)
-  - File --> Settings --> Build, Execution, Deployment --> Android --> Android Project Structure
-      - Project:
-         - Android Gradle Plugin Version: 4.1.1
-         - Gradle Version: 6.5
-      - Modules:
-        - Properties:
-          - Compile Sdk Version 29
-          - Build Tools Version 30.0.2
-        - Default Config:
-          - Target SDK Version 29
-          - Min SDK Version 22
-  - File --> Settings --> Build, Execution, Deployment --> Build Tools --> Gradle
-      - Build and run using: Gradle
-      - Run Tests using: Gradle
-      - Use Gradle from: 'gradle-wrapper.properties' file
-      - Gradle JVM: jbr-11 JetBrains Runtime version 11.0.11
-									        
-- To switch between debug/release --> Build->Select Build Variant...
-									        
-Once all is OK, AT YOUR OWN RISK you can try to update versions of plugins, ndk, sdk, cmake etc... 
-...but I had a bad time on it :neutral_face:
- 
+     ./gradlew assembleRelease
+
+The apk is app/build/outputs/apk/release/app-release.apk (assembleDebug for the debug version). Both versions are signed with the debug key of your computer (see app/build.gradle).
+
 -------------------
 #### Nintendo Switch
-[See here](https://github.com/jenergy/jzIntvImGui/tree/Nintendo_Switch#development-notes)
+The Switch version is built with devkitPro, in its container image devkitpro/devkita64 (https://hub.docker.com/r/devkitpro/devkita64), by the script:
 
--------------------
-# Next Steps (hope soon)
-- Add Overlays support
-- On Windows, use ImguiFileDialog to select folders/files instead of Microsoft dialogs
+     app/build_switch.sh
 
--------------------
-# Next Steps (somewhere, maybe, in the future)
-#### Nintendo Switch
- - Fix and merge [Nintendo Switch branch](https://github.com/jenergy/jzIntvImGui/tree/Nintendo_Switch) in main branch
-#### All
- - Capture jzIntv output
- 
--------------------
-# Known issues
+It uses podman (docker works with the same command). The result is build/switch/jzIntvImGui.nro.
+To send it to the console and read the output of the program, open the Homebrew Menu, press Y (netloader) and use nxlink, one of devkitPro's tools:
 
-Dear ImGui actually does not support word wrap in multiline text fields. So I implemented my version (https://github.com/ocornut/imgui/issues/3237#issuecomment-835876480) 
-<br/> But if you have font size too big, the computation in landscape mode is VERY slow. I don't think I will fix it, I hope that one day word wrap will be implemented in Dear Imgui :roll_eyes:
+     nxlink -a <IP address of the Switch> -p jzIntvImGui/jzIntvImGui.nro -s build/switch/jzIntvImGui.nro
 
 -------------------
 # Thanks to:
 
 ###### Joe Zbiciak and his jzIntv http://spatula-city.org/~im14u2c/intv/
 ###### Dear ImGui https://github.com/ocornut/imgui
-###### CLion project https://github.com/joelcancela/ImguiDemoCLion
-###### Switch imgui glfw https://github.com/MstrVLT/switch_imgui_glfw
-###### Android imgui https://github.com/sfalexrog/Imgui_Android
-###### Lazyfoo native example https://lazyfoo.net/tutorials/SDL/52_hello_mobile/index.php
-###### LibSDl2_Image with CMake https://trenki2.github.io/blog/2017/07/04/using-sdl2-image-with-cmake/
-###### FileDialog c++ dll https://docs.microsoft.com/it-it/samples/microsoft/windows-classic-samples/open-dialog-box-sample/
-###### FileDialog c++ dll https://www.daniweb.com/programming/software-development/threads/446920/setting-a-hook-for-getopenfilename
-###### Nativefiledialog-extended https://github.com/btzy/nativefiledialog-extended
+###### SDL2 https://www.libsdl.org/
 ###### ImguiFileDialog https://github.com/aiekick/ImGuiFileDialog
+###### stb_image https://github.com/nothings/stb
+###### devkitPro and switchbrew for the Nintendo Switch tools https://devkitpro.org/
 ###### Emanuele Zangara for creation of terrific configurations buttons and disc button too emanuele.zangara@yahoo.it
 ###### Zendocon for support, suggestions and tests https://atariage.com/forums/profile/31886-zendocon/
 ###### larryvgs for support, suggestions and tests https://atariage.com/forums/profile/79111-larryvgs/
@@ -343,16 +378,7 @@ Dear ImGui actually does not support word wrap in multiline text fields. So I im
 ###### 05/11/2021 2.2.6 - Stable version (Thanks Zendocon for your tests in intermediate releases)
 ###### 20/11/2021 2.3.2 - Android usb management + jzIntv fix crash on launching a non JLP game after a JLP game
 ###### 06/05/2022 2.3.7 - Bugfix for Pause button not working<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Added external jzIntv management (Windows and Linux only)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Decreased minSDk Android version to 22, for Amazon Fire Stick devices<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Added icon to Windows executable<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Thanks larryvgs for motivating me to do everything, and for testing :blush:) 
+###### 19/11/2026 3.0.0 - Nintendo Switch version in the main branch, with the same sources and CMake build of the other platforms<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Embedded jzIntv updated to 20200822, with fixes; save and load state on every platform<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Overlays of the controller (and, on Android, on the keypad)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- New game database: about 380 games, 440 rom versions, new images<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Game controllers in the whole interface<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- A game can be started from the command line (Windows, Linux and Nintendo Switch HOME menu forwarders)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Dear ImGui 1.93 (with its own word wrap), SDL2 2.32, Windows 64 bit, Android 16 (target SDK 36)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Android: game resumed after the app was closed in background, screens with a camera hole, resources updated with every new version<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- The official ini is "jzIntvImGui.default.ini": an update never overwrites your settings<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Many bug fixes (crashes, memory errors, save states)
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)
- 
-
-
-
-
-
-
-
-
-
