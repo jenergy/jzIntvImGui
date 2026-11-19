@@ -151,11 +151,34 @@ static int imgui_key_from_char(ImWchar c) {
     return ImGuiKey_None;
 }
 
+#ifdef __SWITCH__
+// The search by name with a USB keyboard on the Switch (todo S8, 2026-11-20): there SDL sends no text for its keys (its
+// text input is the system keyboard, so SDL_StartTextInput is never called: plat_switch.cpp), only the keys. A letter or
+// digit key pressed in this frame is taken as its character, the one the text would have given; 0 = none.
+int get_switch_key_char() {
+    for (int k = ImGuiKey_A; k <= ImGuiKey_Z; k++) {
+        if (ImGui::IsKeyPressed((ImGuiKey) k, false)) {
+            return 'a' + (k - ImGuiKey_A);
+        }
+    }
+    for (int k = ImGuiKey_0; k <= ImGuiKey_9; k++) {
+        if (ImGui::IsKeyPressed((ImGuiKey) k, false)) {
+            return '0' + (k - ImGuiKey_0);
+        }
+    }
+    return 0;
+}
+#endif
+
 void search_by_name(bool *change_rom, int *num_jump, int *last_char, bool *last_char_released) {
     static ostringstream oss;
 
     ImGuiIO &io = ImGui::GetIO();
+#ifdef __SWITCH__
+    ImWchar c = io.InputQueueCharacters.Size > 0 ? io.InputQueueCharacters[0] : (ImWchar) get_switch_key_char();
+#else
     ImWchar c = io.InputQueueCharacters[0];
+#endif
     int act_char = imgui_key_from_char(c); // before: left uninitialized when no scancode matched
     bool concat = true;
     if (act_char == *last_char && !(*last_char_released)) {

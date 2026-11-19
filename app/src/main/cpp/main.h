@@ -392,6 +392,9 @@ extern void sort_config_by_crc_32(vector<rom_config_struct_t> *vec);
 extern void free_rom_config_struct(rom_config_struct_t *rom_config);
 extern void clear_sdl_frect(SDL_FRect *frect);
 extern int get_key_pressed();
+#ifdef __SWITCH__
+extern int get_switch_key_char();
+#endif
 extern void free_popup();
 extern void resume_gui();
 extern void suspend_gui();

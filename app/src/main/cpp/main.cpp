@@ -1557,6 +1557,11 @@ int get_key_pressed() {
     } else if (!gui_util_str.show_config_window && io.InputQueueCharacters.Size > 0) {
         return 9;
     }
+#ifdef __SWITCH__
+    else if (!gui_util_str.show_config_window && get_switch_key_char() != 0) {
+        return 9; // the key of a letter or digit of a USB keyboard (no text on the Switch, see get_switch_key_char)
+    }
+#endif
     return 0;
 }
 
