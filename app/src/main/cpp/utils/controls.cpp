@@ -1044,6 +1044,31 @@ float get_portrait_width(float ref) {
 #define CONTROLS_RIGHT_OFFSET 3.0f
 #define CONTROLS_BOTTOM_OFFSET 7.0f
 
+// Point 9 of the todo list (2026-11-20): in landscape the default positions of the controls at the sides stay out of the
+// band of the camera hole. Its depth (in % of the long side) moves both sides, so that the layout is the same with the
+// hole on the left or on the right (a rotation by 180 degrees moves nothing); the largest band of the four edges, so it
+// doesn't depend on the orientation the edges were read in. 0 without a hole and on the other platforms.
+static float hole_band_landscape_percentage() {
+#ifdef __ANDROID__
+    const int longer = window_x > window_y ? window_x : window_y;
+    if (longer <= 0) {
+        return 0;
+    }
+    int hole[4];
+    int corner[4];
+    get_screen_edges(hole, corner);
+    int depth = 0;
+    for (int i = 0; i < 4; i++) {
+        if (hole[i] > depth) {
+            depth = hole[i];
+        }
+    }
+    return 100.0f * depth / longer;
+#else
+    return 0;
+#endif
+}
+
 static void compute_position_and_size(SDL_FRect *frect, int pos_x, int pos_y, bool is_button_in_controller, bool thin_button, int hand_index, bool portrait, bool is_disc = false) {
     float original_size = 11 + (portrait ? app_config_struct.mobile_default_portrait_controls_size : app_config_struct.mobile_default_landscape_controls_size);
     float size = original_size;
@@ -1082,14 +1107,26 @@ static void compute_position_and_size(SDL_FRect *frect, int pos_x, int pos_y, bo
         size_offset_reference_w = original_size / window_ratio_landscape;
     }
 
+    float left_offset = CONTROLS_LEFT_OFFSET;
+    float right_offset = CONTROLS_RIGHT_OFFSET;
+    if (!portrait) {
+        const float hole_band = hole_band_landscape_percentage();
+        if (hole_band > left_offset) {
+            left_offset = hole_band;
+        }
+        if (hole_band > right_offset) {
+            right_offset = hole_band;
+        }
+    }
+
     frect->w = size_w;
     frect->h = size_h;
     switch (hand_index) {
         case 0:
-            frect->x = is_button_in_controller ? (100 - CONTROLS_RIGHT_OFFSET - (3 - pos_x) * size_offset_reference_w) : (CONTROLS_LEFT_OFFSET + pos_x * size_w);
+            frect->x = is_button_in_controller ? (100 - right_offset - (3 - pos_x) * size_offset_reference_w) : (left_offset + pos_x * size_w);
             break;
         case 1:
-            frect->x = !is_button_in_controller ? (100 - CONTROLS_RIGHT_OFFSET - (3 - pos_x) * size_offset_reference_w) : (CONTROLS_LEFT_OFFSET + pos_x * size_w);
+            frect->x = !is_button_in_controller ? (100 - right_offset - (3 - pos_x) * size_offset_reference_w) : (left_offset + pos_x * size_w);
             break;
     }
     frect->y = 100 - CONTROLS_BOTTOM_OFFSET - ((is_button_in_controller ? 5 : 10) - pos_y) * size_offset_reference_h;

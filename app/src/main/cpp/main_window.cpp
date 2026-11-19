@@ -1041,7 +1041,7 @@ static void draw_right_up_child() {
         ImGui::BeginChild("right_up_child", gui_util_str.right_up_child_size, false);
     }
 
-    create_next_window(gui_util_str.right_up_child_pos, gui_util_str.right_up_child_size, false, true, true, false, "Image");
+    create_next_window(gui_util_str.right_up_child_pos, gui_util_str.right_up_child_size, false, true, true, false, "Images");
 
     if (roms_list_struct.total_roms_num > 0) {
         int tab_selected = 0;
@@ -1050,16 +1050,16 @@ static void draw_right_up_child() {
         if (ImGui::BeginTabBar(TAB_ID_STRING, ImGuiTabBarFlags_None)) {
             ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
             tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
-            if (ImGui::BeginTabItem("Screenshots")) {
+            if (ImGui::BeginTabItem("Screenshot")) {
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Boxes")) {
+            if (ImGui::BeginTabItem("Box")) {
                 ImGui::EndTabItem();
             }
 
             // The overlay of the controller (shown on every platform; on Android its pieces also go on the keys)
-            if (ImGui::BeginTabItem("Overlays")) {
+            if (ImGui::BeginTabItem("Overlay")) {
                 ImGui::EndTabItem();
             }
 

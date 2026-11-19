@@ -22,7 +22,7 @@ An item is RED when the program DIDN'T find the rom file related to a game confi
 
 An item is YELLOW when the program found a rom file with a not configured CRC32.
 
-The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshots, Boxes, Overlays).
+The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshot, Box, Overlay).
 
 The same view is available on android too when device orientation is landscape
 
