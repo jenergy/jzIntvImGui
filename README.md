@@ -67,7 +67,7 @@ During a game, the buttons are the ones of the keyboard hack file of the game (s
 During a game you can save its state, and load it back later:
   - Windows and Linux: F2 saves, F3 loads
   - Android: SAVE and LOAD buttons on the screen
-  - Nintendo Switch: ZL saves, ZR loads
+  - Nintendo Switch: L+ZL saves, R+ZR loads
 
 There is one save for every game, in the "Saves" folder of the resources. A short message on the game screen tells when the state is saved or loaded. A save of another game, or of an older version, is refused, and the game goes on.
 
@@ -126,7 +126,7 @@ Included in the package there's the "resources" folder, containing all the image
 It is composed by these subfolders:
 
 - #### Configs 
-Keyboard hack files and palette files to pass as parameters to jzIntv. The "hackfile_switch" ones are made for the Nintendo Switch controllers.
+Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" and the "hackfile_switch_..." ones are made for the Nintendo Switch controllers, the "hackfile_firetv" ones for the remote of the Amazon Fire TV sticks.
 - #### Fonts
 Ttf and otf fonts file you can use in the interface.
 - #### Images
@@ -268,6 +268,34 @@ At the first start, the app asks for the permission to read your files (on Andro
 If Android refuses to install it over an older version, uninstall the old one first: the "jzIntvImGui" folder of the internal SD, with your configuration, stays where it is.
 
 -------------------
+#### Amazon Fire TV
+The same apk runs on the Amazon Fire TV sticks (install it with adb, after turning on "ADB debugging" in the Developer options). There is no touch screen, and the remote reaches the program sometimes as a game controller, sometimes as a keyboard: "hackfile_firetv.cfg" (in "resources/Configs") maps both. In the General options choose it as keyboard hack file, and turn off "Show on-screen controls". The remote cannot open the Options: use a game controller (Start), or write these lines in the [General] section of "jzIntvImGui.ini":
+
+     keyboard_hack_file = hackfile_firetv.cfg
+     mobile_show_controls = 0
+     mobile_show_configuration_controls = 0
+
+During a game, with "hackfile_firetv.cfg":
+
+```
+D-pad                  --> Disc
+OK                     --> Enter
+Back                   --> Clear
+Rewind                 --> Side button left
+Fast forward           --> Side button right
+Menu                   --> Side button top
+Play/Pause             --> 1
+Menu + Rewind          --> Save state
+Menu + Fast forward    --> Load state
+Menu + Back            --> Quit game
+Menu + Play/Pause      --> Pause
+```
+
+In the list of games, the D-pad moves, OK starts the game and Back closes the program.
+For Atlantis and Lock 'n' Chase there are "hackfile_firetv_atlantis.cfg" and "hackfile_firetv_lockchase.cfg": the same map, except Rewind = side button top, Fast forward = side button left and Menu = side button right (in Atlantis the top side buttons fire the left gun, the bottom ones the right gun). Choose them in the Options of the game, or write "keyboard_hack_file = hackfile_firetv_atlantis.cfg" in the section of the game in "jzIntvImGui.ini".
+On a Fire TV stick the sound can come late. Smaller audio buffers help: in the General options write "-B1024" and "-C2" in two parameters, starting from the last ones (10 and 9), since the games use the first ones (a parameter of a game replaces the global parameter with the same number).
+
+-------------------
 #### Nintendo Switch
 - Copy all the content of "bin" folder in the folder "switch/jzIntvImGui" of the SD card (jzIntvImGui.nro, jzIntvImGui.default.ini and the "resources" folder)
 - Copy all your roms and bioses in the "resources/Roms" subfolder, or choose your folder in the Options
@@ -275,26 +303,36 @@ If Android refuses to install it over an older version, uninstall the old one fi
 
 In the interface you can use the touch screen (drag the list and the description to scroll them, tap twice a game to start it) or the controllers, as described in "Game controllers". Pressing + and - together in the list closes the program. The text fields of the Options open the keyboard of the console.
 
-During a game, the buttons are the ones of the keyboard hack file chosen in the General options, by default "hackfile_switch.cfg" (in "resources/Configs"):
+During a game, the buttons are the ones of the keyboard hack file chosen in the General options, by default "hackfile_nintendo_switch.cfg" (in "resources/Configs"): all the keypad on the buttons.
 
 ```
-D-pad              --> Disc
-Left Stick         --> Disc (16 directions)
-A or B             --> Side button
-Y                  --> 1
-L                  --> 2
-R                  --> 3
-Right Stick Right  --> Enter
+X+Y (together)     --> 1
+X                  --> 2
+A+X (together)     --> 3
+Y                  --> 4
+L3                 --> 5
+A                  --> 6
+B+Y (together)     --> 7
+B                  --> 8
+A+B (together)     --> 9
+R3                 --> 0
 Right Stick Left   --> Clear
-+                  --> Pause
+Right Stick Right  --> Enter
+L or R             --> Side button top
+ZL                 --> Side button left
+ZR                 --> Side button right
+L+ZL (together)    --> Save state
+R+ZR (together)    --> Load state
 -                  --> Reset
++                  --> Pause
 + + - (together)   --> Quit game
-ZL                 --> Save state
-ZR                 --> Load state
+Left Stick         --> Disc (16 directions)
+D-pad              --> Disc (8 directions)
 ```
 
-A second controller plays with the right Intellivision controller.
-Some games need other buttons: the other "hackfile_switch" files are made for them (for example, in Night Stalker and Tron: Deadly Discs X, Y, B and A fire up, left, down and right). You can choose them in the Options of the game, which win over the General options for that game.
+A second controller plays with the right Intellivision controller, with the same buttons.
+
+Some games have a map of their own, made from a six button arcade controller (ZL saves, ZR loads): "hackfile_switch_4tris", "_atlantis", "_beauty" (Beauty & the Beast), "_bump_n_jump", "_burgertime", "_carnival", "_cloudy" (Cloudy Mountain), "_digger", "_dk" (Donkey Kong), "_frank" (Frank the Grower), "_lockchase", "_montezuma", "_nasl_soccer", "_nightstalker", "_space_patrol", "_tron_discs" (Tron: Deadly Discs) and "_vectron". For example, in Night Stalker and Tron: Deadly Discs X, Y, B and A fire up, left, down and right, and in Lock 'n' Chase A is 1, B the side button, X Enter and Y Clear. Choose them in the Options of the game, which win over the General options for that game.
 
 If you wish to have jzIntvImGui, or a single game, in the HOME menu, you can install an NSP forwarder: it starts sdmc:/switch/jzIntvImGui/jzIntvImGui.nro, with the name of a rom as argument for a single game (see "Start a game directly"), and when you quit you go back to the HOME menu. An NSP is not provided, since it must be made with the keys of your own console. For example, nsp-forwarder 0.0.8 or later (https://github.com/TooTallNate/switch-nsp-forwarder) makes one for jzIntvImGui on the console itself, and nton (https://github.com/TooTallNate/nton, option --rom) makes one for a single game.
 
@@ -378,7 +416,7 @@ To send it to the console and read the output of the program, open the Homebrew 
 ###### 05/11/2021 2.2.6 - Stable version (Thanks Zendocon for your tests in intermediate releases)
 ###### 20/11/2021 2.3.2 - Android usb management + jzIntv fix crash on launching a non JLP game after a JLP game
 ###### 06/05/2022 2.3.7 - Bugfix for Pause button not working<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Added external jzIntv management (Windows and Linux only)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Decreased minSDk Android version to 22, for Amazon Fire Stick devices<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Added icon to Windows executable<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Thanks larryvgs for motivating me to do everything, and for testing :blush:) 
-###### 19/11/2026 3.0.0 - Nintendo Switch version in the main branch, with the same sources and CMake build of the other platforms<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Embedded jzIntv updated to 20200822, with fixes; save and load state on every platform<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Overlays of the controller (and, on Android, on the keypad)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- New game database: about 380 games, 440 rom versions, new images<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Game controllers in the whole interface<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- A game can be started from the command line (Windows, Linux and Nintendo Switch HOME menu forwarders)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Dear ImGui 1.93 (with its own word wrap), SDL2 2.32, Windows 64 bit, Android 16 (target SDK 36)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Android: game resumed after the app was closed in background, screens with a camera hole, resources updated with every new version<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- The official ini is "jzIntvImGui.default.ini": an update never overwrites your settings<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Many bug fixes (crashes, memory errors, save states)
+###### 20/11/2026 3.0.0 - Nintendo Switch version in the main branch, with the same sources and CMake build of the other platforms<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Embedded jzIntv updated to 20200822, with fixes; save and load state on every platform<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Overlays of the controller (and, on Android, on the keypad)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- New game database: about 380 games, 440 rom versions, new images<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Game controllers in the whole interface<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- A game can be started from the command line (Windows, Linux and Nintendo Switch HOME menu forwarders)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Dear ImGui 1.93 (with its own word wrap), SDL2 2.32, Windows 64 bit, Android 16 (target SDK 36)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Android: game resumed after the app was closed in background, screens with a camera hole, resources updated with every new version<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- The official ini is "jzIntvImGui.default.ini": an update never overwrites your settings<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Amazon Fire TV: a map for the remote<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- Many bug fixes (crashes, memory errors, save states)
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)

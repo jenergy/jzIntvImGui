@@ -178,11 +178,10 @@ static void apply_default_settings() {
     }
 
 #ifdef __SWITCH__
-    // Joy-Cons mapped to the Intellivision controller (resources/Configs): the default profile, converted from the
-    // six button arcade one (per game profiles: keyboard_hack_file in the game's section).
-    // Before, the Switch branch wrote hackfile_nintendo_switch.cfg in the jzIntvImGui.ini shared with the other
-    // platforms (the file is still there and can be chosen in the options).
-    app_conf->keyboard_hack_file = strdup("hackfile_switch.cfg");
+    // Joy-Cons mapped to the Intellivision controller (resources/Configs): the map of the first Switch version, all the
+    // keypad on the buttons, with L+ZL / R+ZR for save / load state (per game profiles: keyboard_hack_file in the game's
+    // section).
+    app_conf->keyboard_hack_file = strdup("hackfile_nintendo_switch.cfg");
 #else
     app_conf->keyboard_hack_file = strdup("");
 #endif
