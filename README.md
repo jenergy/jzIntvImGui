@@ -263,7 +263,7 @@ The provided executable is built on a recent distro: if it does not start on you
 
 -------------------
 #### Android
-Just install the apk file in "bin" folder (Android 5.1 or later).
+Just install the apk file (Android 5.1 or later).
 At the first start, the app asks for the permission to read your files (on Android 11 and later, "All files access": needed to read your roms in any folder).
 If Android refuses to install it over an older version, uninstall the old one first: the "jzIntvImGui" folder of the internal SD, with your configuration, stays where it is.
 
