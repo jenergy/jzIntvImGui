@@ -126,7 +126,7 @@ Included in the package there's the "resources" folder, containing all the image
 It is composed by these subfolders:
 
 - #### Configs 
-Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" and the "hackfile_switch_..." ones are made for the Nintendo Switch controllers, the "hackfile_firetv" ones for the remote of the Amazon Fire TV sticks.
+Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" is made for the Nintendo Switch controllers, "hackfile_firetv.cfg" for the remote of the Amazon Fire TV sticks.
 - #### Fonts
 Ttf and otf fonts file you can use in the interface.
 - #### Images
@@ -292,7 +292,7 @@ Menu + Play/Pause      --> Pause
 ```
 
 In the list of games, the D-pad moves, OK starts the game and Back closes the program.
-For Atlantis and Lock 'n' Chase there are "hackfile_firetv_atlantis.cfg" and "hackfile_firetv_lockchase.cfg": the same map, except Rewind = side button top, Fast forward = side button left and Menu = side button right (in Atlantis the top side buttons fire the left gun, the bottom ones the right gun). Choose them in the Options of the game, or write "keyboard_hack_file = hackfile_firetv_atlantis.cfg" in the section of the game in "jzIntvImGui.ini".
+A game can have a map of its own: choose it in the Options of the game, or write "keyboard_hack_file = <file name>" in the section of the game in "jzIntvImGui.ini".
 On a Fire TV stick the sound can come late. Smaller audio buffers help: in the General options write "-B1024" and "-C2" in two parameters, starting from the last ones (10 and 9), since the games use the first ones (a parameter of a game replaces the global parameter with the same number).
 
 -------------------
@@ -332,7 +332,7 @@ D-pad              --> Disc (8 directions)
 
 A second controller plays with the right Intellivision controller, with the same buttons.
 
-Some games have a map of their own, made from a six button arcade controller (ZL saves, ZR loads): "hackfile_switch_4tris", "_atlantis", "_beauty" (Beauty & the Beast), "_bump_n_jump", "_burgertime", "_carnival", "_cloudy" (Cloudy Mountain), "_digger", "_dk" (Donkey Kong), "_frank" (Frank the Grower), "_lockchase", "_montezuma", "_nasl_soccer", "_nightstalker", "_space_patrol", "_tron_discs" (Tron: Deadly Discs) and "_vectron". For example, in Night Stalker and Tron: Deadly Discs X, Y, B and A fire up, left, down and right, and in Lock 'n' Chase A is 1, B the side button, X Enter and Y Clear. Choose them in the Options of the game, which win over the General options for that game.
+A game can also have a map of its own, chosen in the Options of the game: it wins over the General options for that game.
 
 If you wish to have jzIntvImGui, or a single game, in the HOME menu, you can install an NSP forwarder: it starts sdmc:/switch/jzIntvImGui/jzIntvImGui.nro, with the name of a rom as argument for a single game (see "Start a game directly"), and when you quit you go back to the HOME menu. An NSP is not provided, since it must be made with the keys of your own console. For example, nsp-forwarder 0.0.8 or later (https://github.com/TooTallNate/switch-nsp-forwarder) makes one for jzIntvImGui on the console itself, and nton (https://github.com/TooTallNate/nton, option --rom) makes one for a single game.
 
