@@ -380,15 +380,17 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         }, 2000);
     }
 
+    // No ini (first start) or "Overwrite": the official ini becomes the ini, then the resources are updated as for a new
+    // version of the app, the missing and the changed ones (before, only the missing ones were copied: after
+    // "Overwrite" the resources changed by the new version stayed old)
     private void handleForCopyAssets() {
         Toast.makeText(getContext(), "Copying data to sd:/jzIntvImGui, please wait for a couple of seconds...", Toast.LENGTH_LONG).show();
         Handler handler = new Handler();
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                copyAssets();
-                markResourcesUpdated();
-                setOkPermission();
+                copyDefaultIni();
+                updateResourcesAndStart();
             }
         }, 500);
     }
@@ -396,8 +398,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     // The resources (images, hackfiles, fonts...) are copied from the APK to the configuration folder at the first start
     // only, and before only the missing files: after an update of the app the new and the changed resources never
     // arrived (and "Overwrite" overwrote the ini, with the configuration and the game database). Now, the first time a
-    // new APK starts, the missing and the changed resources are copied (the old file is kept as <name>.bak); the ini is
-    // never touched. The APK is recognized by its install time (PackageInfo.lastUpdateTime).
+    // new APK starts, the missing and the changed resources are copied (the old file is kept as <name>.bak); here the
+    // ini is never touched (the native part adds to it the new games of the official ini, add_new_games_of_default_ini).
+    // The APK is recognized by its install time (PackageInfo.lastUpdateTime).
     private static final String PREFERENCES = "jzintvimgui";
     private static final String RESOURCES_UPDATED_FOR = "resources_updated_for";
     private static final String RESOURCES_STATE = "resources_state.txt"; // in the private folder of the app (ResourcesState)
@@ -419,13 +422,17 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
     }
 
     // Last step before the native part starts (it waits for setOkPermission()): resources updated if the app changed.
-    // In a thread: when all the resources are compared (first time, or if the fast way fails) it takes a few seconds.
     private void startWithUpdatedResources() {
         if (!resourcesNeedUpdate()) {
             setOkPermission();
             return;
         }
         Toast.makeText(getContext(), "Updating jzIntvImGui resources, please wait...", Toast.LENGTH_SHORT).show();
+        updateResourcesAndStart();
+    }
+
+    // In a thread: when all the resources are compared (first time, or if the fast way fails) it takes a few seconds.
+    private void updateResourcesAndStart() {
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -664,50 +671,6 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         } catch (IOException e) {
             Log.e(TAG, "Could not open " + DEFAULT_PROPERTY_FILE_NAME + " from assets, that should not happen", e);
         }
-    }
-
-    private boolean copyOtherAssets(String path) {
-        String[] list;
-        try {
-            list = getAssets().list(path);
-            if (list.length > 0) {
-                // This is a folder
-                for (String file : list) {
-                    if (!file.contains("resources") && !path.contains("resources")) {
-                        continue;
-                    }
-                    if (!copyOtherAssets(path + (path.equals("") ? "" : "/") + file))
-                        return false;
-                    else {
-                        // This is a file
-                        String filename = path + "/" + file;
-                        File destinationFile = new File(getRootFolderForConfiguration() + filename);
-                        File parent = destinationFile.getParentFile();
-                        if (!parent.exists()) {
-                            parent.mkdirs();
-                        }
-                        if (!destinationFile.exists()) {
-                            FileOutputStream fos = new FileOutputStream(destinationFile);
-                            copyFileFromAsset(filename, fos);
-                            fos.close();
-                        }
-                    }
-                }
-            }
-        } catch (IOException e) {
-            return false;
-        }
-
-        return true;
-    }
-
-    public void copyOtherAssets() {
-        copyOtherAssets("");
-    }
-
-    private void copyAssets() {
-        copyDefaultIni();
-        copyOtherAssets();
     }
 
     @Override

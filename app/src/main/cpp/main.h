@@ -491,6 +491,7 @@ extern void show_messages(roms_list_struct_t *rom_list_st);
 extern char properties_file_name[FILENAME_MAX];
 extern void save_config_file();
 extern void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size);
+extern int add_new_games_of_default_ini(string &ini_text, const char *default_data, size_t default_size);
 extern rom_config_struct_t *add_new_game_by_crc32(uint32_t crc32);
 extern bool set_control_value(char *key, char *value, Control *act_control);
 extern int remove_duplicates(vector<rom_config_struct_t> *vec, bool is_for_config);

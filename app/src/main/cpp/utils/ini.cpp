@@ -1016,6 +1016,95 @@ int remove_duplicates(vector<rom_config_struct_t> *vec, bool is_for_config) {
     return vec->size();
 }
 
+// A game section of an ini text: its CRC32 and where it is, from its "[0x...]" line to the next section line
+typedef struct ini_game_section_t {
+    uint32_t crc32;
+    size_t start;
+    size_t end;
+} ini_game_section_t;
+
+// The game sections of an ini text, with the rules of LoadIniSettingsFromMemory(): a sub-section belongs to the main
+// section above it ([General], [Controls] or [Games]). *last_main_section gets the last main section ("" if none).
+static vector<ini_game_section_t> get_game_sections(const string &text, string *last_main_section) {
+    vector<ini_game_section_t> res;
+    last_main_section->clear();
+    size_t line_start = 0;
+    while (line_start < text.size()) {
+        size_t line_end = text.find_first_of("\r\n", line_start);
+        if (line_end == string::npos) {
+            line_end = text.size();
+        }
+        string line = text.substr(line_start, line_end - line_start);
+        trim(line);
+        if (!line.empty() && line[0] == '[' && line[line.size() - 1] == ']') {
+            if (!res.empty() && res.back().end == string::npos) {
+                res.back().end = line_start;
+            }
+            string section = line.substr(1, line.find(']') - 1);
+            trim(section);
+            if (section == GENERAL_SECTION || section == GAMES_SECTION || section == CONTROLS_SECTION) {
+                *last_main_section = section;
+            } else if (*last_main_section == GAMES_SECTION) {
+                try {
+                    vector<char> crc32(section.begin(), section.end());
+                    crc32.push_back(0);
+                    res.push_back({hex_to_uint32(crc32.data()), line_start, string::npos});
+                } catch (...) {
+                    // not a game: LoadIniSettingsFromMemory() skips it too
+                }
+            }
+        }
+        line_start = line_end + 1;
+    }
+    if (!res.empty() && res.back().end == string::npos) {
+        res.back().end = text.size();
+    }
+    return res;
+}
+
+// A new version of the app brings the games added to its database: the game sections of the official ini (default_data,
+// "jzIntvImGui.default.ini") whose CRC32 is not in the ini of the user (ini_text) are added at its end, and the ini is
+// saved. [General], [Controls] and the games already in the ini of the user stay as they are (before, the ini of the
+// user was never touched and the new games never arrived). Returns the number of games added.
+int add_new_games_of_default_ini(string &ini_text, const char *default_data, size_t default_size) {
+    string last_main_section;
+    std::set<uint32_t> crc32s;
+    for (const ini_game_section_t &game: get_game_sections(ini_text, &last_main_section)) {
+        crc32s.insert(game.crc32);
+    }
+    string default_text(default_data, default_size);
+    string default_last_main_section;
+    string added;
+    int num_added = 0;
+    for (const ini_game_section_t &game: get_game_sections(default_text, &default_last_main_section)) {
+        if (!crc32s.insert(game.crc32).second) {
+            continue; // already in the ini of the user
+        }
+        string section = default_text.substr(game.start, game.end - game.start);
+        trim(section);
+        // a blank line between two games, as save_games_section() writes them
+        added.append(num_added > 0 ? "\n\n" : "").append(section);
+        num_added++;
+    }
+    if (num_added == 0) {
+        return 0;
+    }
+    // only the end: the rest of the ini of the user stays byte for byte
+    ini_text.erase(ini_text.find_last_not_of(" \t\r\n") + 1);
+    if (!ini_text.empty()) {
+        ini_text.append("\n\n");
+    }
+    // A sub-section belongs to the main section above it: after [Controls] (an ini not written by the app) the games
+    // need their main section again
+    if (last_main_section != GAMES_SECTION) {
+        ini_text.append("[" GAMES_SECTION "]\n");
+    }
+    ini_text.append(added).append("\n");
+    Log(LOG_INFO) << "Added " << num_added << " games of the official ini to " << properties_file_name;
+    write_file_ini(ini_text);
+    return num_added;
+}
+
 void LoadIniSettingsFromMemory(const char *ini_data, size_t ini_size) {
     struct app_config_struct_t *app_conf = &app_config_struct;
     char *actual_section = NULL;

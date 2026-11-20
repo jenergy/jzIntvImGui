@@ -268,13 +268,27 @@ static void load_configuration() {
     if (!exist_file(properties_file_name) && exist_file(default_ini.c_str())) {
         copy_file(default_ini, properties_file_name);
     }
+#ifdef __ANDROID__
+    // In the APK (assets): SDL reads a relative name from there
+    const char *default_ini_source = "jzIntvImGui.default.ini";
+#else
+    const char *default_ini_source = default_ini.c_str();
+#endif
     if (exist_file(properties_file_name)) {
         size_t file_data_size;
         char *file_data = (char *) ImFileLoadToMemory(properties_file_name, "rb", &file_data_size, 1); // 1 = add a final 0
         try {
             if (file_data != nullptr) {
-                LoadIniSettingsFromMemory(file_data, file_data_size);
+                string ini_text(file_data, file_data_size);
                 IM_FREE(file_data);
+                // The games added to the official ini by a new version of the app join the ini of the user
+                size_t default_data_size;
+                char *default_data = (char *) SDL_LoadFile(default_ini_source, &default_data_size);
+                if (default_data != nullptr) {
+                    add_new_games_of_default_ini(ini_text, default_data, default_data_size);
+                    SDL_free(default_data);
+                }
+                LoadIniSettingsFromMemory(ini_text.c_str(), ini_text.size());
             } else {
                 ADD_CONFIG_WARNING("Unable to read from file " << properties_file_name);
             }
