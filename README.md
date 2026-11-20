@@ -126,7 +126,7 @@ Included in the package there's the "resources" folder, containing all the image
 It is composed by these subfolders:
 
 - #### Configs 
-Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" is made for the Nintendo Switch controllers, "hackfile_firetv.cfg" for the remote of the Amazon Fire TV sticks.
+Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" is made for the Nintendo Switch controllers, "hackfile_firetv.cfg" for the remote of the Amazon Fire TV sticks. The other ones come from the previous versions: "hackfile_android.cfg" and "hackfile_atlantis_android.cfg" for a MOGA joypad on Android, "hackfile_atlantis_nintendo_switch.cfg" for Atlantis on the Nintendo Switch, "hackfile_destkop.cfg" for the Ultimate PC Interface, "hackfile_move_and_shoot_nintendo_switch.cfg" from the first Nintendo Switch version.
 - #### Fonts
 Ttf and otf fonts file you can use in the interface.
 - #### Images
