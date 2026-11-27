@@ -2160,6 +2160,25 @@ void manage_key_pressed_config() {
         last_char = 0;
     }
 
+#ifndef __SWITCH__
+    // 3.0.1 (with a remote the Options could be opened but never closed):
+    // a remote can reach SDL as a game controller (SDL_sysjoystick.c: Menu = Start, Back = Back), Start opens the
+    // Options, and nothing closed them (no gamepad navigation outside the Switch to reach "Cancel", and Back of a
+    // controller was not handled). Now Back, B (the button that cancels in Dear ImGui) and Start again close them without
+    // saving, like Escape and the Back key of Android. Not while a popup is open. The Switch has its own (plat_switch.cpp).
+    {
+        const ImGuiKey gamepad_cancel = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
+                                                                                     : ImGuiKey_GamepadFaceRight;
+        const int popups_allowed = app_config_struct.dialog_reference != NULL ? 1 : 0;
+        if ((ImGui::IsKeyReleased(ImGuiKey_GamepadBack) || ImGui::IsKeyReleased(ImGuiKey_GamepadStart) ||
+             ImGui::IsKeyReleased(gamepad_cancel)) && GImGui->OpenPopupStack.Size <= popups_allowed) {
+            Log(LOG_INFO) << "Options closed by a button of a game controller (or of a remote)";
+            check_back_config_window();
+            return;
+        }
+    }
+#endif
+
     int pressed = get_key_pressed();
     if (pressed == TAB_KEY_INDEX) {
         if (pressed != 0) {
