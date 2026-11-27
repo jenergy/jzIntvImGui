@@ -536,6 +536,20 @@ bool init_multiline = true;
 #define JZINTV_RESOLUTION_COMBO_BEHAVIOUR 1
 ImGuiWindow *lastChild = NULL;
 
+// 3.0.1 (a "?" next to the box of the JLP and to the fields of the images, that
+// explains in a popup): the texts of the "?" buttons of the Game tab
+#define JLP_INFO_TEXT "Some games keep data (for example the high scores) in the flash memory of the JLP cartridge. With this " \
+    "box ticked, jzIntvImGui saves it in the folder resources/Jlp, in a file named after the game: no \"--jlp-savegame\" is " \
+    "needed in the parameters. It is saved also with the box off when the .cfg file of the game asks for it (\"jlpflash\" " \
+    "in its [vars])."
+#define IMAGES_INFO_TEXT "Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of the " \
+    "game, and their images work here too:\n\n" \
+    "- \"<name>.png\" is the box (folder resources/Images/Boxes)\n" \
+    "- \"<name>_snap1.png\" is a screenshot (folder resources/Images/Screenshots; \"_snap2\" and \"_snap3\" are other ones)\n" \
+    "- \"<name>_big_overlay.png\" is the overlay (folder resources/Images/Overlays)\n\n" \
+    "Copy them into those folders, then choose them with \"" CHOOSE_ITEM_TEXT "\". The description is in \"<name>.json\"."
+#define INFO_BUTTON_TEXT "?"
+
 static bool draw_component(int component_type,
                            void *refer,
                            string message,
@@ -559,7 +573,8 @@ static bool draw_component(int component_type,
                            const char *combo_items = NULL,
                            uint64_t *combo_value = NULL,
                            int combo_behaviour = -1,
-                           int size = -1
+                           int size = -1,
+                           const char *info = NULL  // 3.0.1: a "?" button at the end of the row, that shows this text
 ) {
 
     const ImU64 u64_zero = 0, u64_one = 1, u64_fifty = 50, u64_min = min, u64_max = max;
@@ -612,6 +627,10 @@ static bool draw_component(int component_type,
     buttons_size.x += button_ct_size.x;
     buttons_size.x += button_rt_size.x;
     buttons_size.x += 6 * gui_util_str.border.x;
+    if (info != NULL) {
+        buttons_size.x += ImGui::CalcTextSize(INFO_BUTTON_TEXT, NULL, true).x + 2 * ImGui::GetStyle().FramePadding.x +
+                          2 * gui_util_str.border.x;
+    }
 
     bool use_global_is_present_and_false = use_global != NULL && !(*use_global);
     bool use_global_is_present_and_true = use_global != NULL && *use_global;
@@ -881,6 +900,16 @@ static bool draw_component(int component_type,
             }
         }
     }
+    if (info != NULL) {
+        // after the box, or after the last button of the row
+        if (component_type == CHECKBOX_TYPE || show_choose || show_clear || show_reset) {
+            ImGui::SameLine();
+        }
+        const string info_id = string(INFO_BUTTON_TEXT "##info_") + message;
+        if (ImGui::Button(info_id.c_str())) {
+            ADD_POPUP(message.c_str(), info);
+        }
+    }
     if (force_disabled) {
         ImGui::PopItemFlag();
         ImGui::PopStyleVar();
@@ -912,8 +941,9 @@ static bool draw_component(int component_type,
     return res;
 }
 
-static bool draw_checkbox(bool *reference, string message, int start_x, int end_x, int *pos_y) {
-    return draw_component(CHECKBOX_TYPE, reference, message, start_x, end_x, pos_y);
+static bool draw_checkbox(bool *reference, string message, int start_x, int end_x, int *pos_y, const char *info = NULL) {
+    return draw_component(CHECKBOX_TYPE, reference, message, start_x, end_x, pos_y, 0, 0, NULL, false, false, false, false, NULL,
+                          false, false, NULL, NULL, 0, NULL, NULL, NULL, -1, -1, info);
 }
 
 static void draw_scalar_double(double *pdouble, string message, int start_x, int end_x, int *pos_y, int min, int max) {
@@ -948,8 +978,9 @@ static void draw_select_item(char *reference,
                              bool force_disabled = false,
                              char **filter_descriptions = NULL,
                              char **filter_extensions = NULL,
-                             int numFilters = 0) {
-    draw_component(SINGLE_LINE_TYPE, reference, message, start_x, end_x, pos_y, 0, 0, restore_reference, show_choose, show_clear, show_reset, directory, use_global, was_global, force_disabled, filter_descriptions, filter_extensions, numFilters, root_folder, NULL, NULL, -1, FILENAME_MAX);
+                             int numFilters = 0,
+                             const char *info = NULL) {
+    draw_component(SINGLE_LINE_TYPE, reference, message, start_x, end_x, pos_y, 0, 0, restore_reference, show_choose, show_clear, show_reset, directory, use_global, was_global, force_disabled, filter_descriptions, filter_extensions, numFilters, root_folder, NULL, NULL, -1, FILENAME_MAX, info);
 }
 
 static void show_general_data() {
@@ -1175,7 +1206,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                                  res);
 
             draw_checkbox(&gui_util_str.backup_game.rom_flags.ecs_tape_name_auto, "Ecs tape (automatic name)", start_x, end_x, res);
-            draw_checkbox(&gui_util_str.backup_game.rom_flags.jlp_save_file_auto, "Save JLP (automatic name)", start_x, end_x, res);
+            draw_checkbox(&gui_util_str.backup_game.rom_flags.jlp_save_file_auto, "Save JLP (automatic name)", start_x, end_x, res, JLP_INFO_TEXT);
 #ifdef __ANDROID__
             draw_combo("Show overlay on the keypad", start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_overlay_combo, -1);
 #endif
@@ -1209,7 +1240,8 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
             draw_select_item(gui_util_str.backup_game.rom_flags.image_file_name,
                              selected_rom->image_file_name,
                              res_path.str().c_str(),
-                             "Image file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num);
+                             "Image file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num,
+                             IMAGES_INFO_TEXT);
 
             res_path.str("");
             res_path.clear();
@@ -1218,7 +1250,8 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
             draw_select_item(gui_util_str.backup_game.rom_flags.box_file_name,
                              selected_rom->box_file_name,
                              res_path.str().c_str(),
-                             "Box file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num);
+                             "Box file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num,
+                             IMAGES_INFO_TEXT);
 
             res_path.str("");
             res_path.clear();
@@ -1227,7 +1260,8 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
             draw_select_item(gui_util_str.backup_game.rom_flags.overlay_file_name,
                              selected_rom->overlay_file_name,
                              res_path.str().c_str(),
-                             "Overlay file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num);
+                             "Overlay file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num,
+                             IMAGES_INFO_TEXT);
 
             free_filters(filters_desc, filters_ext, num);
 

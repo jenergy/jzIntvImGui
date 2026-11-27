@@ -1852,6 +1852,9 @@ static int start_gui() {
                 gui_util_str.reset_backup_data = false;
             }
             if (app_config_struct.dialog_reference == nullptr) {
+                // 3.0.1: a popup made in the Options shows at once, over them (a modal stays above the other windows).
+                // Before the Options as in the main window: drawn after them, its OK button didn't get the touch
+                manage_popup_over_options();
                 show_configuration_window(&refresh_for_text);
             }
             else {

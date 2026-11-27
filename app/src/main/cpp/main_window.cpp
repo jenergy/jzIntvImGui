@@ -654,7 +654,26 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     ImVec2 window_size_vec;
     window_size_vec.x = act_window_width / 2;
     window_size_vec.y = act_window_height / 3;
-    ImGui::SetNextWindowPos(ImVec2(act_window_width / 4, act_window_height / 3));
+    ImVec2 window_pos_vec(act_window_width / 4, act_window_height / 3);
+    // 3.0.1: a long text (the "?" of the options, the messages of jzIntv when a game can't start) gets a bigger popup,
+    // so that it can be read without scrolling (a child of Dear ImGui doesn't scroll with a finger)
+    size_t text_length = 0;
+    for (const std::string &m: p->messages) {
+        text_length += m.size();
+    }
+    if (text_length > 200) {
+        if (act_window_height > act_window_width) {
+            // portrait: the lines are short, the text is long
+            window_size_vec.x = act_window_width * 0.9f;
+            window_size_vec.y = act_window_height * 0.75f;
+            window_pos_vec = ImVec2(act_window_width * 0.05f, act_window_height * 0.12f);
+        } else {
+            window_size_vec.x = act_window_width * 0.8f;
+            window_size_vec.y = act_window_height * 0.6f;
+            window_pos_vec = ImVec2(act_window_width * 0.1f, act_window_height * 0.2f);
+        }
+    }
+    ImGui::SetNextWindowPos(window_pos_vec);
     ImGui::SetNextWindowSize(window_size_vec, ImGuiCond_Always);
     ImGui::OpenPopup(p->title); // called every frame: Dear ImGui keeps the already open popup open
     ImGuiWindowFlags flags = get_window_flags(true, true, true, false);
@@ -723,6 +742,23 @@ static void manage_popup() {
             }
             answer_popup();
         }
+    }
+}
+
+// 3.0.1: the popup also over the Options window (main.cpp). Before, while the Options were open the main window (and its
+// popup) was not drawn: a popup made there (the "?" buttons, a message of a field) came only after closing them. Its
+// answer closes it at once: the event CLOSE_POPUP_EVENT of answer_popup() is handled by the main window only, so it
+// would wait for the Options to close (and then close the popup open at that moment, maybe another one).
+void manage_popup_over_options() {
+    if (popup != nullptr && show_popup(popup, gui_util_str.act_window_width, gui_util_str.act_window_height)) {
+        if (app_config_struct.mobile_mode) {
+            gui_util_str.force_unhover = true;
+        }
+        if (popup->on_answer != nullptr && !popup->answered) {
+            popup->answered = true;
+            popup->on_answer(popup->yes_selected);
+        }
+        free_popup();
     }
 }
 
