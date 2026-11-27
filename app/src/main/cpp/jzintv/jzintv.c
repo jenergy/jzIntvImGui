@@ -75,6 +75,17 @@ extern void autosave_written(const char *path);   /* the app               */
 void jzintv_request_autosave(void) { autosave_requested = 1; }
 int  jzintv_autosave_pending(void) { return autosave_requested; }
 
+/* jzIntvImGui: the pause.  The app asks for it on or off (on-screen PAUSE,  */
+/* configuration mode of the on-screen controls) and is told every time the  */
+/* pause really changes here, whatever asked for it (also an input of the    */
+/* map bound to PAUSE, or a COMBO, that never go through the app).  Before   */
+/* (until 3.0.0) the app sent the input bound to PAUSE, a toggle, and kept   */
+/* its own state: after a pause from the map the two were opposite (the     */
+/* configuration mode resumed the game it should pause, and paused it again  */
+/* at its end).                                                              */
+extern void jzintvimgui_pause_changed(int paused);  /* the app              */
+void jzintvimgui_request_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_OFF; }
+
 /*
  * ============================================================================
  *  RELEASE      -- Program name / release
@@ -443,6 +454,7 @@ restart:
 
     pause_key   = false;
     was_paused  = false;
+    jzintvimgui_pause_changed(0);       /* jzIntvImGui                      */
     curr_time   = get_time();
     disp_time   = curr_time;
     pause_until = curr_time;
@@ -531,6 +543,7 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
             {
                 pause_key = intv.do_pause == PAUSE_TOG ? !pause_key
                           : intv.do_pause == PAUSE_OFF ? false : true;
+                jzintvimgui_pause_changed(pause_key);   /* jzIntvImGui  */
             }
 
             intv.do_pause = PAUSE_NOP;

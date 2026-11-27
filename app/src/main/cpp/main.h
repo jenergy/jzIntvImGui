@@ -371,6 +371,7 @@ extern int jzintv_entry_point(int argc, char *argv[]);
 extern char jzintvimgui_window_title[128]; // jzintv/jzintv.c
 extern int jzintvimgui_resume_state;       // jzintv/jzintv.c
 extern void jzintv_request_autosave(void);
+extern void jzintvimgui_request_pause(int on);  // jzintv/jzintv.c: the GUI asks for the pause on / off
 extern void event_enqueue_custom(int press_status, const char *ev_name);
 }
 

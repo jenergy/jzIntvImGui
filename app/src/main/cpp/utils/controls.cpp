@@ -278,7 +278,9 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
                     configuration_controls[i]->is_visible = 0;
                 }
             }
-            if (!was_paused) {
+            // The pause is taken away only if this mode put it, and if the game is still paused (a button of the map
+            // may have resumed it meanwhile): a game that was paused stays paused
+            if (!was_paused && custom_emulation_paused) {
                 custom_pause_event();
             }
         }

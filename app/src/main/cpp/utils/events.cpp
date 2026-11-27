@@ -130,19 +130,6 @@ extern "C" bool check_pause_event(SDL_Event *event, const event_num_t event_num[
 
 extern int act_map;
 
-// Input event bound to jzintv's PAUSE action in the active map ("" if none): the GUI sends it to pause/resume
-static string get_pause_mapping_event() {
-    for (int i = 0; i < events_needed_vec.size(); i++) {
-        if (!events_needed_vec[i].compare(PAUSE)) {
-            if (act_map < mapping_events.size() && i < mapping_events[act_map].size()) {
-                return mapping_events[act_map][i];
-            }
-            break;
-        }
-    }
-    return "";
-}
-
 extern "C" bool consume_special_event(int map, SDL_Event *event) {
     act_map = map;
     Control *c;
@@ -223,8 +210,12 @@ extern "C" bool consume_special_event(int map, SDL_Event *event) {
     return false;
 }
 
-// Pause requested by the GUI (PAUSE key, on-screen controls): the GUI keeps the state (pause icon, configuration
-// mode of the on-screen controls) and sends the PAUSE event to jzintv at the next tick.
+// Pause requested by the GUI (PAUSE key, on-screen controls, configuration mode): the wanted state at once (pause
+// icon, configuration mode), asked to jzintv at the next tick as "pause on" or "pause off".
+// jzintv tells the GUI every time its pause really changes (jzintvimgui_pause_changed), also when an input of the map
+// or a COMBO bound to PAUSE paused it without the GUI: custom_emulation_paused is always the pause of jzintv.
+// Until 3.0.0 the GUI sent the input bound to PAUSE in the active map (a toggle: nothing when the map had none) and
+// never knew about the pauses of the map: then its state was the opposite of jzintv's.
 // Before, the sound was attenuated first and the PAUSE event sent 3 ms later ("on some devices the same audio sample
 // is played continously during pause"): not needed, while paused jzintv plays silence (snd_play_silence() at every
 // loop) and the SDL audio callback writes zeros when it has no data.
@@ -233,19 +224,20 @@ void custom_pause_event() {
     custom_emulation_paused = !custom_emulation_paused;
 }
 
+extern "C" void jzintvimgui_pause_changed(int paused) {
+    static int last = -1;
+    if (paused != last) {
+        Log(LOG_INFO) << "Pause of jzintv: " << (paused ? "on" : "off");
+        last = paused;
+    }
+    custom_emulation_paused = paused != 0;
+}
+
 extern "C" void tick_called() {
     check_screen_change();
     if (manage_pause) {
         manage_pause = false;
-        string pause_event = get_pause_mapping_event();
-        if (!pause_event.empty()) {
-            event_enqueue_custom(SDL_KEYDOWN, pause_event.c_str());
-        } else {
-            // No input bound to PAUSE in this map: jzintv was not paused/resumed. Before, mapping_events[act_map][i]
-            // was read without checking the sizes, and manage_pause stayed true (release queue of the on-screen
-            // controls blocked)
-            custom_emulation_paused = !custom_emulation_paused;
-        }
+        jzintvimgui_request_pause(custom_emulation_paused);
     } else {
         manage_on_release_controls_queue();
     }
