@@ -458,9 +458,48 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 Log.i(TAG, "Resources updated after an update of the app: " + copied + " files copied, " + compared
                         + " compared, " + (System.currentTimeMillis() - start) + " ms");
                 markResourcesUpdated();
-                setOkPermission();
+                if (replacedConfigs.isEmpty()) {
+                    setOkPermission();
+                } else {
+                    tellReplacedConfigs();
+                }
             }
         }).start();
+    }
+
+    // 3.0.1 (a map changed by hand, e.g. hackfile_android.cfg, was replaced by a new install without a word):
+    // the files of resources/Configs (maps and palettes, the ones people change) that a new version of the app replaced
+    // are listed in a message before the app starts; the old file of each one is next to it as <name>.bak (it was so
+    // already, but nobody knew). The others (images, fonts...) are not listed.
+    private final java.util.List<String> replacedConfigs = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+
+    private void tellReplacedConfigs() {
+        final StringBuilder names = new StringBuilder();
+        synchronized (replacedConfigs) {
+            for (String name : replacedConfigs) {
+                names.append("\n").append(name);
+            }
+            replacedConfigs.clear();
+        }
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("jzIntvImGui updated")
+                        .setMessage("The new version of the app replaced these files of jzIntvImGui/resources/Configs:\n"
+                                + names + "\n\nIf you had changed one of them, your file is next to it, with \".bak\" at "
+                                + "the end of its name. To keep a map of your own, give it a name of its own: the app "
+                                + "never replaces it.")
+                        .setCancelable(false)
+                        .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                setOkPermission();
+                            }
+                        })
+                        .show();
+            }
+        });
     }
 
     // Copies the files of the APK folder 'path' that are missing or different in the configuration folder (all of
@@ -494,7 +533,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
             if (destination.exists()) {
                 File backup = new File(destination.getPath() + ".bak");
                 backup.delete();
-                destination.renameTo(backup);
+                if (destination.renameTo(backup) && path.startsWith("resources/Configs/")) {
+                    replacedConfigs.add(destination.getName()); // told to the user before the start (3.0.1)
+                }
             } else {
                 destination.getParentFile().mkdirs();
             }
@@ -563,7 +604,7 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                         break;
 
                     case DialogInterface.BUTTON_NEGATIVE:
-                        // Mantain
+                        // Keep
                         startWithUpdatedResources();
                         break;
                 }
@@ -571,8 +612,9 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         };
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setMessage("A previous configuration were found. Do you want to overwrite it or mantain it?").setPositiveButton("Overwrite", dialogClickListener)
-                .setNegativeButton("Mantain", dialogClickListener).show();
+        // 3.0.1: English fixed (it was "A previous configuration were found... or mantain it?", button "Mantain")
+        builder.setMessage("A previous configuration was found. Do you want to overwrite it or keep it?").setPositiveButton("Overwrite", dialogClickListener)
+                .setNegativeButton("Keep", dialogClickListener).show();
     }
 
     private void onOkPermission(boolean askForOverwrite) {
