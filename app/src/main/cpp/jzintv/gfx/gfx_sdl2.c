@@ -41,6 +41,21 @@ extern void manage_onscreen_controls(SDL_Renderer *renderer);
 extern void update_jzintv_rendering_rect(const SDL_Rect *rect);
 extern int  jzintvimgui_resume_state;   /* jzintv.c: a game being resumed  */
 
+/* jzIntvImGui 3.0.1 (in full screen on a Linux desktop with two            */
+/* screens the game opened on the second one and the desktop was left     */
+/* messed up): on Windows and Linux the full screen is the one of the      */
+/* desktop (the game is scaled, the mode of the screen never changes: it   */
+/* was changed to the resolution of the Options), and the window of the    */
+/* game opens on the screen of the window of the app                       */
+/* (jzintvimgui_window_display, written by the app before the game; -1 =   */
+/* not known, as before: SDL chooses).  Android and Switch as before.      */
+extern int  jzintvimgui_window_display; /* jzintv.c                         */
+#if defined(__ANDROID__) || defined(__SWITCH__)
+# define JZINTVIMGUI_FULLSCREEN SDL_WINDOW_FULLSCREEN
+#else
+# define JZINTVIMGUI_FULLSCREEN SDL_WINDOW_FULLSCREEN_DESKTOP
+#endif
+
 const double frame_delta = 0.0166;  /* Slightly faster than 60Hz.           */
 
 /*  When nonzero, gfx_flip() pill/letter-boxes the image to a 4:3 aspect     */
@@ -261,7 +276,7 @@ LOCAL int gfx_setup_sdl_display
     uint32_t wind_flags = 
         SDL_WINDOW_INPUT_FOCUS      /*  Should we or shouldn't we?          */
       | SDL_WINDOW_SHOWN
-      | (request_fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+      | (request_fullscreen ? JZINTVIMGUI_FULLSCREEN : 0);  /* jzIntvImGui */
 
     /*  The code currently is not "high-DPI" aware, and so does the wrong   */
     /*  thing if you turn on High DPI mode.  We don't need it anyway.       */
@@ -366,9 +381,13 @@ LOCAL int gfx_setup_sdl_display
     /* -------------------------------------------------------------------- */
     /*  Set up the new window/surface/texture/renderer.                     */
     /* -------------------------------------------------------------------- */
+    /* jzIntvImGui: on the screen of the window of the app, if known        */
+    const int wind_pos = jzintvimgui_window_display >= 0
+                       ? (int)SDL_WINDOWPOS_CENTERED_DISPLAY(jzintvimgui_window_display)
+                       : (int)SDL_WINDOWPOS_UNDEFINED;
     SDL_Window *const wind =
         SDL_CreateWindow("jzintv",
-            SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+            wind_pos, wind_pos,
             tgt_wind_x, tgt_wind_y, wind_flags);
 
     if (!wind) gfx_sdl_abort("Could not create window");
@@ -1028,7 +1047,7 @@ bool gfx_toggle_windowed(gfx_t *gfx, int quiet)
     gfx_pvt_t *const pvt = gfx->pvt;
     const uint32_t new_flags = pvt->flags ^ GFX_FULLSC;
     const uint32_t wind_flags =
-        new_flags & GFX_FULLSC ? SDL_WINDOW_FULLSCREEN : 0;
+        new_flags & GFX_FULLSC ? JZINTVIMGUI_FULLSCREEN : 0;  /* jzIntvImGui */
     const bool new_fullsc = new_flags != 0;
     const int toggle = gfx->toggle;
     bool flipped = false;

@@ -220,8 +220,11 @@ void clean(int mode) {
             SDL_GetWindowSize(window, &saved_window_w, &saved_window_h);
         }
         window_state_saved = true;
+        // 3.0.1: the window of the game opens on the same screen (with two screens it went to the other one)
+        jzintvimgui_window_display = SDL_GetWindowDisplayIndex(window);
         Log(LOG_INFO) << "Window before the game: " << saved_window_x << "," << saved_window_y << " " << saved_window_w
-                      << "x" << saved_window_h << (saved_window_maximized ? ", maximized" : "");
+                      << "x" << saved_window_h << (saved_window_maximized ? ", maximized" : "") << ", screen "
+                      << jzintvimgui_window_display;
     }
     if (mode == BEFORE_EMULATION || mode == EXITING) {
         shutdownGui();

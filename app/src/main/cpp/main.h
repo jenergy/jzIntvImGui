@@ -379,6 +379,7 @@ extern "C" {
 extern unsigned int file_crc32(char *fname);
 extern int jzintv_entry_point(int argc, char *argv[]);
 extern char jzintvimgui_window_title[128]; // jzintv/jzintv.c
+extern int jzintvimgui_window_display;     // jzintv/jzintv.c: screen of the window of the app (desktop), -1 = not known
 extern int jzintvimgui_resume_state;       // jzintv/jzintv.c
 extern void jzintv_request_autosave(void);
 extern void jzintvimgui_request_pause(int on);  // jzintv/jzintv.c: the GUI asks for the pause on / off

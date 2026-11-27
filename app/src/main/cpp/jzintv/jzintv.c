@@ -93,6 +93,9 @@ void jzintvimgui_request_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_O
  */
 /* jzIntvImGui: title of the window of the game, written by the app before every start ("" = the one of jzintv) */
 char jzintvimgui_window_title[128] = "";
+/* jzIntvImGui 3.0.1: the screen (SDL display) of the window of the app, written by the app (desktop) before a game: the
+   window of the game opens there (gfx_sdl2.c). -1 = not known (a game from the command line, Android, Switch) */
+int jzintvimgui_window_display = -1;
 
 static char * release(void)
 {
