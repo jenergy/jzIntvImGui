@@ -333,6 +333,11 @@ static void show_info_and_thanks() {
     ImGui::TextWrapped("%s\n", "");
 
     add_section_info_thanks("Emanuele Zangara", "For creation of terrific configurations buttons and disc button too\nemanuele.zangara@yahoo.it", "",false, -1); // no link (was 5, now ImGuiFileDialog's)
+    ImGui::TextWrapped("%s\n", "");
+
+    // 3.0.1: thanks to the friends of AtariAge for version 3
+    // (written as the other entries: the tab says thanks already)
+    add_section_info_thanks("All the friends of AtariAge", "For their support, feedback and tests for version 3!", "", false, -1);
 
 //    show_messages(&roms_list_struct);
 }

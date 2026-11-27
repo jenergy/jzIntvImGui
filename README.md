@@ -411,6 +411,7 @@ To send it to the console and read the output of the program, open the Homebrew 
 ###### Emanuele Zangara for creation of terrific configurations buttons and disc button too emanuele.zangara@yahoo.it
 ###### Zendocon for support, suggestions and tests https://atariage.com/forums/profile/31886-zendocon/
 ###### larryvgs for support, suggestions and tests https://atariage.com/forums/profile/79111-larryvgs/
+###### All the friends of AtariAge for support, feedback and tests for version 3
 
 -------------------
 ### ChangeLog:
