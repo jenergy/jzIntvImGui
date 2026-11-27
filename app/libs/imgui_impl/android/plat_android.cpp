@@ -139,6 +139,12 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL2_ProcessEvent(&event);
+        // 3.0.1: the Menu key of Android (a TV remote that reaches the program as a keyboard sends SDLK_MENU) is not known
+        // to the SDL2 backend of Dear ImGui (its ImGuiKey_Menu is SDLK_APPLICATION only): given to it here, so that it
+        // opens and closes the Options as Start of a game controller does (main.cpp, configuration_window.cpp)
+        if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.keysym.sym == SDLK_MENU && !event.key.repeat) {
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Menu, event.type == SDL_KEYDOWN);
+        }
         if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_AC_BACK || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
             *exit = !check_back_config_window();
             if (event.key.keysym.sym == SDLK_ESCAPE) {

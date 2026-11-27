@@ -2250,8 +2250,12 @@ void manage_key_pressed_config() {
         const ImGuiKey gamepad_cancel = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
                                                                                      : ImGuiKey_GamepadFaceRight;
         const int popups_allowed = app_config_struct.dialog_reference != NULL ? 1 : 0;
-        if ((ImGui::IsKeyReleased(ImGuiKey_GamepadBack) || ImGui::IsKeyReleased(ImGuiKey_GamepadStart) ||
-             ImGui::IsKeyReleased(gamepad_cancel)) && GImGui->OpenPopupStack.Size <= popups_allowed) {
+        bool close_key = ImGui::IsKeyReleased(ImGuiKey_GamepadBack) || ImGui::IsKeyReleased(ImGuiKey_GamepadStart) ||
+                         ImGui::IsKeyReleased(gamepad_cancel);
+#ifdef __ANDROID__
+        close_key |= ImGui::IsKeyReleased(ImGuiKey_Menu); // the Menu key of a remote seen as a keyboard (plat_android.cpp)
+#endif
+        if (close_key && GImGui->OpenPopupStack.Size <= popups_allowed) {
             Log(LOG_INFO) << "Options closed by a button of a game controller (or of a remote)";
             check_back_config_window();
             return;

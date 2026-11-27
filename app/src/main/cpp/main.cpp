@@ -1721,8 +1721,13 @@ int get_key_pressed() {
     } else if (ImGui::IsKeyReleased(ImGuiKey_Tab) || ImGui::IsKeyReleased(ImGuiKey_GamepadL1) ||
                ImGui::IsKeyReleased(ImGuiKey_GamepadR1)) {
         return check_last_key_released(TAB_KEY_INDEX);
-    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(ImGuiKey_GamepadStart)) {
-        // Start (+ on the Switch) opens the "Options" window
+    } else if (!gui_util_str.show_config_window && (ImGui::IsKeyReleased(ImGuiKey_GamepadStart)
+#ifdef __ANDROID__
+                                                    || ImGui::IsKeyReleased(ImGuiKey_Menu)
+#endif
+                                                    )) {
+        // Start (+ on the Switch) opens the "Options" window; on Android the Menu key too (3.0.1: a TV remote seen as
+        // a keyboard, see plat_android.cpp; before, its Menu key did nothing)
         return check_last_key_released(OPTIONS_KEY_INDEX);
     } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
         return 7;
