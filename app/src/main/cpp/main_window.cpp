@@ -17,6 +17,8 @@ extern long loading_millis;
 
 // Portrait, mobile mode: a tap on a game starts it after this time, with the game highlighted (3.0.1)
 #define PORTRAIT_LAUNCH_DELAY_MS 400
+// Portrait, mobile mode: a finger held still on a game for this time chooses it without starting it (3.0.1)
+#define PORTRAIT_LONG_PRESS_MS 500
 
 void request_for_scroll(int mode) {
     gui_util_str.request_for_update_list_view = true;
@@ -932,8 +934,15 @@ static void draw_left_child() {
         // (SelectOnClick), so a swipe chose the game it started on. The rest is as before (portrait: the tap starts the
         // game; landscape and Switch: two taps; mouse and controller unchanged).
         static bool touch_stopped_scroll = false;
+        // 3.0.1 (in portrait a game could no more be chosen without starting it, e.g.
+        // to see its Options; before, a swipe chose it, the defect above): in portrait, a finger held still on a game
+        // for PORTRAIT_LONG_PRESS_MS chooses it at once (highlighted while the finger is still down) and the game does
+        // not start when the finger is lifted
+        const bool portrait_touch = TOUCH_UI && gui_util_str.portrait && app_config_struct.mobile_mode;
+        static bool long_press_done = false;
         if (ImGui::IsMouseClicked(0)) {
             touch_stopped_scroll = gui_util_str.roms_list_scrollable.is_auto_scrolling;
+            long_press_done = false;
         }
         const float touch_slop = font_size * 0.4f > 5 ? font_size * 0.4f : 5;
         const bool touch_moved = touch_stopped_scroll || ImGui::GetIO().MouseDragMaxDistanceSqr[0] > touch_slop * touch_slop;
@@ -1013,6 +1022,14 @@ static void draw_left_child() {
 #endif
                 }
             }
+            // Long press in portrait (see long_press_done above): the game held by the finger is chosen now
+            if (portrait_touch && !long_press_done && ImGui::IsItemActive() && ImGui::IsMouseDown(0) && !touch_moved &&
+                ImGui::GetIO().MouseDownDuration[0] * 1000.0f >= PORTRAIT_LONG_PRESS_MS) {
+                long_press_done = true;
+                gui_util_str.rom_index_selected = i;
+                selected_rom = &(roms_list_struct.list[i]);
+                app_config_struct.last_crc32 = selected_rom->crc32;
+            }
             // With a finger (see touch_moved above): the first touch only waits for the release; a release after a
             // swipe chooses nothing. The second touch of a double tap is reported by Dear ImGui when the finger touches
             // (and its release is not: imgui_widgets.cpp, is_double_click_release), so it stays as before. A
@@ -1034,6 +1051,8 @@ static void draw_left_child() {
 
                 // Prevent selection on mobile click while scrolling (a tap with a finger is known not to scroll)
                 launch_game &= finger_tap || !gui_util_str.force_unhover;
+                // A long press in portrait only chooses the game (see long_press_done above)
+                launch_game &= !(portrait_touch && long_press_done);
 
                 gui_util_str.rom_index_selected = i;
                 selected_rom = &(roms_list_struct.list[gui_util_str.rom_index_selected]);
