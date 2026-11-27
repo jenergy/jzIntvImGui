@@ -887,6 +887,18 @@ static void draw_left_child() {
             selected_rom = &(roms_list_struct.list[gui_util_str.rom_index_selected]);
         }
 
+        // 3.0.1 (a swipe should not choose a game):
+        // with a finger the game is chosen when the finger is lifted, and only after a tap: not if the finger moved
+        // more than the slop, not if the touch only stopped the list scrolling by itself. Before, at the touch
+        // (SelectOnClick), so a swipe chose the game it started on. The rest is as before (portrait: the tap starts the
+        // game; landscape and Switch: two taps; mouse and controller unchanged).
+        static bool touch_stopped_scroll = false;
+        if (ImGui::IsMouseClicked(0)) {
+            touch_stopped_scroll = gui_util_str.roms_list_scrollable.is_auto_scrolling;
+        }
+        const float touch_slop = font_size * 0.4f > 5 ? font_size * 0.4f : 5;
+        const bool touch_moved = touch_stopped_scroll || ImGui::GetIO().MouseDragMaxDistanceSqr[0] > touch_slop * touch_slop;
+
         for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
             if (roms_list_struct.list[i].available_status == ROM_AVAILABLE_STATUS_FOUND) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 1.0f, 0.0f, 1.0f));
@@ -943,11 +955,27 @@ static void draw_left_child() {
 #endif
                 }
             }
+            // With a finger (see touch_moved above): the first touch only waits for the release; a release after a
+            // swipe chooses nothing. The second touch of a double tap is reported by Dear ImGui when the finger touches
+            // (and its release is not: imgui_widgets.cpp, is_double_click_release), so it stays as before. A
+            // controller (no mouse button pressed or released) chooses as before.
+            const bool finger_tap = selectable_res && TOUCH_UI && ImGui::IsMouseReleased(0) && !touch_moved;
+            if (selectable_res && TOUCH_UI) {
+                if (ImGui::IsMouseReleased(0)) {
+                    if (touch_moved) {
+                        selectable_res = false;
+                        gui_util_str.force_unhover = false;
+                    }
+                } else if (ImGui::IsMouseClicked(0) && !ImGui::IsMouseDoubleClicked(0)) {
+                    selectable_res = false;
+                }
+            }
             if (selectable_res) {
                 bool launch_game = (gui_util_str.portrait && app_config_struct.mobile_mode)
                                    ? ImGui::IsMouseReleased(0) : ImGui::IsMouseDoubleClicked(0);
 
-                launch_game &= !gui_util_str.force_unhover; // Prevent selection on mobile click while scrolling
+                // Prevent selection on mobile click while scrolling (a tap with a finger is known not to scroll)
+                launch_game &= finger_tap || !gui_util_str.force_unhover;
 
                 gui_util_str.rom_index_selected = i;
                 selected_rom = &(roms_list_struct.list[gui_util_str.rom_index_selected]);
@@ -958,11 +986,12 @@ static void draw_left_child() {
                 // This is quiet impossible in mobile mode.
                 // So, in mobile mode (only landscape) we force a double click when second click is done
                 // in the same item of first click, even if it's not in the same exact mouse position
+                // (3.0.1: the two taps are counted when the finger is lifted, it was when it touched)
                 if (!launch_game &&
                     ImGui::IsItemHovered() &&
                     TOUCH_UI &&
                     !gui_util_str.portrait &&
-                    ImGui::IsMouseClicked(0)) {
+                    finger_tap) {
                     long millis = get_act_millis();
                     if (gui_util_str.rom_index_selected == gui_util_str.last_rom_index_selected) {
                         if (millis - gui_util_str.last_rom_index_millis < 500) {
