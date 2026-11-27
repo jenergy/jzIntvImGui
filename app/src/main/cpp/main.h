@@ -49,6 +49,8 @@
 
 #define HIDE_UNAVAILABLE_GAMES_TEXT "Hide unavailable games"
 #define IMAGES_IN_TURN_TEXT "Show the images in turn"
+#define SPRINT_FILES_BUTTON_TEXT "Sprint files..."
+#define SPRINT_FILES_TITLE "Intellivision Sprint files"
 #define SHOW_ON_SCREEN_CONTROLS_TEXT "Show on-screen controls"
 #define SHOW_CONFIGURATION_CONTROLS_TEXT "Show configuration controls"
 #define SHOW_DISC_TEXT "Show disc"
@@ -137,6 +139,9 @@ struct app_config_struct_t {
     // tabs of the images change by themselves every few seconds, with a fade (main_window.cpp); a tab chosen by hand
     // stops it for that game
     bool images_in_turn;
+    // 3.0.1: the question about the files of the Intellivision Sprint next to the ROMs was asked (utils/sprint_files.cpp):
+    // asked once; then the "Sprint files..." button of the General options
+    bool sprint_files_asked;
     bool window_maximized;
     bool jzintv_fullscreen;
     bool mobile_show_controls;
@@ -437,6 +442,11 @@ extern void manage_popup_over_options(); // main_window.cpp (3.0.1)
 extern void push_tab_bar_style(const char *const *labels, int count); // configuration_window.cpp (3.0.1):
                                          // tabs apart (with the labels: only as far as the width allows), selected one orange
 extern void pop_tab_bar_style();
+// The files of the Intellivision Sprint next to the ROMs (utils/sprint_files.cpp, 3.0.1): the games that have them, how
+// many would get something from them, the question, the import (returns the games changed)
+extern int sprint_files_count(int *games_to_change);
+extern string sprint_files_question(int games_to_change);
+extern int sprint_files_import();
 extern void check_for_update_list();
 
 // Configuration window

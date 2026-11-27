@@ -130,6 +130,7 @@ set(SOURCE_FILES
         utils/messages.cpp
         utils/resume.cpp
         utils/screen.cpp
+        utils/sprint_files.cpp
         utils/strings.cpp
         utils/time.cpp
         )

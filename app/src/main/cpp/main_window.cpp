@@ -390,6 +390,35 @@ static void check_interrupted_game() {
     add_question_popup("Resume game", message.str().c_str(), answer_interrupted_game);
 }
 
+// The files of the Intellivision Sprint next to the ROMs (3.0.1, utils/sprint_files.cpp): at the start, once ever (also
+// after "No": then the "Sprint files..." button of the General options), when the list is ready, after the question of
+// the interrupted game and nothing else going on. Not asked while no game has something to import.
+static void answer_sprint_files(bool yes) {
+    app_config_struct.sprint_files_asked = true;
+    if (yes) {
+        sprint_files_import();
+        request_for_scroll(RELOAD_ROMS_AND_RECOMPILE_MODE);
+    }
+    save_config_file();
+}
+
+static void check_sprint_files() {
+    static bool checked = false;
+    if (checked || popup != nullptr || !gui_events.empty()) {
+        return;
+    }
+    checked = true;
+    if (app_config_struct.sprint_files_asked) {
+        return;
+    }
+    int games_to_change = 0;
+    const int games_with_files = sprint_files_count(&games_to_change);
+    Log(LOG_INFO) << "Sprint files: " << games_with_files << " games have them, " << games_to_change << " would change";
+    if (games_to_change > 0) {
+        add_question_popup(SPRINT_FILES_TITLE, sprint_files_question(games_to_change).c_str(), answer_sprint_files);
+    }
+}
+
 void manage_key_pressed_main(bool any_popup_visible) {
     static int last_char = 0;
     static bool last_char_released = true;
@@ -1663,6 +1692,9 @@ void draw_main_window() {
         }
     } else if (!gui_util_str.changed_size_while_cleaning) {
         check_interrupted_game();
+        if (popup == nullptr && gui_events.empty()) {
+            check_sprint_files(); // after the question of the interrupted game (3.0.1)
+        }
         if (!manage_next_gui_event()) {
             if (gui_util_str.center_at_rom_index_if_needed) {
                 if (need_center_rom_index()) {

@@ -548,11 +548,22 @@ ImGuiWindow *lastChild = NULL;
     "needed in the parameters. It is saved also with the box off when the .cfg file of the game asks for it (\"jlpflash\" " \
     "in its [vars])."
 #define IMAGES_INFO_TEXT "Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of the " \
-    "game, and their images work here too:\n\n" \
-    "- \"<name>.png\" is the box (folder resources/Images/Boxes)\n" \
+    "game, and they work here too:\n\n" \
+    "- \"<name>.json\" has the name and the description of the game\n" \
     "- \"<name>_snap1.png\" is a screenshot (folder resources/Images/Screenshots; \"_snap2\" and \"_snap3\" are other ones)\n" \
+    "- \"<name>.png\" is the box (folder resources/Images/Boxes)\n" \
     "- \"<name>_big_overlay.png\" is the overlay (folder resources/Images/Overlays)\n\n" \
-    "Copy them into those folders, then choose them with \"" CHOOSE_ITEM_TEXT "\". The description is in \"<name>.json\"."
+    "jzIntvImGui imports them by itself: when it finds them it asks once, and the \"" SPRINT_FILES_BUTTON_TEXT "\" " \
+    "button of the General options asks again. Only what is missing is filled, nothing is replaced: the images are " \
+    "copied into those folders, and a game that is not in the database is added to it.\n\n" \
+    "By hand: copy an image into its folder, then choose it with \"" CHOOSE_ITEM_TEXT "\"."
+// 3.0.1: the text of the "?" of the description (the description can be copied from the .json of the Sprint files
+// of the game and pasted with Ctrl+V)
+#define DESCRIPTION_INFO_TEXT "The description of a game for the Intellivision Sprint is in the \"<name>.json\" file " \
+    "next to its ROM (\"description\", one text per language).\n\n" \
+    "jzIntvImGui imports it by itself, with the images: when it finds Sprint files it asks once, and the \"" \
+    SPRINT_FILES_BUTTON_TEXT "\" button of the General options asks again (only an empty description is filled).\n\n" \
+    "By hand: copy the text from the .json and paste it here (Ctrl+V)."
 #define INFO_BUTTON_TEXT "?"
 
 static bool draw_component(int component_type,
@@ -963,8 +974,9 @@ static void draw_combo(string message, int start_x, int end_x, int *pos_y, const
     draw_component(COMBO_TYPE, NULL, message, start_x, end_x, pos_y, 0, 0, NULL, false, false, false, false, NULL, false, false, NULL, NULL, 0, NULL, combo_items, combo_value, combo_behaviour);
 }
 
-static void draw_multiline(char *reference, string message, int start_x, int end_x, int *pos_y, const char *restore_reference) {
-    draw_component(MULTI_LINE_TYPE, reference, message, start_x, end_x, pos_y, 0, 0, restore_reference, false, true, true, false, NULL, false, false, NULL, NULL, 0, NULL, NULL, NULL, -1, DESCRIPTION_MAX_LENGTH);
+static void draw_multiline(char *reference, string message, int start_x, int end_x, int *pos_y, const char *restore_reference,
+                           const char *info = NULL) {
+    draw_component(MULTI_LINE_TYPE, reference, message, start_x, end_x, pos_y, 0, 0, restore_reference, false, true, true, false, NULL, false, false, NULL, NULL, 0, NULL, NULL, NULL, -1, DESCRIPTION_MAX_LENGTH, info);
 }
 
 static void draw_select_item(char *reference,
@@ -1087,6 +1099,72 @@ static void free_filters(char **out_descs, char **out_exts, int num) {
 string jzintv_resolution_string;
 const char *jzintv_resolutions = NULL;
 
+// 3.0.1: the "Sprint files..." button of the General options (active only if there are Sprint files, it asks
+// again the question of the start, utils/sprint_files.cpp). The games are counted when the Options open (one reading
+// of the roms folder), and again after an import.
+static int sprint_files_last_frame = -10;
+static int sprint_files_games = 0;
+static int sprint_files_to_change = 0;
+
+static void answer_sprint_files_from_options(bool yes) {
+    app_config_struct.sprint_files_asked = true;
+    if (yes) {
+        sprint_files_import();
+        if (roms_list_struct.total_roms_num > 0) {
+            reset_backup_data_for_selected_game(); // the Game tab shows what was imported for its game
+        }
+        request_for_scroll(RELOAD_ROMS_AND_RECOMPILE_MODE);
+    }
+    save_config_file();
+    sprint_files_last_frame = -10; // counted again
+}
+
+static void draw_sprint_files_button(int start_x, int end_x, int *pos_y) {
+    if (ImGui::GetFrameCount() - sprint_files_last_frame > 1) {
+        sprint_files_games = sprint_files_count(&sprint_files_to_change);
+    }
+    sprint_files_last_frame = ImGui::GetFrameCount();
+
+    ImVec2 offs = ImGui::GetCursorPos();
+    offs.x = start_x + gui_util_str.border.x;
+    ImGui::SetCursorPos(offs);
+    Push_buttons_size();
+    const float height = ImGui::GetFrameHeight() + 2 * gui_util_str.border.y;
+    ImGui::BeginChild("##sprint_files", ImVec2{(float) (end_x - start_x) - 3 * gui_util_str.border.x, height},
+                      ImGuiChildFlags_NavFlattened);
+    *pos_y = ImGui::GetCurrentWindowRead()->Pos.y + ImGui::GetCurrentWindowRead()->Size.y;
+    if (!gui_util_str.portrait) {
+        // As the other rows (draw_component): a green label ending where the column of the fields begins
+        const float field_x = ImGui::GetCursorPosX() + ImGui::CalcTextSize(ALIGNMENT_STRING, NULL, true).x + gui_util_str.border.x;
+        const char *label = "Intellivision Sprint";
+        ImGui::SetCursorPosX(field_x - gui_util_str.border.x - ImGui::CalcTextSize(label, NULL, true).x);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(green_col, "%s", label);
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(field_x);
+    }
+    ImGui::BeginDisabled(sprint_files_games == 0);
+    if (ImGui::Button(SPRINT_FILES_BUTTON_TEXT)) {
+        if (sprint_files_to_change > 0) {
+            add_question_popup(SPRINT_FILES_TITLE, sprint_files_question(sprint_files_to_change).c_str(),
+                               answer_sprint_files_from_options);
+        } else {
+            ADD_POPUP(SPRINT_FILES_TITLE, "The games with the files of the Intellivision Sprint next to their ROM "
+                                          "already have all their information.");
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (sprint_files_games == 0) {
+        ImGui::TextDisabled("%s", "No game has the files of the Intellivision Sprint");
+    } else {
+        ImGui::Text("%d %s", sprint_files_games, sprint_files_games == 1 ? "game has them" : "games have them");
+    }
+    ImGui::EndChild();
+    Pop_buttons_size();
+}
+
 static void draw_section_content(string section, int start_x, int end_x, int zindex, bool general_section, int *res) {
     if (!section.compare(INTERFACE_OPTIONS_SECTION_NAME)) {
         draw_combo("Style", start_x, end_x, res, "Blue\0Classic\0Dark\0Light\0", &gui_util_str.backup.app_flags.style_index, STYLE_COMBO_BEHAVIOUR);
@@ -1116,6 +1194,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
         }
         draw_checkbox(&gui_util_str.backup.app_flags.hide_unavailable_roms, HIDE_UNAVAILABLE_GAMES_TEXT, start_x, end_x, res);
         draw_checkbox(&gui_util_str.backup.app_flags.images_in_turn, IMAGES_IN_TURN_TEXT, start_x, end_x, res);
+        draw_sprint_files_button(start_x, end_x, res);
     } else if (!section.compare(TUTORVISION_OPTIONS_SECTION_NAME)) {
         draw_checkbox(&gui_util_str.backup_game.rom_flags.use_tutorvision_exec, "Use Tutorvision EXEC", start_x, end_x, res);
         draw_checkbox(&gui_util_str.backup_game.rom_flags.use_tutorvision_grom, "Use Tutorvision GROM", start_x, end_x, res);
@@ -1276,7 +1355,8 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                            start_x,
                            end_x,
                            res,
-                           selected_rom->description);
+                           selected_rom->description,
+                           DESCRIPTION_INFO_TEXT);
             gui_util_str.options_desc_scrollable.window = lastChild;
         }
     }

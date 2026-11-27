@@ -16,6 +16,7 @@
 #define PALETTE_FILE_OPTION "palette_file"
 #define HIDE_UNAVAILABLE_ROMS_OPTION "hide_unavailable_roms"
 #define IMAGES_IN_TURN_OPTION "images_in_turn" // 3.0.1
+#define SPRINT_FILES_ASKED_OPTION "sprint_files_asked" // 3.0.1
 #define LAST_CRC_32_OPTION "last_crc32"
 // 3.0.1: the official ini (jzIntvImGui.default.ini) whose images and descriptions already filled the empty fields of the
 // games of this ini (a hash of its bytes): the next time only with another official ini (utils/ini.cpp)
