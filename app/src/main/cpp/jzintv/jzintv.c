@@ -84,6 +84,7 @@ int  jzintv_autosave_pending(void) { return autosave_requested; }
 /* configuration mode resumed the game it should pause, and paused it again  */
 /* at its end).                                                              */
 extern void jzintvimgui_pause_changed(int paused);  /* the app              */
+extern void jzintvimgui_stderr_capture(int on);     /* the app (main.cpp)  */
 void jzintvimgui_request_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_OFF; }
 
 /*
@@ -376,9 +377,16 @@ int jzintv_entry_point(int argc, char *argv[])
 	optind=0;
 #endif
 reload:
-    /* jzIntvImGui: a configuration error goes back to the GUI (was exit) */
+    /* jzIntvImGui: a configuration error goes back to the GUI (was exit). */
+    /* 3.0.1: what is written on stderr meanwhile is also kept by the app,  */
+    /* for its popup (the reason of the error; main.cpp).                   */
+    jzintvimgui_stderr_capture(1);
     if (cfg_init(&intv, argc, argv) == -10)
+    {
+        jzintvimgui_stderr_capture(0);
         return -10;
+    }
+    jzintvimgui_stderr_capture(0);
     init_disp_width(0);
     jzp_flush();
 

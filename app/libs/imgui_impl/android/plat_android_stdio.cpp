@@ -13,9 +13,25 @@
 #include <unistd.h>
 
 #include <android/log.h>
+#include <string>
+
+// 3.0.1 (on Android a bad cfg file stopped the game with no explanation): every line also goes to a file in the
+// folder of the app (android_stdio_log_file(), made again at every
+// start of the app), and the stderr lines written between android_stdio_capture(true) and (false) are also kept: the
+// app shows them in its popup when a game can't start (the reason, e.g. a wrong line of a hackfile).
+static FILE *log_file = nullptr;
+static std::string *capture_target = nullptr;
 
 static void log_write(bool is_stderr, const char *line) {
     __android_log_write(is_stderr ? ANDROID_LOG_WARN : ANDROID_LOG_INFO, "jzintv", line);
+    if (log_file != nullptr) {
+        fputs(line, log_file);
+        fputc('\n', log_file);
+        fflush(log_file);
+    }
+    if (is_stderr && capture_target != nullptr) {
+        capture_target->append(line).append("\n");
+    }
 }
 
 namespace {
@@ -117,4 +133,35 @@ void redirect_stdio_to_log() {
         pthread_detach(thread);
     }
     atexit(log_pipes_at_exit);
+}
+
+// 3.0.1: the file with all the lines (stdout and stderr of jzintv and of the app), made again at every start of the app.
+// Its lines are written by the thread of the pipes, under their mutex.
+void android_stdio_log_file(const char *path) {
+    pthread_mutex_lock(&log_pipes_mutex);
+    if (log_file != nullptr) {
+        fclose(log_file);
+    }
+    log_file = fopen(path, "w");
+    pthread_mutex_unlock(&log_pipes_mutex);
+}
+
+// 3.0.1: on = the stderr lines from now on are also kept in *captured (emptied first); off = the pipes are emptied first
+// (the lines written until now are all there), then nothing more is kept.
+void android_stdio_capture(bool on, std::string *captured) {
+    fflush(stdout);
+    fflush(stderr);
+    pthread_mutex_lock(&log_pipes_mutex);
+    if (on) {
+        captured->clear();
+        capture_target = captured;
+    } else {
+        for (log_pipe_t &p: log_pipes) {
+            if (p.fd >= 0) {
+                drain_pipe(&p);
+            }
+        }
+        capture_target = nullptr;
+    }
+    pthread_mutex_unlock(&log_pipes_mutex);
 }

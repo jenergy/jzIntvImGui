@@ -159,6 +159,10 @@ void sort_config_by_crc_32(vector<rom_config_struct_t> *vec) {
     std::sort(vec->begin(), vec->end(), compareByCrc32);
 }
 
+#ifdef __ANDROID__
+void android_stdio_log_file(const char *path); // plat_android_stdio.cpp
+#endif
+
 static void apply_default_settings() {
     int result;
     app_config_struct_t *app_conf = &app_config_struct;
@@ -167,6 +171,8 @@ static void apply_default_settings() {
 #ifdef __ANDROID__
     app_conf->internal_sd_path = get_internal_sd_path();
     app_conf->external_sd_path = get_external_sd_path();
+    // 3.0.1: the messages of jzintv also in a file of the folder of the app (made again at every start)
+    android_stdio_log_file((string(app_conf->root_folder_for_configuration) + "jzintv.log").c_str());
 #endif
 
     app_conf->roms_folder_ini = get_default_roms_folder_relative();
@@ -1115,6 +1121,105 @@ extern "C" void manage_screenshot_file(char *filename) {
 
 #define JZINTV_MOUSE_COMMAND "--enable-mouse"
 
+// 3.0.1 (on Android a bad cfg file stopped the game with no explanation): what jzintv writes on stderr while it
+// reads its configuration (cfg_init, whose errors bring the game back to the list) is kept for the popup of the app.
+// jzintv.c calls jzintvimgui_stderr_capture(1) before cfg_init and (0) after it. The lines still go where they went:
+// Android, through its pipes to logcat and jzintv.log (plat_android_stdio.cpp); Windows and Linux, stderr goes to a pipe
+// for that moment and its text is written to the real stderr at once after it (the console sees it as before; the pipe
+// holds 64 KB, the errors of a configuration are a few lines). The Switch keeps nothing (no pipes in its C library).
+static string captured_stderr;
+
+#if defined(__ANDROID__)
+void android_stdio_capture(bool on, std::string *captured); // plat_android_stdio.cpp
+#elif !defined(__SWITCH__)
+#ifdef WIN32
+#include <io.h>
+#include <fcntl.h>
+#define capture_pipe(fds) _pipe(fds, 65536, _O_BINARY)
+#define capture_dup _dup
+#define capture_dup2 _dup2
+#define capture_read _read
+#define capture_close _close
+#define capture_fileno _fileno
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#define capture_pipe(fds) pipe(fds)
+#define capture_dup dup
+#define capture_dup2 dup2
+#define capture_read read
+#define capture_close close
+#define capture_fileno fileno
+#endif
+static int capture_saved_fd = -1; // the real stderr while it goes to the pipe
+static int capture_read_fd = -1;
+#endif
+
+extern "C" void jzintvimgui_stderr_capture(int on) {
+#if defined(__ANDROID__)
+    android_stdio_capture(on != 0, &captured_stderr);
+#elif !defined(__SWITCH__)
+    fflush(stderr);
+    if (on) {
+        captured_stderr.clear();
+        int fds[2];
+        if (capture_read_fd >= 0 || capture_pipe(fds) != 0) {
+            return;
+        }
+#ifndef WIN32
+        // never blocks: past 64 KB the rest would be lost instead of stopping jzintv
+        fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK);
+#endif
+        capture_saved_fd = capture_dup(capture_fileno(stderr));
+        if (capture_saved_fd < 0 || capture_dup2(fds[1], capture_fileno(stderr)) < 0) {
+            if (capture_saved_fd >= 0) {
+                capture_close(capture_saved_fd);
+                capture_saved_fd = -1;
+            }
+            capture_close(fds[0]);
+            capture_close(fds[1]);
+            return;
+        }
+        capture_close(fds[1]);
+        capture_read_fd = fds[0];
+    } else if (capture_read_fd >= 0) {
+        capture_dup2(capture_saved_fd, capture_fileno(stderr)); // the pipe has no more writers: its reads end
+        capture_close(capture_saved_fd);
+        capture_saved_fd = -1;
+        char buf[1024];
+        int n;
+        while ((n = capture_read(capture_read_fd, buf, sizeof(buf))) > 0) {
+            captured_stderr.append(buf, n);
+        }
+        capture_close(capture_read_fd);
+        capture_read_fd = -1;
+        fwrite(captured_stderr.data(), 1, captured_stderr.size(), stderr);
+        fflush(stderr);
+    }
+#endif
+}
+
+// The last lines of a text (at most max_lines lines and about max_chars characters)
+static string last_lines(const string &text, int max_lines, size_t max_chars) {
+    string t = text;
+    t.erase(t.find_last_not_of(" \t\r\n") + 1);
+    size_t start = t.size();
+    int lines = 0;
+    while (start > 0 && lines < max_lines && t.size() - start < max_chars) {
+        const size_t nl = t.rfind('\n', start - 1);
+        start = nl == string::npos ? 0 : nl + 1;
+        lines++;
+        if (nl == string::npos) {
+            break;
+        }
+        start = nl;
+    }
+    if (start < t.size() && t[start] == '\n') {
+        start++;
+    }
+    return t.substr(start);
+}
+
 // 3.0.1: the .cfg next to the ROM (same name) asks for the flash memory of the JLP ("jlpflash = <n>" with n > 0, in its
 // [vars]): the game saves there (e.g. its high scores). Without --jlp-savegame jzintv keeps that
 // memory only until the game ends.
@@ -1429,7 +1534,20 @@ bool start_emulation(int index) {
             snprintf(jzintvimgui_window_title, sizeof(jzintvimgui_window_title), "jzIntvImGui %s - %s", VERSION, gameName.c_str());
             resume_game_starting(index);
             if (-10 == jzintv_entry_point(argc, argv)) {
-                ADD_POPUP("Emulation error", "Emulation error. Check console window for details");
+                // 3.0.1: the reason written by jzintv (before: "Check console window for details", and Android has no
+                // console)
+                const string reason = last_lines(captured_stderr, 12, 1500);
+                ostringstream text;
+                text << "The game could not start.";
+                if (!reason.empty()) {
+                    text << "\n\njzIntv says:\n" << reason;
+                }
+#ifdef __ANDROID__
+                text << "\n\nAll the messages of jzIntv are in the file jzintv.log, in the folder jzIntvImGui.";
+#elif !defined(__SWITCH__)
+                text << "\n\nAll the messages of jzIntv are in the console of the program.";
+#endif
+                ADD_POPUP("Emulation error", text.str());
             }
         }
         for (int i = 0; i < argc; i++) {
