@@ -434,7 +434,8 @@ void manage_key_pressed_main(bool any_popup_visible) {
         bool scroll_before = false;
         int pressed = get_key_pressed();
         // Tab and Options work with an empty list too (Options = where the roms folder is chosen)
-        if (pressed == TAB_KEY_INDEX || pressed == OPTIONS_KEY_INDEX || roms_list_struct.total_roms_num > 0) {
+        if (pressed == TAB_KEY_INDEX || pressed == TAB_BACK_KEY_INDEX || pressed == OPTIONS_KEY_INDEX ||
+            roms_list_struct.total_roms_num > 0) {
             if (pressed != 0) {
                 if (!any_popup_visible) {
                     switch (pressed) {
@@ -483,6 +484,12 @@ void manage_key_pressed_main(bool any_popup_visible) {
                             gui_util_str.change_tab_index = true;
                             images_turn_stop(); // chosen by hand: no more turns for this game (3.0.1)
 //                            }
+                            break;
+                        case TAB_BACK_KEY_INDEX:
+                            // Shift+Tab, L of a game controller (3.0.1): the previous tab of the images
+                            gui_util_str.act_tab_index = (gui_util_str.act_tab_index + 2) % 3; // Screenshots, Boxes, Overlays
+                            gui_util_str.change_tab_index = true;
+                            images_turn_stop(); // chosen by hand: no more turns for this game
                             break;
                         case PGDOWN_KEY_INDEX:
                             // PgDown

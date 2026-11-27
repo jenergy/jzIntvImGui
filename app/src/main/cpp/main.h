@@ -107,6 +107,7 @@
 #define PGUP_KEY_INDEX 8
 // 9: search by letter
 #define OPTIONS_KEY_INDEX 10
+#define TAB_BACK_KEY_INDEX 11 // 3.0.1: the previous tab (L of a game controller, Shift+Tab)
 
 #define SIMPLE_SCROLL_MODE 0
 #define RECOMPILE_MODE 1

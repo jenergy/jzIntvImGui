@@ -2264,7 +2264,7 @@ void manage_key_pressed_config() {
 #endif
 
     int pressed = get_key_pressed();
-    if (pressed == TAB_KEY_INDEX) {
+    if (pressed == TAB_KEY_INDEX || pressed == TAB_BACK_KEY_INDEX) {
         if (pressed != 0) {
             switch (pressed) {
                 case TAB_KEY_INDEX:
@@ -2272,6 +2272,14 @@ void manage_key_pressed_config() {
                     gui_util_str.configuration_act_tab_index++;
                     if (gui_util_str.configuration_act_tab_index > gui_util_str.num_configs_tabs - 1) {
                         gui_util_str.configuration_act_tab_index = 0;
+                    }
+                    gui_util_str.configuration_change_tab_index = true;
+                    break;
+                case TAB_BACK_KEY_INDEX:
+                    // Shift+Tab, L of a game controller (3.0.1): the previous tab
+                    gui_util_str.configuration_act_tab_index--;
+                    if (gui_util_str.configuration_act_tab_index < 0) {
+                        gui_util_str.configuration_act_tab_index = gui_util_str.num_configs_tabs - 1;
                     }
                     gui_util_str.configuration_change_tab_index = true;
                     break;

@@ -1686,10 +1686,12 @@ int get_key_pressed() {
     // 8:scroll_page_up
     // 9:search_by_letter
     // 10:options
+    // 11:previous tab (3.0.1)
     ImGuiIO &io = ImGui::GetIO();
     // Game controllers too, on every platform (the SDL2 backend gives every controller to Dear ImGui, point 12 of
-    // the todo list): D-pad or left stick = arrows (Switch todo S2), A = Enter, L or R = Tab (Screenshots/Boxes,
-    // Switch todo S1). "A" is the button that activates in Dear ImGui: Nintendo A on the Switch (see
+    // the todo list): D-pad or left stick = arrows (Switch todo S2), A = Enter, R = Tab and L = Shift+Tab (the next and
+    // the previous tab: Screenshots/Boxes, Switch todo S1; before 3.0.1 L was the next tab too). "A" is the button that
+    // activates in Dear ImGui: Nintendo A on the Switch (see
     // ConfigNavSwapGamepadButtons in plat_switch.cpp), Xbox A / PlayStation Cross elsewhere.
     ImGuiKey gamepad_activate = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
     // Enter / A launch the game when RELEASED, only if they were also PRESSED in the list: A that activates a button
@@ -1697,6 +1699,12 @@ int get_key_pressed() {
     static bool select_pressed_in_list = false;
     if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(gamepad_activate, false)) {
         select_pressed_in_list = !gui_util_str.show_config_window;
+    }
+    // Shift+Tab (3.0.1): Shift as it was when Tab went down. The tab changes when Tab comes up, and a Shift lifted
+    // together with it may already be up in that frame (the input queue of Dear ImGui gives one change of a key per frame)
+    static bool tab_with_shift = false;
+    if (ImGui::IsKeyPressed(ImGuiKey_Tab, false)) {
+        tab_with_shift = io.KeyShift;
     }
     if (!gui_util_str.show_config_window && (ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
                                              ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) ||
@@ -1718,8 +1726,9 @@ int get_key_pressed() {
                (ImGui::IsKeyReleased(ImGuiKey_Enter) || ImGui::IsKeyReleased(gamepad_activate))) {
         select_pressed_in_list = false;
         return check_last_key_released(5);
-    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab) || ImGui::IsKeyReleased(ImGuiKey_GamepadL1) ||
-               ImGui::IsKeyReleased(ImGuiKey_GamepadR1)) {
+    } else if ((ImGui::IsKeyReleased(ImGuiKey_Tab) && tab_with_shift) || ImGui::IsKeyReleased(ImGuiKey_GamepadL1)) {
+        return check_last_key_released(TAB_BACK_KEY_INDEX);
+    } else if (ImGui::IsKeyReleased(ImGuiKey_Tab) || ImGui::IsKeyReleased(ImGuiKey_GamepadR1)) {
         return check_last_key_released(TAB_KEY_INDEX);
     } else if (!gui_util_str.show_config_window && (ImGui::IsKeyReleased(ImGuiKey_GamepadStart)
 #ifdef __ANDROID__
