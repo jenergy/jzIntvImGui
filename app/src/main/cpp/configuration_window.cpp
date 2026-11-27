@@ -457,6 +457,25 @@ void reset_backup_data_for_selected_game() {
 
 static void draw_section(string section, ImVec4 border_col, int zindex, bool general_section, int *pos_y);
 
+// 3.0.1 (the Game tab, with the options of each game, was easy to miss): at the top of the
+// General and Game tabs, a line that says to which games their options apply
+static void show_tab_scope_line(bool general) {
+    const ImVec4 colour(1.0f, 0.85f, 0.4f, 1.0f);
+    if (general) {
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextWrapped("%s", "These options apply to every game.");
+        ImGui::PopStyleColor();
+        ImGui::TextWrapped("%s", "A game can have its own options in the \"Game\" tab.");
+    } else {
+        const char *name = selected_rom != nullptr && selected_rom->game_name != nullptr ? selected_rom->game_name : "";
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextWrapped("These options apply only to: %s", name);
+        ImGui::PopStyleColor();
+        ImGui::TextWrapped("%s", "The others come from the \"General\" tab.");
+    }
+    ImGui::Spacing();
+}
+
 static void show_game_data() {
     char buffer[2048];
     int pos_y;
@@ -466,6 +485,7 @@ static void show_game_data() {
         selected_rom->file_name = strdup("<Game not found>");
     }
 
+    show_tab_scope_line(false);
     draw_section(INTERFACE_GAME_INFO_SECTION_NAME, darkcian_col, 0, false, &pos_y);
 
     if (selected_rom->available_status == ROM_AVAILABLE_STATUS_UNKNOWN) {
@@ -934,6 +954,7 @@ static void draw_select_item(char *reference,
 
 static void show_general_data() {
     int pos_y = 0;
+    show_tab_scope_line(true);
     draw_section(INTERFACE_OPTIONS_SECTION_NAME, darkcian_col, 0, true, &pos_y);
     draw_section(JZINTV_OPTIONS_SECTION_NAME, darkcian_col, 0, true, &pos_y);
 }
@@ -1892,6 +1913,21 @@ void show_configuration_window(bool *refresh_for_text) {
     int tab_selected = 0;
     ImGuiID id = ImGui::GetCurrentWindow()->GetID(TAB_CONFIGURATION_ID_STRING);
     int tab_size_pixel = 0; // no tab bar drawn (window skipped this frame): nothing to subtract (was not set)
+    // 3.0.1 (the "Game" tab was easy to miss; the tabs apart from each other): space between the tabs
+    // (ItemInnerSpacing.x, the gap used by TabBarLayout() of Dear ImGui), bigger tabs (FramePadding) and the selected tab
+    // in a colour of its own, the one of the line at the top of General and Game. Only for this tab bar: Dear ImGui itself
+    // is not changed.
+    const ImGuiStyle &tab_style = ImGui::GetStyle();
+    const float tab_font = ImGui::GetFontSize();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(tab_font * 0.8f, tab_style.ItemInnerSpacing.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tab_font * 0.8f, tab_style.FramePadding.y + tab_font * 0.25f));
+    const ImVec4 tab_colour_selected(0.80f, 0.50f, 0.05f, 1.0f);
+    const ImVec4 tab_colour_hovered(0.92f, 0.64f, 0.18f, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_TabSelected, tab_colour_selected);
+    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelected, tab_colour_selected);
+    ImGui::PushStyleColor(ImGuiCol_TabHovered, tab_colour_hovered);
+    ImGui::PushStyleColor(ImGuiCol_TabSelectedOverline, tab_colour_hovered);
+    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelectedOverline, tab_colour_hovered);
     if (ImGui::BeginTabBar(TAB_CONFIGURATION_ID_STRING, ImGuiTabBarFlags_None)) {
         ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
         tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
@@ -1938,6 +1974,8 @@ void show_configuration_window(bool *refresh_for_text) {
         tab_selected = get_tab_index();
         ImGui::EndTabBar();
     }
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar(2);
 
     ImVec2 configuration_window_size;
     configuration_window_size.x = gui_util_str.act_window_width;
