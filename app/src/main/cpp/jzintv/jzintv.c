@@ -583,6 +583,14 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
             gfx_refresh(&intv.gfx);
             snd_play_silence(&(intv.snd));
             intv.event.periph.tick(AS_PERIPH(&intv.event), 0);
+            /* jzIntvImGui 3.0.1: a screenshot asked while paused is      */
+            /* written now (before, at the first frame after the pause,   */
+            /* the only place of the request): the picture on display.    */
+            if (paused && !do_reset && (intv.gfx.scrshot & GFX_SHOT))
+            {
+                gfx_scrshot(&intv.gfx);
+                intv.gfx.scrshot &= ~GFX_SHOT;
+            }
             plat_delay(1000/240);
         } else
         {
