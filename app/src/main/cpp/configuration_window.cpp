@@ -2154,6 +2154,11 @@ void show_configuration_window(bool *refresh_for_text) {
     ImGui::BeginChild("Configuration_info", configuration_window_size, ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
     gui_util_str.options_scrollable.window = ImGui::GetCurrentWindow();
     gui_util_str.options_scrollable.hover_unneeded = true;
+    // 3.0.1: the inner windows that scroll by themselves (the parameters of jzintv, the description) are only the ones
+    // drawn in this frame: set again below when their tab draws them. Before, the description of the "Game" tab stayed
+    // known after going to another tab, and a drag starting where it had been did not scroll the Options at once
+    gui_util_str.options_sub_scrollable.window = NULL;
+    gui_util_str.options_desc_scrollable.window = NULL;
     switch (tab_selected) {
         case 0:
             show_general_data();
@@ -2213,7 +2218,7 @@ void show_configuration_window(bool *refresh_for_text) {
 
     ImGui::End();
     ImGui::End();
-    if (app_config_struct.mobile_mode) {
+    if (TOUCH_UI) { // 3.0.1: also the touch screen of the Switch (main.h; before, mobile mode only)
         bool canScroll = gui_util_str.options_sub_scrollable.window == NULL || !gui_util_str.options_sub_scrollable.scroll(true);
         canScroll &= gui_util_str.options_desc_scrollable.window == NULL || !gui_util_str.options_desc_scrollable.scroll(true);
         if (canScroll) {

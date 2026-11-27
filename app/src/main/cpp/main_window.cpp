@@ -6,15 +6,6 @@ extern long loading_millis;
 
 #define TAB_ID_STRING "##images_tabs"
 
-// List of the games and description used with a finger as in mobile mode (they scroll by dragging, a second tap on the
-// same game starts it): in mobile mode, and on the Switch while the mouse events come from the touch screen (2026-11-18:
-// before, dragging did not scroll, and the game under the lifted finger stayed highlighted, as under a mouse)
-#ifdef __SWITCH__
-#define TOUCH_UI (app_config_struct.mobile_mode || ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen)
-#else
-#define TOUCH_UI app_config_struct.mobile_mode
-#endif
-
 // Portrait, mobile mode: a tap on a game starts it after this time, with the game highlighted (3.0.1)
 #define PORTRAIT_LAUNCH_DELAY_MS 400
 // Portrait, mobile mode: a finger held still on a game for this time chooses it without starting it (3.0.1)

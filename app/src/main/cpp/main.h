@@ -109,6 +109,17 @@
 #define OPTIONS_KEY_INDEX 10
 #define TAB_BACK_KEY_INDEX 11 // 3.0.1: the previous tab (L of a game controller, Shift+Tab)
 
+// Windows used with a finger as in mobile mode (they scroll by dragging; in the list a second tap on the same game starts
+// it): in mobile mode, and on the Switch while the mouse events come from the touch screen (2026-11-18: before, dragging
+// did not scroll, and the game under the lifted finger stayed highlighted, as under a mouse). Used by the list and the
+// description (main_window.cpp) and, since 3.0.1, by the Options too (configuration_window.cpp: before, on the Switch they
+// scrolled only with the scrollbar)
+#ifdef __SWITCH__
+#define TOUCH_UI (app_config_struct.mobile_mode || ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen)
+#else
+#define TOUCH_UI app_config_struct.mobile_mode
+#endif
+
 #define SIMPLE_SCROLL_MODE 0
 #define RECOMPILE_MODE 1
 #define RELOAD_ROMS_AND_RECOMPILE_MODE 2

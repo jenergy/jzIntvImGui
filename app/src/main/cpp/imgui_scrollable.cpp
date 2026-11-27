@@ -4,8 +4,9 @@
 
 extern long get_act_millis();
 
+ImGuiID ImguiScrollable::press_hovered_id = 0;
+
 ImguiScrollable::ImguiScrollable() : window(NULL),
-                                     press_on_window(false),
                                      start_scroll_position(-1),
                                      start_scroll_millis(0),
                                      start_autoscroll_position(-1),
@@ -107,11 +108,15 @@ bool ImguiScrollable::scroll(bool includeScrollbar) {
     // 3.0.1: the finger scrolls this window only if it touched this window (or one of its child windows) as Dear ImGui
     // sees it, not a window above it: a popup (a "?" of the Options, a question or a message over the list; outside a
     // modal popup nothing is hovered) or the list of a combo. Before, only the rectangle of the window was checked, so
-    // a finger dragged on a popup scrolled the window under it.
+    // a finger dragged on a popup scrolled the window under it. The window under the finger is noted at the press by
+    // any scrollable (shared: a caller does not ask every scrollable in every frame, e.g. the Options ask theirs only
+    // when the finger is not on their inner windows), by its ID (a pointer would not survive a new context of Dear ImGui)
     if (ImGui::IsMouseClicked(0)) {
-        ImGuiWindow *hovered = g.HoveredWindow;
-        press_on_window = hovered != NULL && (hovered == window || ImGui::IsWindowChildOf(hovered, window, false));
+        press_hovered_id = g.HoveredWindow != NULL ? g.HoveredWindow->ID : 0;
     }
+    ImGuiWindow *press_hovered = press_hovered_id != 0 ? ImGui::FindWindowByID(press_hovered_id) : NULL;
+    const bool press_on_window = press_hovered != NULL &&
+                                 (press_hovered == window || ImGui::IsWindowChildOf(press_hovered, window, false));
 
     if (is_mouse_in_window) {
         if (ImGui::IsMouseClicked(0) && (is_window_hovered || hover_unneeded)) {
