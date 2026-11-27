@@ -16,6 +16,9 @@
 #define PALETTE_FILE_OPTION "palette_file"
 #define HIDE_UNAVAILABLE_ROMS_OPTION "hide_unavailable_roms"
 #define LAST_CRC_32_OPTION "last_crc32"
+// 3.0.1: the official ini (jzIntvImGui.default.ini) whose images and descriptions already filled the empty fields of the
+// games of this ini (a hash of its bytes): the next time only with another official ini (utils/ini.cpp)
+#define OFFICIAL_INI_HASH_OPTION "official_ini_hash"
 #define FONT_FILENAME_OPTION "font_filename"
 #define FONT_SIZE_OPTION "font_size"
 #define STYLE_INDEX_OPTION "style_index"

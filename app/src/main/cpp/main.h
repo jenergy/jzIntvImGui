@@ -122,6 +122,7 @@ struct app_config_struct_t {
     uint64_t buttons_size;
     uint64_t scrollbar_size;
     uint64_t last_crc32;
+    uint64_t official_ini_hash; // 3.0.1: the official ini that already filled the empty fields of the games (utils/ini.cpp)
     uint64_t num_roms_jump;
     uint64_t font_size;
     uint64_t style_index;

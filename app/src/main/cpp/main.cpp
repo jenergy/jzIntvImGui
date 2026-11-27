@@ -205,6 +205,7 @@ static void apply_default_settings() {
     app_conf->num_roms_jump = 20;
     app_conf->hide_unavailable_roms = true;
     app_conf->last_crc32 = 0;
+    app_conf->official_ini_hash = 0;
 
     app_conf->mobile_mode = get_mobile_mode();
 

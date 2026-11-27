@@ -290,6 +290,7 @@ static ini_option_t ini_options_general[] =
                 {BUTTONS_SIZE_OPTION,                           UINT_64_T,        GENERAL(buttons_size),                           NULL, NULL},
                 {SCROLLBAR_SIZE_OPTION,                         UINT_64_T,        GENERAL(scrollbar_size),                         NULL, NULL},
                 {LAST_CRC_32_OPTION,                            UINT_64_T,        GENERAL(last_crc32),                             NULL, print_uint64_hex},
+                {OFFICIAL_INI_HASH_OPTION,                      UINT_64_T,        GENERAL(official_ini_hash),                      NULL, print_uint64_hex},
                 {NUM_ROMS_JUMP_OPTION,                          UINT_64_T,        GENERAL(num_roms_jump),                          NULL, NULL},
                 {FONT_SIZE_OPTION,                              UINT_64_T,        GENERAL(font_size),                              NULL, NULL},
                 {STYLE_INDEX_OPTION,                            UINT_64_T,        GENERAL(style_index),                            NULL, NULL},
@@ -633,6 +634,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
         app_conf->hide_unavailable_roms = string_to_bool(value);
     } else if (!strcmp(key, LAST_CRC_32_OPTION)) {
         app_conf->last_crc32 = hex_to_uint32(value);
+    } else if (!strcmp(key, OFFICIAL_INI_HASH_OPTION)) {
+        app_conf->official_ini_hash = hex_to_uint32(value);
     } else if (!strcmp(key, FONT_FILENAME_OPTION)) {
         free(app_conf->font_filename);
         app_conf->font_filename = normalize_path(value, false);
@@ -1074,17 +1077,181 @@ static vector<ini_game_section_t> get_game_sections(const string &text, string *
     return res;
 }
 
+// The line "key = value" of 'key' between 'from' and 'to' of 'text': where it is (*line_pos, *line_len without the line
+// end) and its value (trimmed). false if there is none.
+static bool find_key_line(const string &text, size_t from, size_t to, const string &key, size_t *line_pos, size_t *line_len,
+                          string *value) {
+    size_t line_start = from;
+    while (line_start < to) {
+        size_t line_end = text.find_first_of("\r\n", line_start);
+        if (line_end == string::npos || line_end > to) {
+            line_end = to;
+        }
+        const size_t eq = text.find('=', line_start);
+        if (eq != string::npos && eq < line_end) {
+            string k = text.substr(line_start, eq - line_start);
+            trim(k);
+            if (k == key) {
+                string v = text.substr(eq + 1, line_end - eq - 1);
+                trim(v);
+                *line_pos = line_start;
+                *line_len = line_end - line_start;
+                *value = v;
+                return true;
+            }
+        }
+        line_start = line_end + 1;
+    }
+    return false;
+}
+
+// The body of [General] in 'text': from the line after "[General]" to the next section line. false if there is none.
+static bool find_general_body(const string &text, size_t *body_start, size_t *body_end) {
+    bool in_general = false;
+    size_t line_start = 0;
+    while (line_start < text.size()) {
+        size_t line_end = text.find_first_of("\r\n", line_start);
+        if (line_end == string::npos) {
+            line_end = text.size();
+        }
+        string line = text.substr(line_start, line_end - line_start);
+        trim(line);
+        if (!line.empty() && line[0] == '[' && line[line.size() - 1] == ']') {
+            if (in_general) {
+                *body_end = line_start;
+                return true;
+            }
+            string section = line.substr(1, line.size() - 2);
+            trim(section);
+            if (section == GENERAL_SECTION) {
+                in_general = true;
+                *body_start = line_end + (text.compare(line_end, 2, "\r\n") == 0 ? 2 : 1);
+                if (*body_start > text.size()) {
+                    *body_start = text.size();
+                }
+            }
+        }
+        line_start = line_end + 1;
+    }
+    if (in_general) {
+        *body_end = text.size();
+    }
+    return in_general;
+}
+
+// FNV-1a: tells one official ini from another
+static uint32_t official_ini_hash(const string &text) {
+    uint32_t h = 2166136261u;
+    for (unsigned char c: text) {
+        h = (h ^ c) * 16777619u;
+    }
+    return h;
+}
+
+// 3.0.1: the images and the description of a game are filled from the official ini when they are empty (or missing) in
+// the ini of the user: an ini kept from an older version ("Maintain" on Android, or a PC update) had the games of then
+// with the images of then, and the new ones never arrived. Only the empty fields: what the user wrote stays.
+static const char *const FILLED_GAME_KEYS[] = {IMAGE_FILE_NAME_OPTION, BOX_FILE_NAME_OPTION, OVERLAY_FILE_NAME_OPTION,
+                                               DESCRIPTION_OPTION};
+
+static int fill_empty_game_fields(string &ini_text, const string &default_text) {
+    string main_section;
+    std::map<uint32_t, ini_game_section_t> defaults;
+    for (const ini_game_section_t &game: get_game_sections(default_text, &main_section)) {
+        defaults[game.crc32] = game;
+    }
+    const string eol = ini_text.find("\r\n") != string::npos ? "\r\n" : "\n";
+    vector<ini_game_section_t> games = get_game_sections(ini_text, &main_section);
+    int filled = 0;
+    // from the last game: the positions of the games above it stay valid
+    for (auto it = games.rbegin(); it != games.rend(); ++it) {
+        std::map<uint32_t, ini_game_section_t>::const_iterator d = defaults.find(it->crc32);
+        if (d == defaults.end()) {
+            continue;
+        }
+        string section = ini_text.substr(it->start, it->end - it->start);
+        bool changed = false;
+        for (const char *key: FILLED_GAME_KEYS) {
+            size_t pos, len;
+            string default_value, value;
+            if (!find_key_line(default_text, d->second.start, d->second.end, key, &pos, &len, &default_value) || default_value.empty()) {
+                continue;
+            }
+            const string line = string(key) + " = " + default_value;
+            if (find_key_line(section, 0, section.size(), key, &pos, &len, &value)) {
+                if (!value.empty()) {
+                    continue;
+                }
+                section.replace(pos, len, line);
+            } else {
+                const size_t last = section.find_last_not_of(" \t\r\n");
+                section.insert(last == string::npos ? 0 : last + 1, eol + line);
+            }
+            changed = true;
+            filled++;
+        }
+        if (changed) {
+            ini_text.replace(it->start, it->end - it->start, section);
+        }
+    }
+    return filled;
+}
+
+// Once for every official ini (OFFICIAL_INI_HASH_OPTION in [General]): fills the empty fields of the games, then marks
+// the official ini as applied. The next starts with the same official ini touch nothing, so a field the user cleared
+// stays clear. Returns true if ini_text changed.
+static bool apply_official_ini_once(string &ini_text, const string &default_text) {
+    const uint32_t hash = official_ini_hash(default_text);
+    size_t body_start, body_end, pos, len;
+    string value;
+    bool same = false;
+    if (find_general_body(ini_text, &body_start, &body_end) &&
+        find_key_line(ini_text, body_start, body_end, OFFICIAL_INI_HASH_OPTION, &pos, &len, &value)) {
+        try {
+            vector<char> v(value.begin(), value.end());
+            v.push_back(0);
+            same = hex_to_uint32(v.data()) == hash;
+        } catch (...) {
+            same = false;
+        }
+    }
+    if (same) {
+        return false;
+    }
+    const int filled = fill_empty_game_fields(ini_text, default_text);
+    ostringstream line;
+    line << OFFICIAL_INI_HASH_OPTION << " = 0x" << std::hex << std::uppercase << hash;
+    const string eol = ini_text.find("\r\n") != string::npos ? "\r\n" : "\n";
+    if (!find_general_body(ini_text, &body_start, &body_end)) {
+        ini_text.insert(0, "[" GENERAL_SECTION "]" + eol + line.str() + eol);
+    } else if (find_key_line(ini_text, body_start, body_end, OFFICIAL_INI_HASH_OPTION, &pos, &len, &value)) {
+        ini_text.replace(pos, len, line.str());
+    } else {
+        size_t last = ini_text.find_last_not_of(" \t\r\n", body_end == 0 ? 0 : body_end - 1);
+        last = (last == string::npos || last < body_start) ? body_start : last + 1;
+        if (last == body_start) {
+            ini_text.insert(last, line.str() + eol);
+        } else {
+            ini_text.insert(last, eol + line.str());
+        }
+    }
+    Log(LOG_INFO) << "Official ini applied once: " << filled << " empty fields of the games filled from it";
+    return true;
+}
+
 // A new version of the app brings the games added to its database: the game sections of the official ini (default_data,
 // "jzIntvImGui.default.ini") whose CRC32 is not in the ini of the user (ini_text) are added at its end, and the ini is
 // saved. [General], [Controls] and the games already in the ini of the user stay as they are (before, the ini of the
-// user was never touched and the new games never arrived). Returns the number of games added.
+// user was never touched and the new games never arrived), except their empty images and description, filled once for
+// every official ini (3.0.1, apply_official_ini_once). Returns the number of games added.
 int add_new_games_of_default_ini(string &ini_text, const char *default_data, size_t default_size) {
+    string default_text(default_data, default_size);
+    const bool applied = apply_official_ini_once(ini_text, default_text);
     string last_main_section;
     std::set<uint32_t> crc32s;
     for (const ini_game_section_t &game: get_game_sections(ini_text, &last_main_section)) {
         crc32s.insert(game.crc32);
     }
-    string default_text(default_data, default_size);
     string default_last_main_section;
     string added;
     int num_added = 0;
@@ -1099,6 +1266,9 @@ int add_new_games_of_default_ini(string &ini_text, const char *default_data, siz
         num_added++;
     }
     if (num_added == 0) {
+        if (applied) {
+            write_file_ini(ini_text);
+        }
         return 0;
     }
     // only the end: the rest of the ini of the user stays byte for byte
