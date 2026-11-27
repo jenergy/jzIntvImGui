@@ -561,6 +561,9 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
         }
 
         bool paused = pause_key || pause_until > curr_time;
+        /* jzIntvImGui 3.0.1: "PAUSED" on the display exactly while this    */
+        /* 'paused' stops the emulation (gfx.c; never in the screenshots)   */
+        gfx_osd_paused(paused, intv.grom_img);
 
         if (was_paused && !paused)
             speed_resync(&(intv.speed));

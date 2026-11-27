@@ -215,8 +215,17 @@ void gfx_aviupd(gfx_t *const gfx);
 /*                      once after it expires, to erase it).                */
 /*  GFX_OSD_TEXT     -- The message to draw now, or NULL.                   */
 /* ======================================================================== */
+/*  GFX_OSD_PAUSED   -- jzIntvImGui 3.0.1: the pause of the emulation, told  */
+/*                      at every loop of the main loop (the same 'paused'   */
+/*                      that stops the CPU): while it is true "PAUSED" is   */
+/*                      shown like the messages (after a message, until it  */
+/*                      expires).  Never in the screenshots: they are made  */
+/*                      from the picture of the game, the OSD is drawn over */
+/*                      it on the display only.                             */
+/* ======================================================================== */
 #define GFX_OSD_SECONDS (2.0)
 void        gfx_osd_message(const char *msg, const uint16_t *grom_font);
+void        gfx_osd_paused(bool paused, const uint16_t *grom_font);
 bool        gfx_osd_pending(void);
 const char *gfx_osd_text(const uint16_t **grom_font);
 

@@ -280,28 +280,53 @@ void gfx_osd_message(const char *msg, const uint16_t *grom_font)
 }
 
 /* ======================================================================== */
+/*  GFX_OSD_PAUSED   -- jzIntvImGui 3.0.1: "PAUSED" while the emulation is  */
+/*                      paused (see gfx.h).  When the pause ends, one more  */
+/*                      redraw erases it.                                    */
+/* ======================================================================== */
+LOCAL bool            osd_paused       = false;
+LOCAL bool            osd_paused_erase = false;
+LOCAL const uint16_t *osd_paused_font  = NULL;
+
+void gfx_osd_paused(bool paused, const uint16_t *grom_font)
+{
+    if (osd_paused && !paused)
+        osd_paused_erase = true;
+    osd_paused      = paused;
+    osd_paused_font = grom_font;
+}
+
+/* ======================================================================== */
 /*  GFX_OSD_PENDING  -- True while the screen must be redrawn for the OSD.  */
 /* ======================================================================== */
 bool gfx_osd_pending(void)
 {
-    return osd_shown;
+    return osd_shown || osd_paused || osd_paused_erase;
 }
 
 /* ======================================================================== */
 /*  GFX_OSD_TEXT     -- The message to draw now, or NULL.  Once expired,    */
-/*                      the redraw that gets NULL erases it.                */
+/*                      the redraw that gets NULL erases it.  A message     */
+/*                      goes first; then "PAUSED" while paused (3.0.1).     */
 /* ======================================================================== */
 const char *gfx_osd_text(const uint16_t **grom_font)
 {
-    if (!osd_shown)
-        return NULL;
-    if (get_time() >= osd_until || !osd_font)
+    if (osd_shown)
     {
+        if (get_time() < osd_until && osd_font)
+        {
+            *grom_font = osd_font;
+            return osd_msg;
+        }
         osd_shown = false;
-        return NULL;
     }
-    *grom_font = osd_font;
-    return osd_msg;
+    if (osd_paused && osd_paused_font)
+    {
+        *grom_font = osd_paused_font;
+        return "PAUSED";
+    }
+    osd_paused_erase = false;
+    return NULL;
 }
 
 /* ======================================================================== */
