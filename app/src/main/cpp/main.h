@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.0"
+#define VERSION "3.0.1"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"

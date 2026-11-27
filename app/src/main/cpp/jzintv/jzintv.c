@@ -428,7 +428,7 @@ reload:
         fprintf(stderr, "r = \'%s\', len = %d\n", r, (int)strlen(r));
         fprintf(stderr, "n = \'%s\', len = %d\n", n, (int)strlen(n));
         */
-        /* jzIntvImGui: the title given by the app ("jzIntvImGui 3.0.0 - <game>"), */
+        /* jzIntvImGui: the title given by the app ("jzIntvImGui <v> - <game>"),   */
         /* if any; before, "jzintv <release> : <name in the ROM header>"       */
         if (jzintvimgui_window_title[0])
             snprintf(title, 128, "%s", jzintvimgui_window_title);
