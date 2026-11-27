@@ -15,6 +15,9 @@ extern long loading_millis;
 #define TOUCH_UI app_config_struct.mobile_mode
 #endif
 
+// Portrait, mobile mode: a tap on a game starts it after this time, with the game highlighted (3.0.1)
+#define PORTRAIT_LAUNCH_DELAY_MS 400
+
 void request_for_scroll(int mode) {
     gui_util_str.request_for_update_list_view = true;
     if (mode == RELOAD_ROMS_AND_RECOMPILE_MODE) {
@@ -935,6 +938,25 @@ static void draw_left_child() {
         const float touch_slop = font_size * 0.4f > 5 ? font_size * 0.4f : 5;
         const bool touch_moved = touch_stopped_scroll || ImGui::GetIO().MouseDragMaxDistanceSqr[0] > touch_slop * touch_slop;
 
+        // 3.0.1 (the game that starts should be seen, even for a moment): in portrait a tap starts the game, and it
+        // started in the same frame, so the game chosen was never
+        // seen highlighted. Now the tap selects it (highlighted, with its images) and the game starts
+        // PORTRAIT_LAUNCH_DELAY_MS later; if the list is scrolled in the meantime, it does not start.
+        static int pending_launch_index = -1;
+        static long pending_launch_millis = 0;
+        if (pending_launch_index >= 0) {
+            if (gui_util_str.roms_list_scrollable.is_dragging || gui_util_str.roms_list_scrollable.is_auto_scrolling) {
+                pending_launch_index = -1;
+            } else if (get_act_millis() - pending_launch_millis >= PORTRAIT_LAUNCH_DELAY_MS) {
+                const int index = pending_launch_index;
+                pending_launch_index = -1;
+                if (index == gui_util_str.rom_index_selected) {
+                    send_linux_fake_event();
+                    submit_gui_event(PREPARE_FOR_LAUNCH_GAME_EVENT, index, 0);
+                }
+            }
+        }
+
         for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
             if (roms_list_struct.list[i].available_status == ROM_AVAILABLE_STATUS_FOUND) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 1.0f, 0.0f, 1.0f));
@@ -1045,6 +1067,10 @@ static void draw_left_child() {
                     if (execbinstatus != 0 && grombinstatus != 0) {
                         if (selected_rom->available_status == ROM_AVAILABLE_STATUS_NOT_FOUND) {
                             ADD_POPUP("Game not found", "Unable to start, game is not in roms path");
+                        } else if (gui_util_str.portrait && app_config_struct.mobile_mode && finger_tap) {
+                            // Started a moment later (see pending_launch_index above)
+                            pending_launch_index = gui_util_str.rom_index_selected;
+                            pending_launch_millis = get_act_millis();
                         } else {
                             send_linux_fake_event();
                             submit_gui_event(PREPARE_FOR_LAUNCH_GAME_EVENT, gui_util_str.rom_index_selected, 0);
