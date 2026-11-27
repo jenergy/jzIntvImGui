@@ -1161,6 +1161,9 @@ static void draw_right_up_child() {
         int tab_selected = 0;
         ImGuiID id = ImGui::GetCurrentWindow()->GetID(TAB_ID_STRING);
         int tab_size_pixel = 0; // no tab bar drawn (window skipped this frame): nothing to subtract (was not set)
+        // As the tabs of the Options (3.0.1): the selected one orange, apart as far as the width allows
+        static const char *const image_tabs[] = {"Screenshot", "Box", "Overlay"};
+        push_tab_bar_style(image_tabs, 3);
         if (ImGui::BeginTabBar(TAB_ID_STRING, ImGuiTabBarFlags_None)) {
             ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
             tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
@@ -1196,6 +1199,7 @@ static void draw_right_up_child() {
             tab_selected = get_tab_index();
             ImGui::EndTabBar();
         }
+        pop_tab_bar_style();
 
         ImVec2 siz = gui_util_str.right_up_child_size;
         siz.x -= 2 * gui_util_str.border.x;

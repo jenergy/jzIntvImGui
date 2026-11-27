@@ -429,6 +429,9 @@ extern void resume_game_ended();
 extern void manage_key_pressed_main(bool any_popup_visible);
 extern void draw_main_window();
 extern void manage_popup_over_options(); // main_window.cpp (3.0.1)
+extern void push_tab_bar_style(const char *const *labels, int count); // configuration_window.cpp (3.0.1):
+                                         // tabs apart (with the labels: only as far as the width allows), selected one orange
+extern void pop_tab_bar_style();
 extern void check_for_update_list();
 
 // Configuration window

@@ -1887,6 +1887,47 @@ void soft_keyb_management() {
     }
 }
 
+// 3.0.1 (the "Game" tab was easy to miss; the tabs apart from each other, then the same for the tabs of
+// the images): space between the tabs (ItemInnerSpacing.x, the gap used by TabBarLayout() of Dear ImGui), bigger tabs
+// (FramePadding) and the selected tab in a colour of its own, the one of the line at the top of General and Game. Pushed
+// only around a tab bar (pop_tab_bar_style() after EndTabBar()): Dear ImGui itself is not changed.
+// With the labels of the tabs (for the tabs of the images, which have little room; then the same for the
+// Options), the space is only what the
+// width of the window leaves: a tab is its label + 2 paddings, with a gap between two tabs (TabBarLayout() of Dear
+// ImGui), so 'count' tabs need the labels + (3 * count - 1) spaces; never less than the style of Dear ImGui (as before).
+void push_tab_bar_style(const char *const *labels, int count) {
+    const ImGuiStyle &tab_style = ImGui::GetStyle();
+    const float tab_font = ImGui::GetFontSize();
+    float space = tab_font * 0.8f;
+    if (labels != NULL && count > 0) {
+        float text = 0;
+        for (int i = 0; i < count; i++) {
+            text += ImGui::CalcTextSize(labels[i], NULL, true).x;
+        }
+        // Dear ImGui adds 1 pixel to every tab (TabItemCalcSize), and a tab short of a few pixels gets "..." in its
+        // label: half a character of margin
+        const float fit = (ImGui::GetContentRegionAvail().x - text - count * 1.0f - tab_font * 0.5f) / (3 * count - 1);
+        if (fit < space) {
+            space = fit;
+        }
+    }
+    const float extra_y = tab_font * 0.25f * (space > 0 ? space / (tab_font * 0.8f) : 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(ImMax(space, tab_style.ItemInnerSpacing.x), tab_style.ItemInnerSpacing.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImMax(space, tab_style.FramePadding.x), tab_style.FramePadding.y + extra_y));
+    const ImVec4 tab_colour_selected(0.80f, 0.50f, 0.05f, 1.0f);
+    const ImVec4 tab_colour_hovered(0.92f, 0.64f, 0.18f, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_TabSelected, tab_colour_selected);
+    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelected, tab_colour_selected);
+    ImGui::PushStyleColor(ImGuiCol_TabHovered, tab_colour_hovered);
+    ImGui::PushStyleColor(ImGuiCol_TabSelectedOverline, tab_colour_hovered);
+    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelectedOverline, tab_colour_hovered);
+}
+
+void pop_tab_bar_style() {
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar(2);
+}
+
 void show_configuration_window(bool *refresh_for_text) {
     bool old_portrait = gui_util_str.portrait;
     int old_win_width = gui_util_str.act_window_width;
@@ -1947,21 +1988,15 @@ void show_configuration_window(bool *refresh_for_text) {
     int tab_selected = 0;
     ImGuiID id = ImGui::GetCurrentWindow()->GetID(TAB_CONFIGURATION_ID_STRING);
     int tab_size_pixel = 0; // no tab bar drawn (window skipped this frame): nothing to subtract (was not set)
-    // 3.0.1 (the "Game" tab was easy to miss; the tabs apart from each other): space between the tabs
-    // (ItemInnerSpacing.x, the gap used by TabBarLayout() of Dear ImGui), bigger tabs (FramePadding) and the selected tab
-    // in a colour of its own, the one of the line at the top of General and Game. Only for this tab bar: Dear ImGui itself
-    // is not changed.
-    const ImGuiStyle &tab_style = ImGui::GetStyle();
-    const float tab_font = ImGui::GetFontSize();
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(tab_font * 0.8f, tab_style.ItemInnerSpacing.y));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tab_font * 0.8f, tab_style.FramePadding.y + tab_font * 0.25f));
-    const ImVec4 tab_colour_selected(0.80f, 0.50f, 0.05f, 1.0f);
-    const ImVec4 tab_colour_hovered(0.92f, 0.64f, 0.18f, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_TabSelected, tab_colour_selected);
-    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelected, tab_colour_selected);
-    ImGui::PushStyleColor(ImGuiCol_TabHovered, tab_colour_hovered);
-    ImGui::PushStyleColor(ImGuiCol_TabSelectedOverline, tab_colour_hovered);
-    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelectedOverline, tab_colour_hovered);
+    // Tabs apart as far as the width allows, the selected one orange (3.0.1; the same calculation as for the
+    // tabs of the images). The labels of the tabs drawn below: "Game" only with games
+    static const char *const tabs_with_game[] = {"General", "Game", "About"};
+    static const char *const tabs_without_game[] = {"General", "About"};
+    if (roms_list_struct.total_roms_num > 0) {
+        push_tab_bar_style(tabs_with_game, 3);
+    } else {
+        push_tab_bar_style(tabs_without_game, 2);
+    }
     if (ImGui::BeginTabBar(TAB_CONFIGURATION_ID_STRING, ImGuiTabBarFlags_None)) {
         ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
         tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
@@ -2008,8 +2043,7 @@ void show_configuration_window(bool *refresh_for_text) {
         tab_selected = get_tab_index();
         ImGui::EndTabBar();
     }
-    ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar(2);
+    pop_tab_bar_style();
 
     ImVec2 configuration_window_size;
     configuration_window_size.x = gui_util_str.act_window_width;
