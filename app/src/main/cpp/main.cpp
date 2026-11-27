@@ -1115,6 +1115,34 @@ extern "C" void manage_screenshot_file(char *filename) {
 
 #define JZINTV_MOUSE_COMMAND "--enable-mouse"
 
+// 3.0.1: the .cfg next to the ROM (same name) asks for the flash memory of the JLP ("jlpflash = <n>" with n > 0, in its
+// [vars]): the game saves there (e.g. its high scores). Without --jlp-savegame jzintv keeps that
+// memory only until the game ends.
+static bool cfg_asks_for_jlp_flash(const string &rom_path) {
+    const string cfg = remove_file_extension(rom_path) + ".cfg";
+    FILE *f = fopen(cfg.c_str(), "r");
+    if (f == nullptr) {
+        return false;
+    }
+    bool res = false;
+    char line[512];
+    while (!res && fgets(line, sizeof(line), f) != nullptr) {
+        string l = line;
+        const size_t eq = l.find('=');
+        if (eq == string::npos) {
+            continue;
+        }
+        string key = l.substr(0, eq);
+        string value = l.substr(eq + 1);
+        trim(key);
+        trim(value);
+        std::transform(key.begin(), key.end(), key.begin(), ::tolower);
+        res = key == "jlpflash" && atoi(value.c_str()) > 0;
+    }
+    fclose(f);
+    return res;
+}
+
 bool start_emulation(int index) {
     std::cout << "\n\nEmulation requested with patameters:" << std::endl;
     custom_emulation_paused = false;
@@ -1186,6 +1214,7 @@ bool start_emulation(int index) {
 
     if (index < roms_list_struct.total_roms_num && launch) {
         bool found_mouse_command = false;
+        bool found_jlp_command = false; // --jlp-savegame written by the user in the parameters (3.0.1)
 
         // Custom commands
         for (int i = 0; i < MAX_CUSTOM_COMMANDS; i++) {
@@ -1220,6 +1249,7 @@ bool start_emulation(int index) {
                         Log(LOG_INFO) << "Skipped custom Ecs tape command:" << cc;
                     }
                 } else if (startsWith(cc.c_str(), "--jlp-savegame")) {
+                    found_jlp_command = true;
                     if (!jlp_save_file_auto) {
                         const vector<std::string> &vec = split(cc.c_str(), "=", true);
                         ostringstream oss_command;
@@ -1287,6 +1317,12 @@ bool start_emulation(int index) {
             msg << "\nEcs tape file: " << oss_file.str() << "\n";
             Log(LOG_INFO) << "Automatic Ecs tape command:" << oss_command.str();
             ADD_JZINTV_COMMAND(&commands, oss_command.str().c_str(), false, "" , false);
+        }
+        // 3.0.1: also when the box "Save JLP (automatic name)" is off, if the .cfg of the game asks for the flash of the
+        // JLP and the user wrote no --jlp-savegame (before, it had to be written by hand in the parameters)
+        if (!jlp_save_file_auto && !found_jlp_command && cfg_asks_for_jlp_flash(get_rom_path(index))) {
+            Log(LOG_INFO) << "The .cfg of the game asks for the flash of the JLP: automatic Jlp save";
+            jlp_save_file_auto = true;
         }
         if (jlp_save_file_auto) {
             ostringstream oss_command;
