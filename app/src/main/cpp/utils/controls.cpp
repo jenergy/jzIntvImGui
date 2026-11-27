@@ -28,6 +28,27 @@ Uint32 saved_start_ticks;
 #define SWITCH_MODE_PORTRAIT_Y 0.5f
 #define SWITCH_MODE_LANDSCAPE_X 92.0f
 #define SWITCH_MODE_LANDSCAPE_Y 1.0f
+
+// 3.0.1: the 4 groups of on-screen controls, shown or hidden in every game from the button next to the gear (a drop-down
+// with a box for each group) and from the Options (app_config_struct.mobile_show_*). A group turned off is hidden in
+// every game whatever the layout says, and its controls don't answer to touches; the layouts are never changed (the
+// visibility of a control, is_visible, is the one saved by the configuration mode). Not applied in configuration mode,
+// so that every control can be placed. While the drop-down is open the game is paused (as by the configuration mode: a
+// game that was paused stays paused when it closes).
+#define GROUP_NONE (-1)
+#define GROUP_DISC 0
+#define GROUP_ACTIONS 1
+#define GROUP_KEYPAD 2
+#define GROUP_SIDE_BUTTONS 3
+#define GROUPS_NUM 4
+static const char *const GROUP_EVENTS[GROUPS_NUM] = {CONFIGURATION_GROUP_DISC, CONFIGURATION_GROUP_ACTIONS,
+                                                      CONFIGURATION_GROUP_KEYPAD, CONFIGURATION_GROUP_SIDE_BUTTONS};
+static const char *const GROUP_IMAGES[GROUPS_NUM] = {"configuration_show_disc", "configuration_show_actions",
+                                                      "configuration_show_keypad", "configuration_show_side_buttons"};
+static bool groups_panel_open = false;
+static bool groups_panel_was_paused = false;
+static void release_effective_game_controls();
+static void place_groups_controls();
 int act_configuration_control_index;
 int first_valid_configuration_control_index;
 int last_control_index;
@@ -222,6 +243,129 @@ void custom_show_saved(bool global) {
     saved_start_ticks = SDL_GetTicks();
 }
 
+// The group of an on-screen control of the game (GROUP_NONE: the ECS keyboard and the configuration controls)
+static int control_group(const string &ev) {
+    const char *e = ev.c_str();
+    if (!ev.compare(DISC_KEY) || !ev.compare(DISC_DIRECTION_KEY)) {
+        return GROUP_DISC;
+    }
+    if (startsWith(e, "PD0L_KP") || startsWith(e, "PD0R_KP")) {
+        return GROUP_KEYPAD;
+    }
+    if (startsWith(e, "PD0L_A_") || startsWith(e, "PD0R_A_")) {
+        return GROUP_SIDE_BUTTONS;
+    }
+    if (!ev.compare(PAUSE) || !ev.compare(QUIT) || !ev.compare(RESET) || !ev.compare(SAVE_STATE) || !ev.compare(LOAD_STATE) ||
+        !ev.compare(CHANGE_PLAYER) || !ev.compare(KEYBOARD) || !ev.compare(SHOT) || !ev.compare(PLAYER_SELECTED) ||
+        !ev.compare(PLAYER_NOT_SELECTED)) {
+        return GROUP_ACTIONS;
+    }
+    return GROUP_NONE;
+}
+
+static bool *group_flag(int group) {
+    switch (group) {
+        case GROUP_DISC:
+            return &app_config_struct.mobile_show_disc;
+        case GROUP_ACTIONS:
+            return &app_config_struct.mobile_show_actions;
+        case GROUP_KEYPAD:
+            return &app_config_struct.mobile_show_keypad;
+        case GROUP_SIDE_BUTTONS:
+            return &app_config_struct.mobile_show_side_buttons;
+        default:
+            return nullptr;
+    }
+}
+
+// The control belongs to a group turned off: not drawn, no touches (never in configuration mode)
+static bool is_hidden_by_group(Control *c) {
+    if (configuration_mode) {
+        return false;
+    }
+    const bool *flag = group_flag(control_group(c->original_event));
+    return flag != nullptr && !*flag;
+}
+
+static bool is_groups_control(Control *c) {
+    if (!c->original_event.compare(CONFIGURATION_GROUPS)) {
+        return true;
+    }
+    for (int i = 0; i < GROUPS_NUM; i++) {
+        if (!c->original_event.compare(GROUP_EVENTS[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void destroy_control_textures(Control *c) {
+    if (c->tx_released != nullptr && c->tx_released != (SDL_Texture *) -1) {
+        SDL_DestroyTexture(c->tx_released);
+    }
+    if (c->tx_pressed != nullptr && c->tx_pressed != (SDL_Texture *) -1) {
+        SDL_DestroyTexture(c->tx_pressed);
+    }
+    c->tx_released = nullptr;
+    c->tx_pressed = nullptr;
+}
+
+// The box of a group shows its state: checked (shown) or not. The textures are made again by draw_control()
+static void update_group_control_images(Control *c, int group) {
+    string base = GROUP_IMAGES[group];
+    base.append(*group_flag(group) ? "_on" : "_off");
+    const string released = base + ".png";
+    if (c->file_name_released.compare(released)) {
+        destroy_control_textures(c);
+        c->file_name_released = released;
+        c->file_name_pressed = base + "_pressed.png";
+    }
+}
+
+// Opens / closes the drop-down of the groups. It pauses the game it opens on; when it closes the pause is taken away only
+// if it put it and the game is still paused (as the configuration mode)
+static void set_groups_panel(bool open) {
+    if (open == groups_panel_open) {
+        return;
+    }
+    groups_panel_open = open;
+    for (int i = 0; i < GROUPS_NUM; i++) {
+        Control *c = get_control_by_event(GROUP_EVENTS[i], &configuration_controls);
+        if (c != nullptr) {
+            c->is_visible = open ? 1 : 0;
+        }
+    }
+    if (open) {
+        groups_panel_was_paused = custom_emulation_paused;
+        if (!groups_panel_was_paused) {
+            custom_pause_event();
+        }
+    } else if (!groups_panel_was_paused && custom_emulation_paused) {
+        custom_pause_event();
+    }
+}
+
+static void groups_panel_callback(void *val) {
+    set_groups_panel(!groups_panel_open);
+}
+
+// A box of the drop-down: the group is shown / hidden in every game, saved at once in [General]
+static void group_box_callback(void *val) {
+    const int group = *((int *) val);
+    bool *flag = group_flag(group);
+    if (flag == nullptr) {
+        return;
+    }
+    *flag = !*flag;
+    Control *c = get_control_by_event(GROUP_EVENTS[group], &configuration_controls);
+    if (c != nullptr) {
+        update_group_control_images(c, group);
+    }
+    release_effective_game_controls(); // a control that disappears never stays pressed
+    save_config_file();
+    Log(LOG_INFO) << "On-screen controls: group " << GROUP_IMAGES[group] << (*flag ? " shown" : " hidden");
+}
+
 bool was_paused;
 
 static bool manage_configuration_mode_change(bool next_mode_is_configuration_mode) {
@@ -253,7 +397,8 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
             for (int i = 0; i < configuration_controls.size(); i++) {
                 Control *c = configuration_controls[i];
                 if (saved_as_default != c && saved_game != c && saving != c) {
-                    c->is_visible = 1;
+                    // The button of the groups and its drop-down are not used in configuration mode (3.0.1)
+                    c->is_visible = is_groups_control(c) ? 0 : 1;
                 }
             }
 
@@ -272,9 +417,12 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
                 }
             }
             Control *switch_mode_control = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
+            Control *groups_control = get_control_by_event(CONFIGURATION_GROUPS, &configuration_controls);
             for (int i = 0; i < configuration_controls.size(); i++) {
                 Control *act = configuration_controls[i];
-                if (act != switch_mode_control) {
+                if (act == groups_control) {
+                    act->is_visible = 1; // next to the gear again (3.0.1)
+                } else if (act != switch_mode_control) {
                     configuration_controls[i]->is_visible = 0;
                 }
             }
@@ -322,6 +470,7 @@ bool switching_mode = false;
 int old_act_map = 0;
 
 static void switch_mode_callback(void *val) {
+    set_groups_panel(false); // the drop-down of the groups closes first (it gives back the pause it put, 3.0.1)
     switching_mode = true;
     release_all_controls();
     switching_mode = false;
@@ -395,7 +544,12 @@ static void send_quit(void *val) {
     }
 }
 
+// The Android back key: it closes the drop-down of the groups (3.0.1) or leaves the configuration mode; false = neither
 bool check_switch_mode() {
+    if (groups_panel_open) {
+        set_groups_panel(false);
+        return true;
+    }
     if (configuration_mode) {
         switch_mode_callback(nullptr);
         return true;
@@ -2904,6 +3058,33 @@ static void populate_configuration_controls() {
     c->file_name_pressed = "configuration_saving.png";
     c->file_name_released = "configuration_saving.png";
     c->is_visible = 0;
+
+    // 3.0.1: the button of the groups of controls, next to the gear (shown with it), and its drop-down with a box for each
+    // group (last: drawn above the rest). Placed by place_groups_controls()
+    c = add_new_control(CONFIGURATION_GROUPS, &configuration_controls, false);
+    c->config_func = groups_panel_callback;
+    c->config_parameter = 0;
+    c->is_pressable = true;
+    c->is_configurable = false;
+    c->file_name_pressed = "configuration_groups_pressed.png";
+    c->file_name_released = "configuration_groups.png";
+    c->is_visible = app_config_struct.mobile_show_configuration_controls;
+    c->alpha_portrait = 90;
+    c->alpha_landscape = 90;
+    add_control_on_release(c);
+    for (int group = 0; group < GROUPS_NUM; group++) {
+        c = add_new_control(GROUP_EVENTS[group], &configuration_controls, false);
+        c->config_func = group_box_callback;
+        c->config_parameter = group;
+        c->is_pressable = true;
+        c->is_configurable = false;
+        update_group_control_images(c, group);
+        c->is_visible = 0;
+        c->alpha_portrait = 235;
+        c->alpha_landscape = 235;
+        add_control_on_release(c);
+    }
+    groups_panel_open = false;
 }
 
 static void populate_pause_control() {
@@ -3116,15 +3297,20 @@ Control *get_control_by_touch_point(float x_perc, float y_perc, SDL_FRect *real_
         Control *c = configuration_controls[i];
         if (c != nullptr && c->is_visible == 1 && is_compatible_with_act_configuration(c) && c->is_drawn && (c->is_pressable || c->is_pressed) && c->is_in_control(x, y, real_pos)) {
             // To avoid repeated click
-            if (manage_pause && !c->get_effective_event().compare(CONFIGURATION_SWITCH_MODE)) {
+            if (manage_pause && (!c->get_effective_event().compare(CONFIGURATION_SWITCH_MODE) ||
+                                 !c->get_effective_event().compare(CONFIGURATION_GROUPS))) {
                 return nullptr;
             }
             return c;
         }
     }
+    if (groups_panel_open) {
+        return nullptr; // the game is paused under the drop-down of the groups: its controls don't answer (3.0.1)
+    }
     for (int i = 0; i < effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0].size(); i++) {
         Control *c = effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0][i];
-        if (c != nullptr && c->is_visible == 1 && is_compatible_with_act_configuration(c) && c->is_drawn && (c->is_pressable || c->is_pressed) && c->is_in_control(x, y, real_pos)) {
+        if (c != nullptr && c->is_visible == 1 && is_compatible_with_act_configuration(c) && c->is_drawn && !is_hidden_by_group(c) &&
+            (c->is_pressable || c->is_pressed) && c->is_in_control(x, y, real_pos)) {
             // To avoid repeated click
             if (manage_pause && !c->is_pressed && !c->get_effective_event().compare(PAUSE)) {
                 return nullptr;
@@ -3788,7 +3974,7 @@ static int load_control_textures(Control *c, SDL_Renderer *renderer) {
 }
 
 void draw_control(Control *c, SDL_Renderer *renderer) {
-    if (c != nullptr && (c->is_visible == 1 && is_compatible_with_act_configuration(c))) {
+    if (c != nullptr && (c->is_visible == 1 && is_compatible_with_act_configuration(c)) && !is_hidden_by_group(c)) {
         SDL_FRect *frect = c->get_control_frect();
         SDL_Rect pixels_rect = transform_to_sdl_rect(frect);
         if (c->tx_released == nullptr || c->tx_pressed == nullptr) {
@@ -3951,7 +4137,9 @@ static void init_game_controls() {
     start_preload_images(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
     populate_configuration_controls();
 #ifdef __ANDROID__
-    place_switch_mode_control();
+    place_switch_mode_control(); // also the button of the groups and its drop-down
+#else
+    place_groups_controls();
 #endif
     controls_window_x = window_x;
     controls_window_y = window_y;
@@ -3959,12 +4147,77 @@ static void init_game_controls() {
     Log(LOG_INFO) << "Controls made for the window " << window_x << "x" << window_y;
 }
 
+// 3.0.1: the button of the groups of controls on the left of the gear (same size and row), and the drop-down of the 4
+// boxes below the two, aligned to the right edge of the gear (each box 3 times as wide as the gear, as its images). From
+// the gear as it is placed now, in both orientations; on Android below the band of the camera hole as the gear (only
+// in the orientation of now: the other one is placed again when the screen turns, check_screen_change())
 #ifdef __ANDROID__
+static void move_below_top_hole(SDL_FRect *frect);
+#endif
+
+static void place_groups_controls() {
+    Control *gear = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
+    Control *groups = get_control_by_event(CONFIGURATION_GROUPS, &configuration_controls);
+    if (gear == nullptr || groups == nullptr) {
+        return;
+    }
+    for (int orientation = 0; orientation < 2; orientation++) {
+        const bool portrait = orientation == 0;
+        const SDL_FRect *g = portrait ? &gear->portrait_frect : &gear->landscape_frect;
+        SDL_FRect *b = portrait ? &groups->portrait_frect : &groups->landscape_frect;
+        const float gap_x = portrait ? 1.0f : 0.5f; // % of the width
+        const float gap_y = portrait ? 0.4f : 1.0f; // % of the height
+        b->w = g->w;
+        b->h = g->h;
+        b->x = g->x - b->w - gap_x;
+        b->y = portrait ? SWITCH_MODE_PORTRAIT_Y : SWITCH_MODE_LANDSCAPE_Y;
+#ifdef __ANDROID__
+        if (portrait == screen_is_portrait && window_x > 0 && window_y > 0) {
+            move_below_top_hole(b);
+        }
+#endif
+        const float top = (g->y + g->h > b->y + b->h ? g->y + g->h : b->y + b->h) + gap_y;
+        // In landscape the band of the camera hole runs along the side edges, at every height: the drop-down stays out
+        float right = g->x + g->w;
+        if (!portrait && right > 100 - hole_band_landscape_percentage()) {
+            right = 100 - hole_band_landscape_percentage();
+        }
+        for (int group = 0; group < GROUPS_NUM; group++) {
+            Control *c = get_control_by_event(GROUP_EVENTS[group], &configuration_controls);
+            if (c == nullptr) {
+                continue;
+            }
+            SDL_FRect *f = portrait ? &c->portrait_frect : &c->landscape_frect;
+            f->w = 3 * g->w;
+            f->h = g->h;
+            f->x = right - f->w;
+            f->y = top + group * (f->h + gap_y);
+        }
+    }
+}
+
+#ifdef __ANDROID__
+// A control at the top of the screen goes down below the band of the camera hole only when the hole is just there along
+// the top edge, over the control (point 9 of the todo list)
+static void move_below_top_hole(SDL_FRect *frect) {
+    int hole[4];
+    int corner[4];
+    int hole_top_span[2];
+    get_screen_edges(hole, corner);
+    get_hole_top_span(hole_top_span);
+    const float from_pixels = frect->x * window_x / 100;
+    const float to_pixels = (frect->x + frect->w) * window_x / 100;
+    if (hole_top_span[0] >= 0 && hole_top_span[0] < to_pixels && hole_top_span[1] > from_pixels) {
+        frect->y += 100.0f * hole[1] / window_y;
+    }
+}
+
 // The app draws on the whole screen (point 9 of the todo list): the gear of the configuration stays at the top, out of
 // the area of the game, moved to the left out of the rounded corner when it is nearer to the right edge than the radius
 // (in portrait), and down below the band of the camera hole only when the hole is just there along the top edge. Done
 // when the controls are made and then only when the window or the edges of the screen change (check_screen_change():
-// the band and the corners change side with the rotation, also by 180 degrees)
+// the band and the corners change side with the rotation, also by 180 degrees). Then the button of the groups and its
+// drop-down, from the gear (3.0.1)
 void place_switch_mode_control() {
     Control *c = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
     if (c == nullptr || window_x <= 0 || window_y <= 0) {
@@ -3972,9 +4225,7 @@ void place_switch_mode_control() {
     }
     int hole[4];
     int corner[4];
-    int hole_top_span[2];
     get_screen_edges(hole, corner);
-    get_hole_top_span(hole_top_span);
     SDL_FRect *frect = c->get_control_frect();
     frect->x = screen_is_portrait ? SWITCH_MODE_PORTRAIT_X : SWITCH_MODE_LANDSCAPE_X;
     frect->y = screen_is_portrait ? SWITCH_MODE_PORTRAIT_Y : SWITCH_MODE_LANDSCAPE_Y;
@@ -3983,11 +4234,8 @@ void place_switch_mode_control() {
     if (right_pixels > right_limit) {
         frect->x -= 100.0f * (right_pixels - right_limit) / window_x;
     }
-    const float from_pixels = frect->x * window_x / 100;
-    const float to_pixels = (frect->x + frect->w) * window_x / 100;
-    if (hole_top_span[0] >= 0 && hole_top_span[0] < to_pixels && hole_top_span[1] > from_pixels) {
-        frect->y += 100.0f * hole[1] / window_y;
-    }
+    move_below_top_hole(frect);
+    place_groups_controls();
 }
 #endif
 

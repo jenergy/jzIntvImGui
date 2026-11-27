@@ -1078,6 +1078,14 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                         gui_util_str.backup.app_flags.mobile_show_controls = true;
                     }
                 }
+                // The 4 groups of on-screen controls in every game (3.0.1): the same values as the button next to the
+                // gear during a game; nothing to choose without the on-screen controls
+                ImGui::BeginDisabled(!gui_util_str.backup.app_flags.mobile_show_controls);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_disc, SHOW_DISC_TEXT, start_x, end_x, res);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_actions, SHOW_ACTIONS_TEXT, start_x, end_x, res);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_keypad, SHOW_KEYPAD_TEXT, start_x, end_x, res);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_side_buttons, SHOW_SIDE_BUTTONS_TEXT, start_x, end_x, res);
+                ImGui::EndDisabled();
                 draw_checkbox(&gui_util_str.backup.reset_custom_controls, RESET_CUSTOM_CONTROLS, start_x, end_x, res);
 #ifdef __ANDROID__
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_overlays, "Show overlays on the keypad", start_x, end_x, res);
@@ -1331,6 +1339,10 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.scrollbar_size = app_config_struct.scrollbar_size;
     gui_util_str.backup.app_flags.mobile_show_controls = app_config_struct.mobile_show_controls;
     gui_util_str.backup.app_flags.mobile_show_configuration_controls = app_config_struct.mobile_show_configuration_controls;
+    gui_util_str.backup.app_flags.mobile_show_disc = app_config_struct.mobile_show_disc;
+    gui_util_str.backup.app_flags.mobile_show_actions = app_config_struct.mobile_show_actions;
+    gui_util_str.backup.app_flags.mobile_show_keypad = app_config_struct.mobile_show_keypad;
+    gui_util_str.backup.app_flags.mobile_show_side_buttons = app_config_struct.mobile_show_side_buttons;
     gui_util_str.backup.app_flags.mobile_show_overlays = app_config_struct.mobile_show_overlays;
     gui_util_str.backup.app_flags.jzintv_fullscreen = app_config_struct.jzintv_fullscreen;
     gui_util_str.backup.app_flags.use_external_jzintv = app_config_struct.use_external_jzintv;
@@ -1529,6 +1541,10 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
 
     app_config_struct.mobile_show_controls = gui_util_str.backup.app_flags.mobile_show_controls;
     app_config_struct.mobile_show_configuration_controls = gui_util_str.backup.app_flags.mobile_show_configuration_controls;
+    app_config_struct.mobile_show_disc = gui_util_str.backup.app_flags.mobile_show_disc;
+    app_config_struct.mobile_show_actions = gui_util_str.backup.app_flags.mobile_show_actions;
+    app_config_struct.mobile_show_keypad = gui_util_str.backup.app_flags.mobile_show_keypad;
+    app_config_struct.mobile_show_side_buttons = gui_util_str.backup.app_flags.mobile_show_side_buttons;
     app_config_struct.mobile_show_overlays = gui_util_str.backup.app_flags.mobile_show_overlays;
     app_config_struct.jzintv_fullscreen = gui_util_str.backup.app_flags.jzintv_fullscreen;
     app_config_struct.use_external_jzintv = gui_util_str.backup.app_flags.use_external_jzintv;

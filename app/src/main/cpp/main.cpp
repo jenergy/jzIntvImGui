@@ -228,6 +228,10 @@ static void apply_default_settings() {
     app_conf->consume_mouse_events_only_for_simulate_controls = false;
     app_conf->mobile_show_controls = get_default_mobile_show_controls();
     app_conf->mobile_show_configuration_controls = get_default_mobile_show_configuration_controls();
+    app_conf->mobile_show_disc = true;
+    app_conf->mobile_show_actions = true;
+    app_conf->mobile_show_keypad = true;
+    app_conf->mobile_show_side_buttons = true;
     app_conf->mobile_default_portrait_controls_size = 4;
     app_conf->mobile_default_landscape_controls_size = 2;
     app_conf->jzintv_fullscreen = false;

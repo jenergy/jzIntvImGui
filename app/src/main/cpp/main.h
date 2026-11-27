@@ -50,6 +50,10 @@
 #define HIDE_UNAVAILABLE_GAMES_TEXT "Hide unavailable games"
 #define SHOW_ON_SCREEN_CONTROLS_TEXT "Show on-screen controls"
 #define SHOW_CONFIGURATION_CONTROLS_TEXT "Show configuration controls"
+#define SHOW_DISC_TEXT "Show disc"
+#define SHOW_ACTIONS_TEXT "Show actions"
+#define SHOW_KEYPAD_TEXT "Show keypad"
+#define SHOW_SIDE_BUTTONS_TEXT "Show side buttons"
 #define RESET_CUSTOM_CONTROLS "Reset controls to default"
 #define FULLSCREEN_TEXT "Fullscreen"
 #define USE_EXTERNAL_JZINTV_TEXT "Use external jzIntv"
@@ -131,6 +135,12 @@ struct app_config_struct_t {
     bool jzintv_fullscreen;
     bool mobile_show_controls;
     bool mobile_show_configuration_controls;
+    // The 4 groups of on-screen controls (3.0.1): a group turned off is hidden in every game, whatever the layout says
+    // (it never changes the layouts); a group turned on is shown as the layout says. Not applied in configuration mode.
+    bool mobile_show_disc;
+    bool mobile_show_actions;      // PAUSE, QUIT, RESET, SAVE, LOAD, P1/P2, ECS keyboard, screenshot
+    bool mobile_show_keypad;
+    bool mobile_show_side_buttons;
     bool mobile_use_inverted_controls;
     bool mobile_show_overlays; // the keys of the on-screen keypad show their piece of the overlay of the game (Android)
     bool use_external_jzintv;
