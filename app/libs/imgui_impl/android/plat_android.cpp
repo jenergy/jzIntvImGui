@@ -145,6 +145,14 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.keysym.sym == SDLK_MENU && !event.key.repeat) {
             ImGui::GetIO().AddKeyEvent(ImGuiKey_Menu, event.type == SDL_KEYDOWN);
         }
+        // 3.0.1: a finger lifted leaves nothing under the "mouse". SDL keeps the last point touched as the position of
+        // the mouse, so the item under it stayed hovered after the touch (a tab touched and the finger lifted on another
+        // one: two tabs coloured, the chosen one and the hovered one). The position goes out of the screen right after the
+        // release: with the trickling of the input queue of Dear ImGui (ConfigInputTrickleEventQueue) it is applied in the
+        // frame after the release, so the frame of the release still sees the point (a game chosen at the release)
+        if (event.type == SDL_MOUSEBUTTONUP && event.button.which == SDL_TOUCH_MOUSEID) {
+            ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        }
         if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_AC_BACK || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
             *exit = !check_back_config_window();
             if (event.key.keysym.sym == SDLK_ESCAPE) {
