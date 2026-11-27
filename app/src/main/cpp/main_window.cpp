@@ -20,6 +20,87 @@ extern long loading_millis;
 // Portrait, mobile mode: a finger held still on a game for this time chooses it without starting it (3.0.1)
 #define PORTRAIT_LONG_PRESS_MS 500
 
+// Images in turn (3.0.1, as on the Intellivision Sprint, where they fade in and out by themselves; option
+// images_in_turn): every image of the selected game stays
+// IMAGES_TURN_MS, the last IMAGES_FADE_MS fading out, then the next tab with an image comes in IMAGES_FADE_MS. A new game
+// starts from the screenshot; a tab chosen by hand (touch, mouse, Tab key or controller) stops the turns for that game.
+#define IMAGES_TURN_MS 5000
+#define IMAGES_FADE_MS 300
+static int images_turn_rom = -1;        // the game whose images go round
+static int images_turn_stopped_rom = -1; // the game whose tab was chosen by hand
+static long images_turn_start = 0;      // when the image on display came
+static bool images_turn_fade_in = false; // the image on display came by a turn (it fades in)
+
+static void images_turn_stop() {
+    images_turn_stopped_rom = gui_util_str.rom_index_selected;
+}
+
+// Whether the tab 'tab' of the game has an image: a name, and not a file already found missing (texture -1)
+static bool images_turn_has_image(const rom_config_struct_t *rom, int tab) {
+    const char *name = tab == 0 ? rom->image_file_name : tab == 1 ? rom->box_file_name : rom->overlay_file_name;
+    const uint32_t texture = tab == 0 ? rom->texture_screenshot : tab == 1 ? rom->texture_box : rom->texture_overlay;
+    return name != NULL && name[0] != '\0' && texture != (uint32_t) -1;
+}
+
+// Called before the tab bar of the images, every frame: changes the tab when it is time, returns the alpha of the image
+static float images_turn_update() {
+    const long now = get_act_millis();
+    const int rom_index = gui_util_str.rom_index_selected;
+    if (rom_index != images_turn_rom) {
+        images_turn_rom = rom_index;
+        images_turn_start = now;
+        images_turn_fade_in = false;
+        if (images_turn_stopped_rom != rom_index) {
+            images_turn_stopped_rom = -1;
+        }
+        if (app_config_struct.images_in_turn && images_turn_stopped_rom == -1 && gui_util_str.act_tab_index != 0) {
+            gui_util_str.act_tab_index = 0;
+            gui_util_str.change_tab_index = true;
+        }
+    }
+    if (!app_config_struct.images_in_turn || images_turn_stopped_rom == rom_index || rom_index < 0 ||
+        rom_index >= roms_list_struct.total_roms_num) {
+        images_turn_fade_in = false;
+        return 1.0f;
+    }
+    if (gui_util_str.roms_list_scrollable.is_dragging || gui_util_str.roms_list_scrollable.is_auto_scrolling) {
+        images_turn_start = now; // the list moves: the image waits
+        images_turn_fade_in = false;
+        return 1.0f;
+    }
+    const rom_config_struct_t *rom = &roms_list_struct.list[rom_index];
+    const int current = gui_util_str.act_tab_index;
+    int next = current;
+    for (int k = 1; k < 3; k++) {
+        if (images_turn_has_image(rom, (current + k) % 3)) {
+            next = (current + k) % 3;
+            break;
+        }
+    }
+    const long elapsed = now - images_turn_start;
+    if (next == current) {
+        // No other image: this one stays (no fading)
+        if (elapsed >= IMAGES_TURN_MS) {
+            images_turn_start = now;
+        }
+        return (images_turn_fade_in && elapsed < IMAGES_FADE_MS) ? (float) elapsed / IMAGES_FADE_MS : 1.0f;
+    }
+    if (elapsed >= IMAGES_TURN_MS) {
+        gui_util_str.act_tab_index = next;
+        gui_util_str.change_tab_index = true;
+        images_turn_start = now;
+        images_turn_fade_in = true;
+        return 0.0f;
+    }
+    if (elapsed >= IMAGES_TURN_MS - IMAGES_FADE_MS) {
+        return (float) (IMAGES_TURN_MS - elapsed) / IMAGES_FADE_MS;
+    }
+    if (images_turn_fade_in && elapsed < IMAGES_FADE_MS) {
+        return (float) elapsed / IMAGES_FADE_MS;
+    }
+    return 1.0f;
+}
+
 void request_for_scroll(int mode) {
     gui_util_str.request_for_update_list_view = true;
     if (mode == RELOAD_ROMS_AND_RECOMPILE_MODE) {
@@ -371,6 +452,7 @@ void manage_key_pressed_main(bool any_popup_visible) {
 //                            } else {
                             gui_util_str.act_tab_index = (gui_util_str.act_tab_index + 1) % 3; // Screenshots, Boxes, Overlays
                             gui_util_str.change_tab_index = true;
+                            images_turn_stop(); // chosen by hand: no more turns for this game (3.0.1)
 //                            }
                             break;
                         case PGDOWN_KEY_INDEX:
@@ -1182,20 +1264,34 @@ static void draw_right_up_child() {
         int tab_size_pixel = 0; // no tab bar drawn (window skipped this frame): nothing to subtract (was not set)
         // As the tabs of the Options (3.0.1): the selected one orange, apart as far as the width allows
         static const char *const image_tabs[] = {"Screenshot", "Box", "Overlay"};
+        const float image_alpha = images_turn_update(); // images in turn (3.0.1)
         push_tab_bar_style(image_tabs, 3);
         if (ImGui::BeginTabBar(TAB_ID_STRING, ImGuiTabBarFlags_None)) {
             ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
             tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
-            if (ImGui::BeginTabItem("Screenshot")) {
+            // A tab touched or clicked, also the one already selected, stops the images in turn for this game (3.0.1)
+            const bool screenshot_open = ImGui::BeginTabItem("Screenshot");
+            if (ImGui::IsItemClicked()) {
+                images_turn_stop();
+            }
+            if (screenshot_open) {
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Box")) {
+            const bool box_open = ImGui::BeginTabItem("Box");
+            if (ImGui::IsItemClicked()) {
+                images_turn_stop();
+            }
+            if (box_open) {
                 ImGui::EndTabItem();
             }
 
             // The overlay of the controller (shown on every platform; on Android its pieces also go on the keys)
-            if (ImGui::BeginTabItem("Overlay")) {
+            const bool overlay_open = ImGui::BeginTabItem("Overlay");
+            if (ImGui::IsItemClicked()) {
+                images_turn_stop();
+            }
+            if (overlay_open) {
                 ImGui::EndTabItem();
             }
 
@@ -1209,6 +1305,7 @@ static void draw_right_up_child() {
             if (actual_id != -1 && gui_util_str.act_tab_index != actual_id && !gui_util_str.change_tab_index) {
                 gui_util_str.change_tab_index = true;
                 gui_util_str.act_tab_index = actual_id;
+                images_turn_stop(); // a tab touched or clicked: no more turns for this game (3.0.1)
             }
 
             if (gui_util_str.change_tab_index) {
@@ -1233,7 +1330,8 @@ static void draw_right_up_child() {
                             gui_util_str.roms_list_scrollable.window->Scroll.y,
                             &(gui_util_str.roms_list_scrollable),
                             &(gui_util_str.last_roms_checked_millis),
-                            &(gui_util_str.last_rom_index_checked)
+                            &(gui_util_str.last_rom_index_checked),
+                            image_alpha
         );
     }
     ImGui::End();

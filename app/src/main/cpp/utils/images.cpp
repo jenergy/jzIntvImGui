@@ -160,7 +160,8 @@ void manage_image_window(ImVec2 size,
                          uint32_t mobile_last_landscape_scrollbar_pos,
                          ImguiScrollable *roms_list_scrollable,
                          long *last_millis_checked,
-                         int *last_rom_index_checked) {
+                         int *last_rom_index_checked,
+                         float alpha) {
 
     // The three tabs: 0 = Screenshots, 1 = Boxes, 2 = Overlays (2026-11-15)
     rom_config_struct_t *rom = &roms_list_struct->list[rom_index_selected];
@@ -260,10 +261,15 @@ void manage_image_window(ImVec2 size,
     ImVec2 pos = ImGui::GetCursorPos();
     ImGui::SetCursorPos(ImVec2(pos.x + (float) ((size.x - act_image_width) / 2), pos.y + (float) ((size.y - act_image_height) / 2)));
 
+    // 'alpha' < 1: the images in turn fading out or in (3.0.1)
+    const ImVec4 tint(1.0f, 1.0f, 1.0f, alpha);
+    const ImVec4 no_bg(0.0f, 0.0f, 0.0f, 0.0f);
     if ((game_image_texture != (GLuint) -1)) {
-        ImGui::Image((ImTextureID) (intptr_t) game_image_texture, ImVec2(act_image_width, act_image_height));
+        ImGui::ImageWithBg((ImTextureID) (intptr_t) game_image_texture, ImVec2(act_image_width, act_image_height), ImVec2(0, 0),
+                           ImVec2(1, 1), no_bg, tint);
     } else if (empty_game_image_texture != 0) {
-        ImGui::Image((ImTextureID) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height));
+        ImGui::ImageWithBg((ImTextureID) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height),
+                           ImVec2(0, 0), ImVec2(1, 1), no_bg, tint);
     } else {
         ImGui::Text("Image not available");
     }

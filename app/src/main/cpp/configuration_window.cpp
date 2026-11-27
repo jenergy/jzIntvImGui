@@ -1115,6 +1115,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
             draw_scalar_double(&gui_util_str.backup.app_flags.mobile_portrait_bottom_gap_percentage, "% bottom offset (portrait)", start_x, end_x, res, 0, 15);
         }
         draw_checkbox(&gui_util_str.backup.app_flags.hide_unavailable_roms, HIDE_UNAVAILABLE_GAMES_TEXT, start_x, end_x, res);
+        draw_checkbox(&gui_util_str.backup.app_flags.images_in_turn, IMAGES_IN_TURN_TEXT, start_x, end_x, res);
     } else if (!section.compare(TUTORVISION_OPTIONS_SECTION_NAME)) {
         draw_checkbox(&gui_util_str.backup_game.rom_flags.use_tutorvision_exec, "Use Tutorvision EXEC", start_x, end_x, res);
         draw_checkbox(&gui_util_str.backup_game.rom_flags.use_tutorvision_grom, "Use Tutorvision GROM", start_x, end_x, res);
@@ -1392,6 +1393,7 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.window_width = gui_util_str.act_window_width;
     gui_util_str.backup.app_flags.window_height = gui_util_str.act_window_height;
     gui_util_str.backup.app_flags.hide_unavailable_roms = app_config_struct.hide_unavailable_roms;
+    gui_util_str.backup.app_flags.images_in_turn = app_config_struct.images_in_turn;
     gui_util_str.backup.app_flags.font_size = app_config_struct.font_size;
     gui_util_str.backup.app_flags.style_index = app_config_struct.style_index;
     gui_util_str.backup.app_flags.jzintv_resolution_index = app_config_struct.jzintv_resolution_index;
@@ -1602,6 +1604,8 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
     app_config_struct.mobile_show_controls = gui_util_str.backup.app_flags.mobile_show_controls;
     app_config_struct.mobile_show_configuration_controls = gui_util_str.backup.app_flags.mobile_show_configuration_controls;
     app_config_struct.mobile_show_disc = gui_util_str.backup.app_flags.mobile_show_disc;
+    res |= app_config_struct.images_in_turn != gui_util_str.backup.app_flags.images_in_turn;
+    app_config_struct.images_in_turn = gui_util_str.backup.app_flags.images_in_turn;
     app_config_struct.mobile_show_actions = gui_util_str.backup.app_flags.mobile_show_actions;
     app_config_struct.mobile_show_keypad = gui_util_str.backup.app_flags.mobile_show_keypad;
     app_config_struct.mobile_show_side_buttons = gui_util_str.backup.app_flags.mobile_show_side_buttons;

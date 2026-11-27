@@ -48,6 +48,7 @@
 #define MY_FAVOURITE_BORDER 5
 
 #define HIDE_UNAVAILABLE_GAMES_TEXT "Hide unavailable games"
+#define IMAGES_IN_TURN_TEXT "Show the images in turn"
 #define SHOW_ON_SCREEN_CONTROLS_TEXT "Show on-screen controls"
 #define SHOW_CONFIGURATION_CONTROLS_TEXT "Show configuration controls"
 #define SHOW_DISC_TEXT "Show disc"
@@ -132,6 +133,10 @@ struct app_config_struct_t {
     uint64_t mobile_ecs_portrait_alpha;
     uint64_t mobile_ecs_landscape_alpha;
     bool hide_unavailable_roms;
+    // 3.0.1 (as on the Intellivision Sprint): the
+    // tabs of the images change by themselves every few seconds, with a fade (main_window.cpp); a tab chosen by hand
+    // stops it for that game
+    bool images_in_turn;
     bool window_maximized;
     bool jzintv_fullscreen;
     bool mobile_show_controls;
@@ -548,7 +553,8 @@ extern void manage_image_window(ImVec2 size,
                                 uint32_t last_landscape_scrollbar_pos,
                                 ImguiScrollable *roms_list_scrollable,
                                 long *last_millis_checked,
-                                int *last_rom_index_checked);
+                                int *last_rom_index_checked,
+                                float alpha = 1.0f); // 3.0.1: the images in turn fade in and out
 
 // Gui events
 extern std::vector<GuiEvent *> gui_events;
