@@ -20,6 +20,7 @@ private:
     void force_scroll(float index);
     bool is_position_in_window(float x, float y, bool includeScrollbar);
     bool is_drag_started_in_window();
+    bool press_on_window; // 3.0.1: the finger touched this window (or a child of it), not a window above it
     float start_scroll_position;
     long start_scroll_millis;
     float start_autoscroll_position;
