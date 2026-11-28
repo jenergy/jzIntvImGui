@@ -228,6 +228,28 @@ static bool clickableTextUrl(const char *label, const char *url, ImVec4 vColor, 
     return pressed;
 }
 
+// 3.0.2: a link inside a popup (a line of its text that is an address, main_window.cpp show_popup): drawn and opened as
+// the links of the About tab, cut in pieces as wide as the popup (on the Switch only shown: there is no browser to open)
+bool draw_popup_link(const char *url) {
+    static bool link_old_held = false;
+    static bool link_new_held = false;
+    const ImVec4 col = {0, 120, 20, 140}; // the colour of the links of the About tab
+    const vector<std::string> &parts = get_vector_string(url, (int) ImGui::GetContentRegionAvail().x, true);
+    bool found = false;
+    bool res = false;
+    for (size_t i = 0; i < parts.size(); i++) {
+        res |= clickableTextUrl(parts[i].c_str(), url, col, col, col, &link_old_held, &link_new_held);
+        if (link_new_held) {
+            found = true;
+            link_old_held = true;
+        }
+    }
+    if (!found || res) {
+        link_old_held = false;
+    }
+    return res;
+}
+
 static void add_section_info_thanks(string title, string description, string url, bool border, int index) {
     ImVec4 col = {0, 120, 20, 140};
 
@@ -564,6 +586,19 @@ ImGuiWindow *lastChild = NULL;
     "jzIntvImGui imports it by itself, with the images: when it finds Sprint files it asks once, and the \"" \
     SPRINT_FILES_BUTTON_TEXT "\" button of the General options asks again (only an empty description is filled).\n\n" \
     "By hand: copy the text from the .json and paste it here (Ctrl+V)."
+// 3.0.2: the text of the "?" of the keyboard hack file (General and Game tabs), with a guide on how to write one: a line
+// that is an address becomes a link in the popup (draw_popup_link)
+// (the link near the top: the text of a popup scrolls only with its scrollbar, not with a finger)
+#define KEYBOARD_HACK_FILE_INFO_TEXT "A keyboard hack file tells jzIntv what the keys of the keyboard, and the buttons " \
+    "of a game controller or of a remote, do: the disc, the keypad and the side buttons of the Intellivision " \
+    "controllers, and actions like saving or loading the state, pausing or quitting the game. How to write one (the " \
+    "names of the keys, of the buttons and of the actions of jzIntv):\n" \
+    "https://retropie.org.uk/docs/Mapping-a-Controller-for-Intellivision/\n\n" \
+    "The files are in the folder resources/Configs: \"hackfile_nintendo_switch.cfg\" is made for the Nintendo Switch " \
+    "controllers, \"hackfile_firetv.cfg\" for the remote of the Amazon Fire TV sticks, and there are a few more. To " \
+    "change one, save it with a name of its own: a new version of the program brings its own files with these names.\n\n" \
+    "The file of the General tab is used by every game; a game can have one of its own in its Game tab (untick " \
+    "\"Use global\")."
 #define INFO_BUTTON_TEXT "?"
 
 static bool draw_component(int component_type,
@@ -1059,7 +1094,8 @@ static void draw_jzintv_sections(char **backup_hack_file,
     ostringstream res_path;
     res_path << app_config_struct.resource_folder_absolute_path << "/Configs";
 
-    draw_select_item(*backup_hack_file, original_hack_file, res_path.str().c_str(), "Keyboard hack file", start_x, end_x, true, true, true, false, hack_file_use_global, hack_file_was_global, res);
+    draw_select_item(*backup_hack_file, original_hack_file, res_path.str().c_str(), "Keyboard hack file", start_x, end_x, true, true, true, false, hack_file_use_global, hack_file_was_global, res,
+                     false, NULL, NULL, 0, KEYBOARD_HACK_FILE_INFO_TEXT); // 3.0.2: "?" with a guide
     draw_select_item(*backup_palette_file, original_palette_file, res_path.str().c_str(), "Palette file", start_x, end_x, true, true, true, false, palette_file_use_global, palette_file_was_global, res);
     draw_section(JZINTV_CUSTOM_COMMANDS_SECTION_NAME, blue_col, 1, global_section, res);
     if (!global_section) {

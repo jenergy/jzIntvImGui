@@ -801,7 +801,27 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     ImGui::BeginChild("messagesPopup", ImVec2{0, window_size_vec.y - app_config_struct.buttons_size - 3 * gui_util_str.border.y});
     std::set<std::string>::iterator messages_it = p->messages.begin();
     while (messages_it != p->messages.end()) {
-        ImGui::TextWrapped("%s", (*messages_it).c_str());
+        const std::string &message = *messages_it;
+        if (message.find("http://") == std::string::npos && message.find("https://") == std::string::npos) {
+            ImGui::TextWrapped("%s", message.c_str());
+        } else {
+            // 3.0.2: line by line, and a line that is an address is a link that opens the browser (draw_popup_link,
+            // configuration_window.cpp; e.g. the guide in the "?" of the keyboard hack file)
+            size_t start = 0;
+            while (true) {
+                const size_t end = message.find('\n', start);
+                const std::string line = message.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                if (line.rfind("http://", 0) == 0 || line.rfind("https://", 0) == 0) {
+                    draw_popup_link(line.c_str());
+                } else {
+                    ImGui::TextWrapped("%s", line.c_str());
+                }
+                if (end == std::string::npos) {
+                    break;
+                }
+                start = end + 1;
+            }
+        }
         messages_it++;
     }
     ImGui::EndChild();

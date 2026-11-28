@@ -12,8 +12,8 @@ android {
         // 22 = Android 5.1 (Fire OS 5); 36 = Android 16, required by the Play Store
         minSdk 22
         targetSdk 36
-        versionCode 301
-        versionName '3.0.1'
+        versionCode 302
+        versionName '3.0.2'
 
         externalNativeBuild {
             cmake {

@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.1"
+#define VERSION "3.0.2"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -454,6 +454,7 @@ extern void manage_popup_over_options(); // main_window.cpp (3.0.1)
 extern void push_tab_bar_style(const char *const *labels, int count); // configuration_window.cpp (3.0.1):
                                          // tabs apart (with the labels: only as far as the width allows), selected one orange
 extern void pop_tab_bar_style();
+extern bool draw_popup_link(const char *url); // configuration_window.cpp (3.0.2): a link in the text of a popup
 // The files of the Intellivision Sprint next to the ROMs (utils/sprint_files.cpp, 3.0.1): the games that have them, how
 // many would get something from them, the question, the import (returns the games changed)
 extern int sprint_files_count(int *games_to_change);
