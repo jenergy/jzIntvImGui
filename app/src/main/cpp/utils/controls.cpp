@@ -47,6 +47,12 @@ static const char *const GROUP_IMAGES[GROUPS_NUM] = {"configuration_show_disc", 
                                                       "configuration_show_keypad", "configuration_show_side_buttons"};
 static bool groups_panel_open = false;
 static bool groups_panel_was_paused = false;
+// 3.0.3: all the on-screen controls hidden by the action ONSCREEN_CONTROLS of the map (jzintvimgui_onscreen_action), until
+// the end of the game or the next ONSCREEN_CONTROLS: nothing drawn, no touches (the pause sign stays)
+static bool onscreen_hidden_by_action = false;
+// 3.0.3: a group changed by ONSCREEN_KEYPAD during the game, saved at its end (saving the ini takes long: the game would stop
+// for a moment, while it is played)
+static bool groups_save_pending = false;
 static void release_effective_game_controls();
 static void place_groups_controls();
 int act_configuration_control_index;
@@ -58,8 +64,93 @@ static vector<string> device_default_keys;
 
 static map<string, vector<string>> children_map;
 
+// 3.0.3: the bar of the configuration (the blue cover along the lower edge, with its buttons and the banners of
+// the saving) goes up, below the gear, when it covers the control being configured, and back down when up there it
+// covers it; never while a finger is on one of its buttons (it would move away from under the finger). The shift (% of
+// the height) is added to the y of the controls of the bar, one for each orientation; 0 when the controls are made
+static const char *const CONFIGURATION_BAR_EVENTS[] = {CONFIGURATION_COVER, CONFIGURATION_PREV, CONFIGURATION_NEXT,
+                                                       CONFIGURATION_VISIBLE, CONFIGURATION_DEFAULT,
+                                                       CONFIGURATION_BRIGHTNESS_LESS, CONFIGURATION_BRIGHTNESS_MORE,
+                                                       CONFIGURATION_SAVE_GLOBAL, CONFIGURATION_SAVE_GAME,
+                                                       CONFIGURATION_X_FLIP, CONFIGURATION_DISC_KEY,
+                                                       CONFIGURATION_SAVED_GLOBAL_TOASTER,
+                                                       CONFIGURATION_SAVED_FOR_GAME_TOASTER, CONFIGURATION_SAVING_TOASTER};
+#define CONFIGURATION_BAR_EVENTS_NUM ((int) (sizeof(CONFIGURATION_BAR_EVENTS) / sizeof(CONFIGURATION_BAR_EVENTS[0])))
+static float configuration_bar_shift[2] = {0, 0}; // portrait, landscape
+
+static void shift_configuration_bar(int orientation, float shift) {
+    const float delta = shift - configuration_bar_shift[orientation];
+    if (delta == 0) {
+        return;
+    }
+    for (int i = 0; i < CONFIGURATION_BAR_EVENTS_NUM; i++) {
+        Control *c = get_control_by_event(CONFIGURATION_BAR_EVENTS[i], &configuration_controls);
+        if (c != nullptr) {
+            (orientation == 0 ? c->portrait_frect : c->landscape_frect).y += delta;
+        }
+    }
+    configuration_bar_shift[orientation] = shift;
+}
+
+// Back down in both orientations (going back to the game)
+static void reset_configuration_bar() {
+    shift_configuration_bar(0, 0);
+    shift_configuration_bar(1, 0);
+}
+
+static bool vertical_overlap(const SDL_FRect *a, float y, float h) {
+    return a->y < y + h && a->y + a->h > y;
+}
+
+// Every frame of the configuration mode (update_configuration_mode_controls)
+static void place_configuration_bar() {
+    for (int i = 0; i < CONFIGURATION_BAR_EVENTS_NUM; i++) {
+        Control *c = get_control_by_event(CONFIGURATION_BAR_EVENTS[i], &configuration_controls);
+        if (c != nullptr && c->is_pressed) {
+            return; // a finger on the bar
+        }
+    }
+    Control *cover = get_control_by_event(CONFIGURATION_COVER, &configuration_controls);
+    Control *gear = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
+    if (cover == nullptr || gear == nullptr) {
+        return;
+    }
+    const SDL_FRect *selected = nullptr;
+    if (act_configuration_control_index == -3) {
+        SDL_FRect *ref = *get_act_jzintv_rendering_frect_ref(screen_is_portrait); // the screen of the game
+        selected = ref;
+    } else if (act_configuration_control_index >= 0 &&
+               act_configuration_control_index < (int) effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0].size()) {
+        selected = effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0][act_configuration_control_index]->get_control_frect();
+    }
+    if (selected == nullptr) {
+        return;
+    }
+    const int orientation = screen_is_portrait ? 0 : 1;
+    const SDL_FRect *bar = cover->get_control_frect();
+    const SDL_FRect *g = gear->get_control_frect();
+    const float shift = configuration_bar_shift[orientation];
+    const float bottom_y = bar->y - shift;
+    const float top_shift = g->y + g->h + 1 - bottom_y; // just below the gear
+    if (shift != 0 && top_shift < 0 && fabsf(top_shift - shift) > 0.01f) {
+        // Up there, it follows the gear (moved below the band of the camera hole when the screen turns)
+        shift_configuration_bar(orientation, top_shift);
+        return;
+    }
+    if (top_shift >= 0 || !vertical_overlap(selected, bar->y, bar->h)) {
+        return; // no room up there, or the control is not covered
+    }
+    const float other_shift = shift == 0 ? top_shift : 0;
+    if (vertical_overlap(selected, bottom_y + other_shift, bar->h)) {
+        return; // covered there too (a big control, the screen of the game): it stays
+    }
+    shift_configuration_bar(orientation, other_shift);
+    Log(LOG_INFO) << "Configuration of the on-screen controls: the bar goes " << (other_shift == 0 ? "down" : "up");
+}
+
 static void update_configuration_mode_controls() {
     if (configuration_mode) {
+        place_configuration_bar(); // 3.0.3
 
         // Brightness and eye controls
         Control *brightness_less_control = get_control_by_event(CONFIGURATION_BRIGHTNESS_LESS, &configuration_controls);
@@ -278,13 +369,41 @@ static bool *group_flag(int group) {
     }
 }
 
+// 3.0.3: the choice of a game for a group (Options, Game tab): -1 = as the global option
+static int *group_game_flag(rom_config_struct_t *rom, int group) {
+    if (rom == nullptr) {
+        return nullptr;
+    }
+    switch (group) {
+        case GROUP_DISC:
+            return &rom->show_disc;
+        case GROUP_ACTIONS:
+            return &rom->show_actions;
+        case GROUP_KEYPAD:
+            return &rom->show_keypad;
+        case GROUP_SIDE_BUTTONS:
+            return &rom->show_side_buttons;
+        default:
+            return nullptr;
+    }
+}
+
+// A group is shown in the game being played: the choice of the game if it has one (3.0.3), else the global one
+static bool group_shown(int group) {
+    const int *game = group_game_flag(selected_rom, group);
+    if (game != nullptr && *game != -1) {
+        return *game == 1;
+    }
+    const bool *flag = group_flag(group);
+    return flag == nullptr || *flag;
+}
+
 // The control belongs to a group turned off: not drawn, no touches (never in configuration mode)
 static bool is_hidden_by_group(Control *c) {
     if (configuration_mode) {
         return false;
     }
-    const bool *flag = group_flag(control_group(c->original_event));
-    return flag != nullptr && !*flag;
+    return !group_shown(control_group(c->original_event));
 }
 
 static bool is_groups_control(Control *c) {
@@ -313,7 +432,7 @@ static void destroy_control_textures(Control *c) {
 // The box of a group shows its state: checked (shown) or not. The textures are made again by draw_control()
 static void update_group_control_images(Control *c, int group) {
     string base = GROUP_IMAGES[group];
-    base.append(*group_flag(group) ? "_on" : "_off");
+    base.append(group_shown(group) ? "_on" : "_off");
     const string released = base + ".png";
     if (c->file_name_released.compare(released)) {
         destroy_control_textures(c);
@@ -349,21 +468,49 @@ static void groups_panel_callback(void *val) {
     set_groups_panel(!groups_panel_open);
 }
 
-// A box of the drop-down: the group is shown / hidden in every game, saved at once in [General]
-static void group_box_callback(void *val) {
-    const int group = *((int *) val);
+// A box of the drop-down: the group is shown / hidden in every game, saved at once in [General]. 3.0.3: in this game only
+// when the game has its own choice (Options, Game tab), saved in its section; then the drop-down closes by itself (one
+// touch less: the button, the box, and that's all). save = false: saved at the end of the game (ONSCREEN_KEYPAD)
+static void toggle_group(int group, bool save) {
     bool *flag = group_flag(group);
     if (flag == nullptr) {
         return;
     }
-    *flag = !*flag;
+    int *game = group_game_flag(selected_rom, group);
+    const bool of_the_game = game != nullptr && *game != -1;
+    if (of_the_game) {
+        *game = *game == 1 ? 0 : 1;
+        // Also in the database that is saved (selected_rom is in the list of the roms): found by its crc32, not by
+        // config_index (a game from the command line does not set it)
+        for (int i = 0; i < app_config_struct.num_valid_crc32s && i < (int) roms_configuration.size(); i++) {
+            if (roms_configuration[i].crc32 == selected_rom->crc32) {
+                int *game_db = group_game_flag(&roms_configuration[i], group);
+                if (game_db != nullptr && game_db != game) {
+                    *game_db = *game;
+                }
+                break;
+            }
+        }
+    } else {
+        *flag = !*flag;
+    }
     Control *c = get_control_by_event(GROUP_EVENTS[group], &configuration_controls);
     if (c != nullptr) {
         update_group_control_images(c, group);
     }
     release_effective_game_controls(); // a control that disappears never stays pressed
-    save_config_file();
-    Log(LOG_INFO) << "On-screen controls: group " << GROUP_IMAGES[group] << (*flag ? " shown" : " hidden");
+    if (save) {
+        save_config_file();
+    } else {
+        groups_save_pending = true;
+    }
+    Log(LOG_INFO) << "On-screen controls: group " << GROUP_IMAGES[group] << (group_shown(group) ? " shown" : " hidden")
+                  << (of_the_game ? " (this game)" : " (every game)");
+    set_groups_panel(false);
+}
+
+static void group_box_callback(void *val) {
+    toggle_group(*((int *) val), true);
 }
 
 bool was_paused;
@@ -416,12 +563,13 @@ static bool manage_configuration_mode_change(bool next_mode_is_configuration_mod
                     c->update_textures_alpha();
                 }
             }
+            reset_configuration_bar(); // 3.0.3: the bar of the configuration back at the bottom for the next time
             Control *switch_mode_control = get_control_by_event(CONFIGURATION_SWITCH_MODE, &configuration_controls);
             Control *groups_control = get_control_by_event(CONFIGURATION_GROUPS, &configuration_controls);
             for (int i = 0; i < configuration_controls.size(); i++) {
                 Control *act = configuration_controls[i];
                 if (act == groups_control) {
-                    act->is_visible = 1; // next to the gear again (3.0.1)
+                    act->is_visible = app_config_struct.mobile_show_groups_button ? 1 : 0; // next to the gear again (3.0.1)
                 } else if (act != switch_mode_control) {
                     configuration_controls[i]->is_visible = 0;
                 }
@@ -2858,6 +3006,7 @@ void manage_on_release_controls_queue() {
 };
 
 static void populate_configuration_controls() {
+    configuration_bar_shift[0] = configuration_bar_shift[1] = 0; // 3.0.3: the new controls of the bar are at the bottom
     if (configuration_controls.size() > 0) {
         configuration_controls.clear();
     }
@@ -3059,8 +3208,9 @@ static void populate_configuration_controls() {
     c->file_name_released = "configuration_saving.png";
     c->is_visible = 0;
 
-    // 3.0.1: the button of the groups of controls, next to the gear (shown with it), and its drop-down with a box for each
-    // group (last: drawn above the rest). Placed by place_groups_controls()
+    // 3.0.1: the button of the groups of controls, next to the gear, and its drop-down with a box for each group (last:
+    // drawn above the rest). Placed by place_groups_controls(). 3.0.3: shown with the on-screen controls, also without the
+    // gear ("Show configuration controls" is only the gear now; before, the button came and went with it)
     c = add_new_control(CONFIGURATION_GROUPS, &configuration_controls, false);
     c->config_func = groups_panel_callback;
     c->config_parameter = 0;
@@ -3068,7 +3218,7 @@ static void populate_configuration_controls() {
     c->is_configurable = false;
     c->file_name_pressed = "configuration_groups_pressed.png";
     c->file_name_released = "configuration_groups.png";
-    c->is_visible = app_config_struct.mobile_show_configuration_controls;
+    c->is_visible = app_config_struct.mobile_show_groups_button ? 1 : 0; // 3.0.3: an option
     c->alpha_portrait = 90;
     c->alpha_landscape = 90;
     add_control_on_release(c);
@@ -3099,6 +3249,11 @@ static void populate_pause_control() {
 
 // At emulation start
 void init_effective_and_config_game_controls(int conf_index) {
+    // 3.0.3: nothing left by the previous game (a game closed with the drop-down of the groups open left it "open": the
+    // first Back key of the next game, without on-screen controls, was taken to close it)
+    onscreen_hidden_by_action = false;
+    groups_panel_open = false;
+    groups_panel_was_paused = false;
     if (app_config_struct.mobile_show_controls) {
         finished_controls_init = false;
         window_x = 0;
@@ -3120,6 +3275,10 @@ static void free_overlay(); // overlay of the keypad (below)
 // At emulation end
 void clear_effective_and_config_game_controls() {
     do_pending_save(); // the game was closed right after a save button
+    if (groups_save_pending) { // 3.0.3: a group changed by ONSCREEN_KEYPAD
+        groups_save_pending = false;
+        save_config_file();
+    }
     free_overlay();
     stop_preload_images();
     if (app_config_struct.mobile_show_controls) {
@@ -3291,6 +3450,9 @@ void clear_all_default_game_controls() {
 }
 
 Control *get_control_by_touch_point(float x_perc, float y_perc, SDL_FRect *real_pos) {
+    if (onscreen_hidden_by_action) {
+        return nullptr; // 3.0.3: ONSCREEN_CONTROLS of the map
+    }
     float x = x_perc * (float) 100;
     float y = y_perc * (float) 100;
     for (int i = 0; i < configuration_controls.size(); i++) {
@@ -4169,7 +4331,8 @@ static void place_groups_controls() {
         const float gap_y = portrait ? 0.4f : 1.0f; // % of the height
         b->w = g->w;
         b->h = g->h;
-        b->x = g->x - b->w - gap_x;
+        // 3.0.3: without the gear the button takes its place (at the top right)
+        b->x = app_config_struct.mobile_show_configuration_controls ? g->x - b->w - gap_x : g->x;
         b->y = portrait ? SWITCH_MODE_PORTRAIT_Y : SWITCH_MODE_LANDSCAPE_Y;
 #ifdef __ANDROID__
         if (portrait == screen_is_portrait && window_x > 0 && window_y > 0) {
@@ -4262,14 +4425,18 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
 
         fix_player_selected_visible_status(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]));
         fix_disc_direction_visible_status(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), DISC_KEY, DISC_DIRECTION_KEY);
-        draw_controls(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), renderer, last_screen_is_portrait != screen_is_portrait);
+        if (!onscreen_hidden_by_action) { // 3.0.3: ONSCREEN_CONTROLS of the map
+            draw_controls(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), renderer, last_screen_is_portrait != screen_is_portrait);
+        }
         make_preloaded_textures(&(effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0]), renderer);
-        if (app_config_struct.mobile_show_configuration_controls) {
-            fix_disc_direction_visible_status(&configuration_controls, CONFIGURATION_DISC_KEY, CONFIGURATION_DISC_DIRECTION_KEY);
+        // 3.0.3: always (they were drawn only with "Show configuration controls"): the button of the groups is there also
+        // without the gear, which is visible only with that option (is_visible of CONFIGURATION_SWITCH_MODE)
+        fix_disc_direction_visible_status(&configuration_controls, CONFIGURATION_DISC_KEY, CONFIGURATION_DISC_DIRECTION_KEY);
+        if (!onscreen_hidden_by_action) {
             draw_controls(&configuration_controls, renderer, last_screen_is_portrait != screen_is_portrait);
-            if (configuration_mode) {
-                update_configuration_mode_controls();
-            }
+        }
+        if (configuration_mode) {
+            update_configuration_mode_controls();
         }
         last_screen_is_portrait = screen_is_portrait;
     }
@@ -4287,5 +4454,32 @@ extern "C" void manage_onscreen_controls(SDL_Renderer *renderer) {
                       << " ms, " << preload->textures_made << " textures made in " << ticks_ms(preload->textures_ticks) << " ms in "
                       << preload->textures_frames << " frames";
         preload->logged = true;
+    }
+}
+
+// 3.0.3: the actions of the map (keyboard hack file) for the on-screen controls, from the main loop of jzintv (jzintv.c,
+// intv.do_onscreen, cfg/mapping.c), so that a game controller can do with a button or a COMBO what the fingers do on the
+// screen. Bits: 1 = ONSCREEN_CONTROLS (all the on-screen controls hidden / shown again, until the end of the game, not
+// saved), 2 = ONSCREEN_KEYPAD (as the box of the keypad of the button of the groups: saved), 4 = ONSCREEN_ECS_KEYBOARD (as
+// the ECS keyboard button). Nothing without the on-screen controls or in configuration mode
+extern "C" void jzintvimgui_onscreen_action(uint32_t actions) {
+    if (!app_config_struct.mobile_show_controls || !finished_controls_init || configuration_mode) {
+        Log(LOG_INFO) << "On-screen controls: action " << actions << " of the map ignored ("
+                      << (!app_config_struct.mobile_show_controls ? "no on-screen controls" : configuration_mode ? "configuration mode" : "not ready")
+                      << ")";
+        return;
+    }
+    if (actions & 1) {
+        set_groups_panel(false);
+        release_all_controls(); // a control that disappears never stays pressed
+        onscreen_hidden_by_action = !onscreen_hidden_by_action;
+        Log(LOG_INFO) << "On-screen controls: " << (onscreen_hidden_by_action ? "hidden" : "shown") << " by ONSCREEN_CONTROLS";
+    }
+    if (actions & 2) {
+        toggle_group(GROUP_KEYPAD, false); // saved at the end of the game
+    }
+    if (actions & 4) {
+        toggle_ecs_keyboard_callback(nullptr);
+        Log(LOG_INFO) << "On-screen controls: ECS keyboard " << (act_map != 0 ? "shown" : "hidden") << " by ONSCREEN_ECS_KEYBOARD";
     }
 }

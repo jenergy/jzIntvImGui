@@ -22,9 +22,9 @@ An item is RED when the program DIDN'T find the rom file related to a game confi
 
 An item is YELLOW when the program found a rom file with a not configured CRC32.
 
-The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshot, Box, Overlay). As on the Intellivision Sprint, the images of the selected game go round by themselves every 5 seconds, with a fade (option "Show the images in turn"); a tab chosen by hand stops them for that game.
+The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshot, Box, Overlay). As on the Intellivision Sprint, the images of the selected game go round by themselves every 5 seconds, with a fade (option "Rotate the images every 5 seconds"); a tab chosen by hand stops them for that game.
 
-Many games come with the files of the Intellivision Sprint next to the ROM, with the name of the game: "<name>.json" (name and description), "<name>_snap1.png" (a screenshot), "<name>.png" (the box) and "<name>_big_overlay.png" (the overlay). When jzIntvImGui finds them it asks once whether to import them, and the "Sprint files..." button of the General options asks again: only what is missing is filled (nothing is replaced), the images are copied into the folders of the images, and a game that is not in the database is added to it, with the name of its .json.
+Many games come with the files of the Intellivision Sprint next to the ROM, with the name of the game: "<name>.json" (name and description), "<name>_snap1.png" (a screenshot), "<name>.png" (the box) and "<name>_big_overlay.png" (the overlay). When jzIntvImGui finds something new to import it asks whether to import it, and the "Sprint files..." button of the General options asks again (the "?" next to it explains them): only what is missing is filled (an empty field, or an image whose file is not in its folder; nothing else is replaced), the images are copied into the folders of the images, and a game that is not in the database is added to it, with the name of its .json.
 
 The same view is available on android too when device orientation is landscape
 
@@ -59,10 +59,10 @@ The whole interface can be used with a game controller (on the Nintendo Switch, 
   - D-pad or left stick: move in the list of games
   - A: start the selected game
   - L / R: the previous / the next tab (of the images, and of the Options); on a keyboard Shift+Tab / Tab
-  - Start (+ on the Nintendo Switch): open the Options; B closes them
-  - Right stick: scroll the description
+  - Start (+ on the Nintendo Switch): open the Options; B closes them (on Android, B in the list closes the program, as the Back key does)
+  - Right stick: scroll the description (and the Options)
 
-The Options and the file dialog can be used with the controller too.
+On the Nintendo Switch and on Android the Options, the popups and the file dialog can be used with the controller too: the D-pad moves from item to item, A activates, B cancels.
 During a game, the buttons are the ones of the keyboard hack file of the game (see "Configs" below).
 
 ### Save states
@@ -94,7 +94,17 @@ And if needed, there's a realistic ECS Keyboard too
 
 If Android closes the app while it is in background during a game, the game is saved: at the next start, the app asks if you want to resume it.
 
-Next to the gear of the configuration there is a second button (three dots and lines): it opens a list of four boxes, "Disc", "Actions" (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot), "Keypad" and "Side buttons". A group without its tick is hidden in every game: for example, on a device with buttons of its own, you can keep only the keypad. The game is paused while the list is open (a game that was already paused stays paused), and the back key closes it. The same four boxes are in the General options ("Show disc", "Show actions", "Show keypad", "Show side buttons"). The configuration mode always shows all the controls, so that they can be placed.
+At the top right of the game there is a button (three dots and lines): it opens a list of four boxes, "Disc", "Actions" (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot), "Keypad" and "Side buttons". A group without its tick is hidden in every game: for example, on a device with buttons of its own, you can keep only the keypad. The list closes by itself after a choice; the game is paused while it is open (a game that was already paused stays paused), and the back key closes it. The same four boxes are in the General options ("Show disc", "Show actions", "Show keypad", "Show side buttons"), and in the Game options a game can have its own choice ("Use global", "Yes", "No"): then the boxes of the list change it for that game only. With "Show configuration controls" the gear of the configuration is next to that button; the option "Show the groups button" hides the button (for example with a game controller and the actions below). The configuration mode always shows all the controls, so that they can be placed; its blue bar goes to the top of the screen when it covers the control being changed, and back down when up there it covers it.
+
+With a game controller, the keyboard hack file can show and hide them too, with a button or a COMBO: ONSCREEN_CONTROLS hides or shows all the on-screen controls until the end of the game, ONSCREEN_KEYPAD hides or shows the keypad (as its box in the list), ONSCREEN_ECS_KEYBOARD opens or closes the ECS keyboard. While the ECS keyboard is on the screen jzIntv uses its map 2: to close it with the same button, write it in MAP 2 too. For example:
+```
+ADD_COMBO 4 JS0_BTN_06 JS0_BTN_09
+COMBO4 ONSCREEN_KEYPAD
+ADD_COMBO 5 JS0_BTN_06 JS0_BTN_10
+COMBO5 ONSCREEN_ECS_KEYBOARD
+MAP 2
+COMBO5 ONSCREEN_ECS_KEYBOARD
+```
 
 JzIntvImGui allows to change property of every control (size, position, transparency ecc..), and to save current configuration as default, or to save it only for the actual game
 
@@ -130,7 +140,7 @@ Included in the package there's the "resources" folder, containing all the image
 It is composed by these subfolders:
 
 - #### Configs 
-Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" is made for the Nintendo Switch controllers, "hackfile_firetv.cfg" for the remote of the Amazon Fire TV sticks. The other ones come from the previous versions: "hackfile_android.cfg" and "hackfile_atlantis_android.cfg" for a MOGA joypad on Android, "hackfile_atlantis_nintendo_switch.cfg" for Atlantis on the Nintendo Switch, "hackfile_destkop.cfg" for the Ultimate PC Interface, "hackfile_move_and_shoot_nintendo_switch.cfg" from the first Nintendo Switch version. In the Options, the "?" next to "Keyboard hack file" explains them, with a link to a guide on how to write one: https://retropie.org.uk/docs/Mapping-a-Controller-for-Intellivision/
+Keyboard hack files and palette files to pass as parameters to jzIntv. "hackfile_nintendo_switch.cfg" is made for the Nintendo Switch controllers, "hackfile_firetv.cfg" for the remote of the Amazon Fire TV sticks. "hackfile_intv_controllers_left_desktop.cfg" and "hackfile_intv_controllers_right_desktop.cfg" are for real Intellivision controllers connected to a computer (Windows, Linux) with an adapter, like the Ultimate PC Interface or the Vision-daptor: with the first one the first controller is the left one (for the games played with the left controller), with the second one it is the right one; with both, Esc quits the game. The other ones come from the previous versions: "hackfile_android.cfg" and "hackfile_atlantis_android.cfg" for a MOGA joypad on Android, "hackfile_atlantis_nintendo_switch.cfg" for Atlantis on the Nintendo Switch, "hackfile_destkop.cfg" for the Ultimate PC Interface (the same as "hackfile_intv_controllers_left_desktop.cfg", without Esc), "hackfile_move_and_shoot_nintendo_switch.cfg" from the first Nintendo Switch version. In the Options, the "?" next to "Keyboard hack file" explains them, with a link to a guide on how to write one: https://retropie.org.uk/docs/Mapping-a-Controller-for-Intellivision/
 To change one of these files, save it with a name of its own: a new version of the program brings its own files with these names. On Android the app replaces the ones it changed, keeps your old file next to it as "<name>.bak" and tells you which ones; on Windows, Linux and Nintendo Switch, copying a new package over the old one overwrites them.
 - #### Fonts
 Ttf and otf fonts file you can use in the interface.
@@ -412,7 +422,8 @@ To send it to the console and read the output of the program, open the Homebrew 
 ###### devkitPro and switchbrew for the Nintendo Switch tools https://devkitpro.org/
 ###### Emanuele Zangara for creation of terrific configurations buttons and disc button too emanuele.zangara@yahoo.it
 ###### Zendocon for support, suggestions and tests https://atariage.com/forums/profile/31886-zendocon/
-###### larryvgs for support, suggestions and tests https://atariage.com/forums/profile/79111-larryvgs/
+###### larryvgs for support, suggestions, tests, and the keyboard hack files for real Intellivision controllers https://atariage.com/forums/profile/79111-larryvgs/
+###### intvdave for support, suggestions and tests for version 3
 ###### All the friends of AtariAge for support, feedback and tests for version 3
 
 -------------------
@@ -460,6 +471,24 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Nintendo Switch: the Options scroll with a finger too (before, only with their scrollbar)
 
 ###### 29/11/2026 3.0.2 - Options: a "?" next to "Keyboard hack file" explains the keyboard hack files, with a link to a guide on how to write one
+
+###### 29/11/2026 3.0.3
+- Files of the Intellivision Sprint: an image named by a game but not in its folder (for example with an ini copied into a new folder of the program) is imported again; before, the game showed no images and the import said that it had everything
+- Files of the Intellivision Sprint: the question at the start comes again when there is something new to import (before, it was asked only once)
+- Android (and Fire TV): a game controller, and the remote of a Fire TV stick, move in the Options and in the popups as on the Nintendo Switch; L / R and the right stick work from the start (before, only after the first game); B goes back as the Back key
+- Two keyboard hack files for real Intellivision controllers on a computer, with an adapter: "hackfile_intv_controllers_left_desktop.cfg" (the left controller first) and "hackfile_intv_controllers_right_desktop.cfg" (the right controller first). Thanks larryvgs!
+- Android: the button of the groups of on-screen controls is there also without the gear ("Show configuration controls" is only the gear now), its list closes by itself after a choice, and the new option "Show the groups button" hides it
+- Android: the four groups of on-screen controls can be chosen for a single game too (Game options: "Use global", "Yes", "No")
+- Android: three new actions for the keyboard hack file, for a button or a COMBO of a game controller: ONSCREEN_CONTROLS (all the on-screen controls), ONSCREEN_KEYPAD, ONSCREEN_ECS_KEYBOARD
+- Android: in the configuration of the on-screen controls the blue bar goes to the top of the screen when it covers the control being changed
+- Options: a "?" next to "Sprint files...", "Rotate the images every 5 seconds" (was "Show the images in turn"), "Show on-screen controls" and "Show configuration controls"; shorter texts next to "Sprint files..."
+- "Go to game" at the right edge of the list, away from "Options"
+- Options closed with a button of a game controller or of a remote: the next time they were opened, maybe on another game, the Game tab showed the game of before, and saving wrote its data into the new one
+- Options: Enter (A of a game controller) answers a popup over them, and the arrows choose Yes or No
+- Android: the question "Overwrite / Keep" can no longer be closed with Back (the app stayed on a black screen)
+- "PAUSED" no longer appears for a moment at the start of every game (Android, Nintendo Switch)
+- Files of the Intellivision Sprint: a new line in the name of a .json no longer breaks the ini; on Windows the names of the files are compared without case; importing from the Options no longer loses the changes not yet saved of the Game tab
+- Thanks intvdave for the suggestions and the tests!
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)

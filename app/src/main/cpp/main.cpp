@@ -211,7 +211,7 @@ static void apply_default_settings() {
     app_conf->num_roms_jump = 20;
     app_conf->hide_unavailable_roms = true;
     app_conf->images_in_turn = true;
-    app_conf->sprint_files_asked = false;
+    app_conf->sprint_files_asked = 0;
     app_conf->last_crc32 = 0;
     app_conf->official_ini_hash = 0;
 
@@ -237,6 +237,7 @@ static void apply_default_settings() {
     app_conf->consume_mouse_events_only_for_simulate_controls = false;
     app_conf->mobile_show_controls = get_default_mobile_show_controls();
     app_conf->mobile_show_configuration_controls = get_default_mobile_show_configuration_controls();
+    app_conf->mobile_show_groups_button = true; // 3.0.3
     app_conf->mobile_show_disc = true;
     app_conf->mobile_show_actions = true;
     app_conf->mobile_show_keypad = true;
@@ -409,6 +410,10 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
     memcpy(&act_config->mobile_landscape_rect, &original_config->mobile_landscape_rect, sizeof(SDL_FRect));
     act_config->custom_layout = original_config->custom_layout;
     act_config->show_overlay = original_config->show_overlay;
+    act_config->show_disc = original_config->show_disc;
+    act_config->show_actions = original_config->show_actions;
+    act_config->show_keypad = original_config->show_keypad;
+    act_config->show_side_buttons = original_config->show_side_buttons;
 
     act_config->crc32 = original_config->crc32;
     act_config->double_row = original_config->double_row;
@@ -456,6 +461,10 @@ void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
     clear_sdl_frect(&act_rom_config->mobile_portrait_rect);
     act_rom_config->custom_layout = CUSTOM_LAYOUT_NONE;
     act_rom_config->show_overlay = -1;
+    act_rom_config->show_disc = -1;
+    act_rom_config->show_actions = -1;
+    act_rom_config->show_keypad = -1;
+    act_rom_config->show_side_buttons = -1;
 
     act_rom_config->custom_commands = nullptr;
 }
@@ -1863,11 +1872,19 @@ static int start_gui() {
             draw_main_window();
         } else {
             manage_key_pressed_config();
-            if (gui_util_str.reset_backup_data) {
+            // 3.0.3: the Options closed just now by a button (Back, Start, B, the Menu key: manage_key_pressed_config):
+            // the main window at once, without its keys (the same button would be read again there: Start would open the
+            // Options again). Before, the backup data of the Options were made again here at once and their flag
+            // cleared: the next opening, maybe on another game, showed the data of this one, and "Save & Close" wrote
+            // them into it
+            if (gui_util_str.show_config_window && gui_util_str.reset_backup_data) {
                 reset_backup_data();
                 gui_util_str.reset_backup_data = false;
             }
-            if (app_config_struct.dialog_reference == nullptr) {
+            if (!gui_util_str.show_config_window) {
+                check_for_update_list();
+                draw_main_window();
+            } else if (app_config_struct.dialog_reference == nullptr) {
                 // 3.0.1: a popup made in the Options shows at once, over them (a modal stays above the other windows).
                 // Before the Options as in the main window: drawn after them, its OK button didn't get the touch
                 manage_popup_over_options();

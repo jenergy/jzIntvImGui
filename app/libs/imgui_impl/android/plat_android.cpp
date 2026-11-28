@@ -89,12 +89,24 @@ void render() {
 }
 
 int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
+    // 3.0.3: the game controllers in the GUI too, as on the Switch. Before, only jzintv started them (plat_sdl.c): until
+    // a game had been played, SDL gave the buttons of a controller to the GUI as keys (D-pad = arrows, Start = Menu,
+    // Back = Escape; a TV remote is a controller for SDL), so L/R, the right stick and A did nothing there, and Dear
+    // ImGui never heard of a controller connected later (SDL_CONTROLLERDEVICEADDED)
+    // The accelerometer is not a joystick (as jzintv says in plat_sdl.c, which no longer starts the joysticks itself:
+    // they are started here, and stay for the game). Without this, SDL added it as a joystick: tilting the device moved
+    // the disc, and a game controller connected later became JS2, with no default buttons. Again at every start of the
+    // GUI: SDL_Quit() clears the hints
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER);
     Log(LOG_INFO) << "Creating SDL_Window";
     int maximized_flag = maximized ? SDL_WINDOW_MAXIMIZED : 0;
     window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, desired_w,
                               desired_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | maximized_flag);
     ctx = createCtx(window);
+    // 3.0.3: the navigation of Dear ImGui with a controller, as on the Switch (plat_switch.cpp): the D-pad moves in the
+    // Options and in the popups, A activates, B cancels. No swap of the buttons here: A is the bottom button
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     ImGui_ImplSDL2_InitForOpenGL(window, ctx);
     // Every connected controller moves in the GUI, not only the first one (point 12 of the todo list)
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);
@@ -160,6 +172,19 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
             }
         } else if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_ESCAPE && escape_pressed) {
             escape_pressed = false;
+        } else if (event.type == SDL_CONTROLLERBUTTONDOWN && (event.cbutton.button == SDL_CONTROLLER_BUTTON_B ||
+                                                              event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)) {
+            // 3.0.3: B (and Back / Select, which before 3.0.3 came as the Escape key) of a game controller does what the
+            // Back key of Android does (the Back key of a TV remote is B for SDL): it closes the file dialog or the
+            // Options without saving, or else quits the app. Not while a popup
+            // (a combo box, a question...) or a text field takes it: there it is the "cancel" of Dear ImGui. The state
+            // is the one before this button (Dear ImGui gets it in the next frame), as on the Switch (plat_switch.cpp)
+            int popups_allowed = config->dialog_reference != NULL ? 1 : 0;
+            if (GImGui->OpenPopupStack.Size <= popups_allowed && GImGui->ActiveId == 0) {
+                *exit = !check_back_config_window();
+                Log(LOG_INFO) << (event.cbutton.button == SDL_CONTROLLER_BUTTON_B ? "B" : "Back") << " of a game controller: "
+                              << (*exit ? "quitting" : "Options (or file dialog) closed");
+            }
         }
     }
 }

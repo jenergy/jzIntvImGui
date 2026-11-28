@@ -381,15 +381,19 @@ static void check_interrupted_game() {
     add_question_popup("Resume game", message.str().c_str(), answer_interrupted_game);
 }
 
-// The files of the Intellivision Sprint next to the ROMs (3.0.1, utils/sprint_files.cpp): at the start, once ever (also
-// after "No": then the "Sprint files..." button of the General options), when the list is ready, after the question of
-// the interrupted game and nothing else going on. Not asked while no game has something to import.
+// The files of the Intellivision Sprint next to the ROMs (3.0.1, utils/sprint_files.cpp): at the start, when the list is
+// ready, after the question of the interrupted game and nothing else going on. Not asked while no game has something to
+// import. 3.0.3: asked again only when there is something else to import than at the last answer (a game added with its
+// Sprint files, images that are not in their folders any more...), never twice for the same things, also after "No"
+// (then the "Sprint files..." button of the General options). Before, it was asked once ever.
 static void answer_sprint_files(bool yes) {
-    app_config_struct.sprint_files_asked = true;
     if (yes) {
         sprint_files_import();
         request_for_scroll(RELOAD_ROMS_AND_RECOMPILE_MODE);
     }
+    // What is left to import (after "Yes" nothing, unless a copy failed) is what was answered
+    int games_to_change = 0;
+    sprint_files_count(&games_to_change, &app_config_struct.sprint_files_asked);
     save_config_file();
 }
 
@@ -399,13 +403,13 @@ static void check_sprint_files() {
         return;
     }
     checked = true;
-    if (app_config_struct.sprint_files_asked) {
-        return;
-    }
     int games_to_change = 0;
-    const int games_with_files = sprint_files_count(&games_to_change);
-    Log(LOG_INFO) << "Sprint files: " << games_with_files << " games have them, " << games_to_change << " would change";
-    if (games_to_change > 0) {
+    uint64_t plan = 0;
+    const int games_with_files = sprint_files_count(&games_to_change, &plan);
+    const bool answered = plan == app_config_struct.sprint_files_asked;
+    Log(LOG_INFO) << "Sprint files: " << games_with_files << " games have them, " << games_to_change << " would change"
+                  << (games_to_change > 0 && answered ? " (already answered)" : "");
+    if (games_to_change > 0 && !answered) {
         add_question_popup(SPRINT_FILES_TITLE, sprint_files_question(games_to_change).c_str(), answer_sprint_files);
     }
 }
@@ -560,9 +564,15 @@ static void get_center_rom_index(int *dest_rom_index, float *dest_rom_scroll_off
     Log(LOG_INFO) << "Computed center for size " << app_config_struct.window_width << "x" << app_config_struct.window_height << " ---> " << *dest_rom_index;
 }
 
+// 3.0.1: in portrait a game tapped starts a moment later (draw_left_child): the game and when it was tapped. 3.0.3: here
+// (they were in draw_left_child), so that opening the Options takes it away: the game started at once when they closed
+static int pending_launch_index = -1;
+static long pending_launch_millis = 0;
+
 // "Options" button, or Start / + of a game controller (with gamepad navigation the button, below the list of the
 // games, could be reached only after the last game)
 static void open_config_window() {
+    pending_launch_index = -1;
     // This will be used on exit config window, to scroll in the correct position
     get_center_rom_index(&gui_util_str.par_int, &gui_util_str.par_float);
     gui_util_str.show_config_window = true;
@@ -775,7 +785,20 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     for (const std::string &m: p->messages) {
         text_length += m.size();
     }
-    if (text_length > 200) {
+    bool big = text_length > 200;
+    if (!big) {
+        // 3.0.3: also a shorter text that does not fit in the small popup (a big font on a narrow screen: the text of a
+        // popup scrolls only with its scrollbar). Its lines as Dear ImGui wraps them, against the height left by the
+        // title and the button
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float wrap = window_size_vec.x - 2 * style.WindowPadding.x - style.ScrollbarSize;
+        float text_height = 0;
+        for (const std::string &m: p->messages) {
+            text_height += ImGui::CalcTextSize(m.c_str(), nullptr, false, wrap).y + style.ItemSpacing.y;
+        }
+        big = wrap > 0 && text_height > window_size_vec.y - 3 * ImGui::GetFrameHeightWithSpacing();
+    }
+    if (big) {
         if (act_window_height > act_window_width) {
             // portrait: the lines are short, the text is long
             window_size_vec.x = act_window_width * 0.9f;
@@ -893,6 +916,29 @@ void manage_popup_over_options() {
             popup->on_answer(popup->yes_selected);
         }
         free_popup();
+    }
+}
+
+// 3.0.3: the keys of a popup over the Options, as in the main window (manage_key_pressed_main): Enter or A answers (OK,
+// or the highlighted Yes / No of a question), the arrows or the D-pad choose Yes or No. Before, only a touch, the mouse
+// or the navigation of Dear ImGui (A twice: into the text of the popup, then on its button). Called before the Options are
+// drawn (manage_key_pressed_config), when a key is pressed: the popup closes in this frame
+void keys_of_popup_over_options() {
+    if (popup == nullptr || popup->answered) {
+        return;
+    }
+    const ImGuiKey activate = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
+        ImGui::IsKeyPressed(activate, false)) {
+        if (popup->on_answer != nullptr) {
+            popup->answered = true;
+            popup->on_answer(popup->yes_selected);
+        }
+        free_popup();
+    } else if (popup->on_answer != nullptr &&
+               (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) || ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ||
+                ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))) {
+        popup->yes_selected = !popup->yes_selected;
     }
 }
 
@@ -1080,8 +1126,6 @@ static void draw_left_child() {
         // started in the same frame, so the game chosen was never
         // seen highlighted. Now the tap selects it (highlighted, with its images) and the game starts
         // PORTRAIT_LAUNCH_DELAY_MS later; if the list is scrolled in the meantime, it does not start.
-        static int pending_launch_index = -1;
-        static long pending_launch_millis = 0;
         if (pending_launch_index >= 0) {
             if (gui_util_str.roms_list_scrollable.is_dragging || gui_util_str.roms_list_scrollable.is_auto_scrolling) {
                 pending_launch_index = -1;
@@ -1261,6 +1305,8 @@ static void draw_left_child() {
     //////////  Config window   /////////
     Push_buttons_size(true);
 
+    // 3.0.3: "Go to game" at the right edge, away from "Options" (it was right after it)
+    const float right_edge_x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     if (ImGui::Button("Options")) {
         open_config_window();
     }
@@ -1269,8 +1315,11 @@ static void draw_left_child() {
         float act_scrollbar_pos = gui_util_str.roms_list_scrollable.window->Scroll.y;
         bool res = is_selected_game_visible(act_scrollbar_pos, gui_util_str.rom_index_selected);
         if (!res) {
-            ImGui::SameLine();
-            if (ImGui::Button("Go to game")) {
+            const char *go_to_game = "Go to game";
+            const float go_to_game_w = ImGui::CalcTextSize(go_to_game, NULL, true).x + 2 * ImGui::GetStyle().FramePadding.x;
+            const float options_end_x = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SameLine(right_edge_x - go_to_game_w > options_end_x ? right_edge_x - go_to_game_w : 0.0f);
+            if (ImGui::Button(go_to_game)) {
                 gui_util_str.center_at_rom_index_if_needed = true;
                 request_for_scroll(SIMPLE_SCROLL_MODE);
             }

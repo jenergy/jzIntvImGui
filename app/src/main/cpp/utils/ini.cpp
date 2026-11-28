@@ -193,6 +193,7 @@ static string print_custom_layout(const char *key, void **val) {
 }
 
 // rom_config_struct_t.show_overlay: "mobile_show_overlay = 0/1" only when the game does not follow the global option
+// (3.0.3: also show_disc, show_actions, show_keypad, show_side_buttons)
 static bool condition_show_overlay(void **val) {
     return *(static_cast<int *>(*val)) != -1;
 }
@@ -301,11 +302,12 @@ static ini_option_t ini_options_general[] =
                 {MOBILE_ECS_LANDSCAPE_ALPHA_OPTION,             UINT_64_T,        GENERAL(mobile_ecs_landscape_alpha),             NULL, NULL},
                 {HIDE_UNAVAILABLE_ROMS_OPTION,                  BOOL_T,           GENERAL(hide_unavailable_roms),                  NULL, NULL},
                 {IMAGES_IN_TURN_OPTION,                         BOOL_T,           GENERAL(images_in_turn),                         NULL, NULL},
-                {SPRINT_FILES_ASKED_OPTION,                     BOOL_T,           GENERAL(sprint_files_asked),                     NULL, NULL},
+                {SPRINT_FILES_ASKED_OPTION,                     UINT_64_T,        GENERAL(sprint_files_asked),                     NULL, print_uint64_hex},
                 {WINDOW_MAXIMIZED_OPTION,                       BOOL_T,           GENERAL(window_maximized),                       NULL, NULL},
                 {JZINTV_FULLSCREEN_OPTION,                      BOOL_T,           GENERAL(jzintv_fullscreen),                      NULL, NULL},
                 {MOBILE_SHOW_CONTROLS_OPTION,                   BOOL_T,           GENERAL(mobile_show_controls),                   NULL, NULL},
                 {MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION,     BOOL_T,           GENERAL(mobile_show_configuration_controls),     NULL, NULL},
+                {MOBILE_SHOW_GROUPS_BUTTON_OPTION,              BOOL_T,           GENERAL(mobile_show_groups_button),              NULL, NULL},
                 {MOBILE_SHOW_DISC_OPTION,                       BOOL_T,           GENERAL(mobile_show_disc),                       NULL, NULL},
                 {MOBILE_SHOW_ACTIONS_OPTION,                    BOOL_T,           GENERAL(mobile_show_actions),                    NULL, NULL},
                 {MOBILE_SHOW_KEYPAD_OPTION,                     BOOL_T,           GENERAL(mobile_show_keypad),                     NULL, NULL},
@@ -357,6 +359,10 @@ static ini_option_t ini_options_games[] =
                 {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GAME(custom_commands),                           NULL, print_vector_string_pointer},
                 {MOBILE_CUSTOM_LAYOUT_OPTION,                   INT_64_T,         GAME(custom_layout),                             condition_custom_layout, print_custom_layout},
                 {MOBILE_SHOW_OVERLAY_OPTION,                    INT_64_T,         GAME(show_overlay),                              condition_show_overlay, print_show_overlay},
+                {MOBILE_SHOW_DISC_OPTION,                       INT_64_T,         GAME(show_disc),                                 condition_show_overlay, print_show_overlay},
+                {MOBILE_SHOW_ACTIONS_OPTION,                    INT_64_T,         GAME(show_actions),                              condition_show_overlay, print_show_overlay},
+                {MOBILE_SHOW_KEYPAD_OPTION,                     INT_64_T,         GAME(show_keypad),                               condition_show_overlay, print_show_overlay},
+                {MOBILE_SHOW_SIDE_BUTTONS_OPTION,               INT_64_T,         GAME(show_side_buttons),                         condition_show_overlay, print_show_overlay},
                 {MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION,          SDL_FRECT_T,      GAME(mobile_portrait_rect),                      NULL, NULL},
                 {MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION,         SDL_FRECT_T,      GAME(mobile_landscape_rect),                     NULL, NULL},
                 {GAME_CONTROLS_OPTION,                          VECTOR_POINTER_T, GAME(controls_delta),                            condition_vector_control_pointer, print_vector_control_pointer},
@@ -637,7 +643,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
     } else if (!strcmp(key, IMAGES_IN_TURN_OPTION)) {
         app_conf->images_in_turn = string_to_bool(value);
     } else if (!strcmp(key, SPRINT_FILES_ASKED_OPTION)) {
-        app_conf->sprint_files_asked = string_to_bool(value);
+        // 3.0.3: a number in hexadecimal; the 0 or 1 of 3.0.1 and 3.0.2 (a question answered, but for what?) = 0
+        app_conf->sprint_files_asked = strncasecmp(value, "0x", 2) == 0 ? hex_to_uint32(value) : 0;
     } else if (!strcmp(key, LAST_CRC_32_OPTION)) {
         app_conf->last_crc32 = hex_to_uint32(value);
     } else if (!strcmp(key, OFFICIAL_INI_HASH_OPTION)) {
@@ -688,6 +695,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
         app_conf->mobile_portrait_rect.h = string_to_float(value);
     } else if (!strcmp(key, MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION)) {
         app_conf->mobile_show_configuration_controls = string_to_bool(value);
+    } else if (!strcmp(key, MOBILE_SHOW_GROUPS_BUTTON_OPTION)) {
+        app_conf->mobile_show_groups_button = string_to_bool(value);
     } else if (!strcmp(key, MOBILE_SHOW_DISC_OPTION)) {
         app_conf->mobile_show_disc = string_to_bool(value);
     } else if (!strcmp(key, MOBILE_SHOW_ACTIONS_OPTION)) {
@@ -794,6 +803,14 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         }
     } else if (!strcmp(key, MOBILE_SHOW_OVERLAY_OPTION)) {
         act_rom_config->show_overlay = string_to_bool(value) ? 1 : 0;
+    } else if (!strcmp(key, MOBILE_SHOW_DISC_OPTION)) { // 3.0.3: the groups of on-screen controls of a game
+        act_rom_config->show_disc = string_to_bool(value) ? 1 : 0;
+    } else if (!strcmp(key, MOBILE_SHOW_ACTIONS_OPTION)) {
+        act_rom_config->show_actions = string_to_bool(value) ? 1 : 0;
+    } else if (!strcmp(key, MOBILE_SHOW_KEYPAD_OPTION)) {
+        act_rom_config->show_keypad = string_to_bool(value) ? 1 : 0;
+    } else if (!strcmp(key, MOBILE_SHOW_SIDE_BUTTONS_OPTION)) {
+        act_rom_config->show_side_buttons = string_to_bool(value) ? 1 : 0;
     } else {
         res = false;
     }

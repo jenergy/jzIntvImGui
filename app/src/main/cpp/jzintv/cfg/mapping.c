@@ -89,6 +89,15 @@ cfg_evtact_t  cfg_event_action[] =
     { "NA",         NULL,                   { 0,   0   },   { 0,   0   } },
 
     /* -------------------------------------------------------------------- */
+    /*  jzIntvImGui 3.0.3: the on-screen controls of the app (bits of       */
+    /*  do_onscreen, given to the app by the main loop of jzintv.c): all    */
+    /*  of them, the keypad, the ECS keyboard. Each press shows / hides.   */
+    /* -------------------------------------------------------------------- */
+    { "ONSCREEN_CONTROLS",     W(do_onscreen),  { ~0U, ~0U },   { 0,   1   } },
+    { "ONSCREEN_KEYPAD",       W(do_onscreen),  { ~0U, ~0U },   { 0,   2   } },
+    { "ONSCREEN_ECS_KEYBOARD", W(do_onscreen),  { ~0U, ~0U },   { 0,   4   } },
+
+    /* -------------------------------------------------------------------- */
     /*  A rich set of pause actions, so we can tie them to things such as   */
     /*  a window gaining/losing focus, or getting hidden/unhidden.          */
     /* -------------------------------------------------------------------- */

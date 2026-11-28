@@ -16,7 +16,7 @@
 #define PALETTE_FILE_OPTION "palette_file"
 #define HIDE_UNAVAILABLE_ROMS_OPTION "hide_unavailable_roms"
 #define IMAGES_IN_TURN_OPTION "images_in_turn" // 3.0.1
-#define SPRINT_FILES_ASKED_OPTION "sprint_files_asked" // 3.0.1
+#define SPRINT_FILES_ASKED_OPTION "sprint_files_asked" // 3.0.1 (0/1), 3.0.3 (a number in hexadecimal, main.h)
 #define LAST_CRC_32_OPTION "last_crc32"
 // 3.0.1: the official ini (jzIntvImGui.default.ini) whose images and descriptions already filled the empty fields of the
 // games of this ini (a hash of its bytes): the next time only with another official ini (utils/ini.cpp)
@@ -72,7 +72,9 @@
 #define MOBILE_SHOW_OVERLAYS_OPTION "mobile_show_overlays" // [General]
 #define MOBILE_SHOW_OVERLAY_OPTION "mobile_show_overlay"   // a game
 #define MOBILE_SHOW_CONFIGURATION_CONTROLS_OPTION "mobile_show_configuration_controls"
-// The 4 groups of on-screen controls shown or hidden in every game (3.0.1: the button next to the gear, and the Options)
+#define MOBILE_SHOW_GROUPS_BUTTON_OPTION "mobile_show_groups_button" // 3.0.3
+// The 4 groups of on-screen controls shown or hidden in every game (3.0.1: the button next to the gear, and the Options).
+// 3.0.3: the same keys in the section of a game, only when the game does not follow the global option (0/1)
 #define MOBILE_SHOW_DISC_OPTION "mobile_show_disc"
 #define MOBILE_SHOW_ACTIONS_OPTION "mobile_show_actions"
 #define MOBILE_SHOW_KEYPAD_OPTION "mobile_show_keypad"

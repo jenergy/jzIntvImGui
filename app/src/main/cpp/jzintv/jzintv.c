@@ -84,6 +84,7 @@ int  jzintv_autosave_pending(void) { return autosave_requested; }
 /* configuration mode resumed the game it should pause, and paused it again  */
 /* at its end).                                                              */
 extern void jzintvimgui_pause_changed(int paused);  /* the app              */
+extern void jzintvimgui_onscreen_action(uint32_t actions); /* 3.0.3, the app */
 extern void jzintvimgui_stderr_capture(int on);     /* the app (main.cpp)  */
 void jzintvimgui_request_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_OFF; }
 
@@ -466,6 +467,7 @@ restart:
     pause_key   = false;
     was_paused  = false;
     jzintvimgui_pause_changed(0);       /* jzIntvImGui                      */
+    intv.do_onscreen = 0;               /* jzIntvImGui 3.0.3                */
     curr_time   = get_time();
     disp_time   = curr_time;
     pause_until = curr_time;
@@ -496,6 +498,15 @@ restart:
             intv.do_load = 0;
 			load_dump(0);
 		}
+
+        /* jzIntvImGui 3.0.3: ONSCREEN_* actions of the map (cfg/mapping.c) */
+        /* for the on-screen controls of the app                            */
+        if (intv.do_onscreen)
+        {
+            const uint32_t onscreen = intv.do_onscreen;
+            intv.do_onscreen = 0;
+            jzintvimgui_onscreen_action(onscreen);
+        }
 
         /* jzIntvImGui: the app goes in background / the game is resumed    */
         if (autosave_requested)
@@ -561,9 +572,12 @@ jzp_printf("cpu.now = %-8d  stic.now = %-8d diff = %-8d step = %-8d\n", (int)int
         }
 
         bool paused = pause_key || pause_until > curr_time;
-        /* jzIntvImGui 3.0.1: "PAUSED" on the display exactly while this    */
-        /* 'paused' stops the emulation (gfx.c; never in the screenshots)   */
-        gfx_osd_paused(paused, intv.grom_img);
+        /* jzIntvImGui 3.0.1: "PAUSED" on the display while the game is     */
+        /* paused (gfx.c; never in the screenshots). 3.0.3: only the pause  */
+        /* asked for (pause_key), not the short waits of jzintv (the half   */
+        /* second at the start in full screen, the 2 seconds after a change */
+        /* of the window): "PAUSED" came for a moment at every start        */
+        gfx_osd_paused(pause_key, intv.grom_img);
 
         if (was_paused && !paused)
             speed_resync(&(intv.speed));

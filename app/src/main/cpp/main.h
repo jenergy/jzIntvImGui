@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.2"
+#define VERSION "3.0.3"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -48,11 +48,12 @@
 #define MY_FAVOURITE_BORDER 5
 
 #define HIDE_UNAVAILABLE_GAMES_TEXT "Hide unavailable games"
-#define IMAGES_IN_TURN_TEXT "Show the images in turn"
+#define IMAGES_IN_TURN_TEXT "Rotate the images every 5 seconds" // 3.0.3 (was "Show the images in turn")
 #define SPRINT_FILES_BUTTON_TEXT "Sprint files..."
 #define SPRINT_FILES_TITLE "Intellivision Sprint files"
 #define SHOW_ON_SCREEN_CONTROLS_TEXT "Show on-screen controls"
 #define SHOW_CONFIGURATION_CONTROLS_TEXT "Show configuration controls"
+#define SHOW_GROUPS_BUTTON_TEXT "Show the groups button" // 3.0.3
 #define SHOW_DISC_TEXT "Show disc"
 #define SHOW_ACTIONS_TEXT "Show actions"
 #define SHOW_KEYPAD_TEXT "Show keypad"
@@ -151,13 +152,17 @@ struct app_config_struct_t {
     // tabs of the images change by themselves every few seconds, with a fade (main_window.cpp); a tab chosen by hand
     // stops it for that game
     bool images_in_turn;
-    // 3.0.1: the question about the files of the Intellivision Sprint next to the ROMs was asked (utils/sprint_files.cpp):
-    // asked once; then the "Sprint files..." button of the General options
-    bool sprint_files_asked;
+    // The question about the files of the Intellivision Sprint next to the ROMs (utils/sprint_files.cpp): 3.0.1, asked
+    // once ever (0/1); 3.0.3, what the import would do (sprint_files_count) when it was last answered, 0 = never: asked
+    // again at the start only when there is something else to import. The "Sprint files..." button asks at any time
+    uint64_t sprint_files_asked;
     bool window_maximized;
     bool jzintv_fullscreen;
     bool mobile_show_controls;
     bool mobile_show_configuration_controls;
+    // 3.0.3: the button of the groups of on-screen controls (three dots and lines, at the top right of the game): off for
+    // who uses only a game controller (the groups can be chosen in the Options and with ONSCREEN_KEYPAD/ONSCREEN_CONTROLS)
+    bool mobile_show_groups_button;
     // The 4 groups of on-screen controls (3.0.1): a group turned off is hidden in every game, whatever the layout says
     // (it never changes the layouts); a group turned on is shown as the layout says. Not applied in configuration mode.
     bool mobile_show_disc;
@@ -230,6 +235,13 @@ struct rom_config_struct_t {
     SDL_FRect mobile_landscape_rect;
     int custom_layout; // CUSTOM_LAYOUT_*
     int show_overlay; // -1 = as the global option (mobile_show_overlays), 0 = no, 1 = yes
+    // 3.0.3: the 4 groups of on-screen controls for this game (Options, Game tab): -1 = as the global option
+    // (mobile_show_disc...), 0 = hidden, 1 = shown. The boxes of the button of the groups change the value of the game
+    // when it has one, else the global one
+    int show_disc;
+    int show_actions;
+    int show_keypad;
+    int show_side_buttons;
     vector<Control *> controls_delta[2];
 
     // Technical members
@@ -265,6 +277,7 @@ struct backup_config_struct_t {
     bool font_required = false;
     bool reset_custom_controls = false;
     uint64_t show_overlay_combo = 0; // "Show overlay" of a game: 0 = use global, 1 = yes, 2 = no
+    uint64_t show_group_combo[4] = {0, 0, 0, 0}; // 3.0.3: the 4 groups of a game (disc, actions, keypad, side buttons), as show_overlay_combo
 };
 
 struct gui_util_struct_t {
@@ -451,13 +464,15 @@ extern void resume_game_ended();
 extern void manage_key_pressed_main(bool any_popup_visible);
 extern void draw_main_window();
 extern void manage_popup_over_options(); // main_window.cpp (3.0.1)
+extern void keys_of_popup_over_options(); // main_window.cpp (3.0.3)
 extern void push_tab_bar_style(const char *const *labels, int count); // configuration_window.cpp (3.0.1):
                                          // tabs apart (with the labels: only as far as the width allows), selected one orange
 extern void pop_tab_bar_style();
 extern bool draw_popup_link(const char *url); // configuration_window.cpp (3.0.2): a link in the text of a popup
 // The files of the Intellivision Sprint next to the ROMs (utils/sprint_files.cpp, 3.0.1): the games that have them, how
-// many would get something from them, the question, the import (returns the games changed)
-extern int sprint_files_count(int *games_to_change);
+// many would get something from them (and, 3.0.3, a number for what the import would do), the question, the import
+// (returns the games changed)
+extern int sprint_files_count(int *games_to_change, uint64_t *plan = nullptr);
 extern string sprint_files_question(int games_to_change);
 extern int sprint_files_import();
 extern void check_for_update_list();

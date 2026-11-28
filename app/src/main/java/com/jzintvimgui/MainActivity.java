@@ -613,8 +613,10 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         // 3.0.1: English fixed (it was "A previous configuration were found... or mantain it?", button "Mantain")
+        // 3.0.3: not cancelable: the Back key (or a touch outside) closed it without an answer, and the app waited for
+        // ever on a black screen
         builder.setMessage("A previous configuration was found. Do you want to overwrite it or keep it?").setPositiveButton("Overwrite", dialogClickListener)
-                .setNegativeButton("Keep", dialogClickListener).show();
+                .setNegativeButton("Keep", dialogClickListener).setCancelable(false).show();
     }
 
     private void onOkPermission(boolean askForOverwrite) {

@@ -1,6 +1,8 @@
 #include "main.h"
 #include <ImGuiFileDialog.h> // IGFD_VERSION, for the About tab
 
+extern Popup *popup; // the popup on display (popup.cpp), answered with the keys over the Options (3.0.3)
+
 #define TAB_CONFIGURATION_ID_STRING "##configuration_tabs"
 
 extern void request_for_scroll(int mode);
@@ -354,6 +356,9 @@ static void show_info_and_thanks() {
     add_section_info_thanks("larryvgs", "For his support, suggestions and tests for Windows / Amazon fire sticks ports!", LARRYVGS_URL, false, 4);
     ImGui::TextWrapped("%s\n", "");
 
+    add_section_info_thanks("intvdave", "For support, suggestions and tests for version 3!", "", false, -1); // 3.0.3
+    ImGui::TextWrapped("%s\n", "");
+
     add_section_info_thanks("Emanuele Zangara", "For creation of terrific configurations buttons and disc button too\nemanuele.zangara@yahoo.it", "",false, -1); // no link (was 5, now ImGuiFileDialog's)
     ImGui::TextWrapped("%s\n", "");
 
@@ -461,6 +466,11 @@ void reset_backup_data_for_selected_game() {
 
     // Show overlay: -1 (use global) / 1 / 0 -> combo 0 / 1 / 2
     gui_util_str.backup_game.show_overlay_combo = selected_rom->show_overlay == -1 ? 0 : selected_rom->show_overlay == 1 ? 1 : 2;
+    // 3.0.3: the 4 groups of on-screen controls of the game, the same way
+    const int show_groups[4] = {selected_rom->show_disc, selected_rom->show_actions, selected_rom->show_keypad, selected_rom->show_side_buttons};
+    for (int group = 0; group < 4; group++) {
+        gui_util_str.backup_game.show_group_combo[group] = show_groups[group] == -1 ? 0 : show_groups[group] == 1 ? 1 : 2;
+    }
 
     // Tutorvision
     gui_util_str.backup_game.rom_flags.use_tutorvision_exec = selected_rom->use_tutorvision_exec;
@@ -549,7 +559,9 @@ static void show_game_data() {
     }
 }
 
-#define ALIGNMENT_STRING SHOW_CONFIGURATION_CONTROLS_TEXT
+// The longest label: where the column of the fields begins (3.0.3: the new text of the images in turn, longer than
+// "Show configuration controls", was cut at the left)
+#define ALIGNMENT_STRING IMAGES_IN_TURN_TEXT
 
 bool init_multiline = true;
 #define CHECKBOX_TYPE 0
@@ -575,15 +587,42 @@ ImGuiWindow *lastChild = NULL;
     "- \"<name>_snap1.png\" is a screenshot (folder resources/Images/Screenshots; \"_snap2\" and \"_snap3\" are other ones)\n" \
     "- \"<name>.png\" is the box (folder resources/Images/Boxes)\n" \
     "- \"<name>_big_overlay.png\" is the overlay (folder resources/Images/Overlays)\n\n" \
-    "jzIntvImGui imports them by itself: when it finds them it asks once, and the \"" SPRINT_FILES_BUTTON_TEXT "\" " \
-    "button of the General options asks again. Only what is missing is filled, nothing is replaced: the images are " \
+    "jzIntvImGui imports them by itself: when it finds something new to import it asks, and the \"" SPRINT_FILES_BUTTON_TEXT "\" " \
+    "button of the General options asks again. Only what is missing is filled (an empty field, or an image whose file " \
+    "is not in its folder), nothing else is replaced: the images are " \
     "copied into those folders, and a game that is not in the database is added to it.\n\n" \
     "By hand: copy an image into its folder, then choose it with \"" CHOOSE_ITEM_TEXT "\"."
+// 3.0.3: the texts of the "?" of the "Sprint files..." button, of the images in turn and of the on-screen controls (they
+// were explained only in the README)
+#define SPRINT_FILES_INFO_TEXT "Many games come with the files of the Intellivision Sprint next to their ROM: \"<name>.json\" " \
+    "with the description, and PNG images (screenshots, box, overlay).\n\n" \
+    "jzIntvImGui imports them by itself: when it finds something new to import it asks, and with Yes it copies the " \
+    "images into the folders of the resources and fills what each game is missing: an empty field, or an image whose " \
+    "file is not in its folder (nothing else is replaced). This button " \
+    "asks again at any time."
+#define IMAGES_IN_TURN_INFO_TEXT "The screenshot, the box and the overlay of the selected game come one after another, " \
+    "every 5 seconds, with a fade, as on the Intellivision Sprint. Touching or clicking a tab stops them for that game."
+#define ON_SCREEN_CONTROLS_INFO_TEXT "The controls drawn on the screen during a game, to play with the fingers: the disc, " \
+    "the actions (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot), the keypad and the side buttons.\n\n" \
+    "The button at the top right of the game shows or hides each of these 4 groups (option \"" SHOW_GROUPS_BUTTON_TEXT \
+    "\"). Below, the same choice for every game; in the Game tab, for one game only.\n\n" \
+    "With a game controller the keyboard hack file can do it too, for example with a COMBO: ONSCREEN_CONTROLS shows or " \
+    "hides all the on-screen controls until the end of the game, ONSCREEN_KEYPAD the keypad (as its box of the button " \
+    "at the top right), ONSCREEN_ECS_KEYBOARD the ECS keyboard. While the ECS keyboard is on the screen jzIntv uses its " \
+    "map 2: to close it with the same button, write it in MAP 2 too."
+#define GROUPS_BUTTON_INFO_TEXT "The button with three dots and lines at the top right of the game: it shows or hides " \
+    "the groups of on-screen controls (the 4 boxes below).\n\n" \
+    "Without it there is nothing more on the screen: the groups are chosen here and in the Game tab, and with a game " \
+    "controller also with ONSCREEN_KEYPAD and ONSCREEN_CONTROLS of the keyboard hack file (the \"?\" of \"" \
+    SHOW_ON_SCREEN_CONTROLS_TEXT "\")."
+#define CONFIGURATION_CONTROLS_INFO_TEXT "The gear at the top right of the game: it opens the configuration of the " \
+    "on-screen controls, to move them, resize them or hide them, for every game or only for one.\n\n" \
+    "It needs the on-screen controls: turning it on turns them on too."
 // 3.0.1: the text of the "?" of the description (the description can be copied from the .json of the Sprint files
 // of the game and pasted with Ctrl+V)
 #define DESCRIPTION_INFO_TEXT "The description of a game for the Intellivision Sprint is in the \"<name>.json\" file " \
     "next to its ROM (\"description\", one text per language).\n\n" \
-    "jzIntvImGui imports it by itself, with the images: when it finds Sprint files it asks once, and the \"" \
+    "jzIntvImGui imports it by itself, with the images: when it finds something new to import it asks, and the \"" \
     SPRINT_FILES_BUTTON_TEXT "\" button of the General options asks again (only an empty description is filled).\n\n" \
     "By hand: copy the text from the .json and paste it here (Ctrl+V)."
 // 3.0.2: the text of the "?" of the keyboard hack file (General and Game tabs), with a guide on how to write one: a line
@@ -595,10 +634,22 @@ ImGuiWindow *lastChild = NULL;
     "names of the keys, of the buttons and of the actions of jzIntv):\n" \
     "https://retropie.org.uk/docs/Mapping-a-Controller-for-Intellivision/\n\n" \
     "The files are in the folder resources/Configs: \"hackfile_nintendo_switch.cfg\" is made for the Nintendo Switch " \
-    "controllers, \"hackfile_firetv.cfg\" for the remote of the Amazon Fire TV sticks, and there are a few more. To " \
+    "controllers, \"hackfile_firetv.cfg\" for the remote of the Amazon Fire TV sticks, " \
+    "\"hackfile_intv_controllers_left_desktop.cfg\" and \"hackfile_intv_controllers_right_desktop.cfg\" for real " \
+    "Intellivision controllers connected to a computer with an adapter (the first controller is the left one or the " \
+    "right one), and there are a few more. To " \
     "change one, save it with a name of its own: a new version of the program brings its own files with these names.\n\n" \
     "The file of the General tab is used by every game; a game can have one of its own in its Game tab (untick " \
-    "\"Use global\")."
+    "\"Use global\")." \
+    ON_SCREEN_ACTIONS_HACK_TEXT
+// 3.0.3: the actions of jzIntvImGui for the on-screen controls (only where they are)
+#ifdef __ANDROID__
+#define ON_SCREEN_ACTIONS_HACK_TEXT "\n\nThree more actions of jzIntvImGui for the on-screen controls: " \
+    "ONSCREEN_CONTROLS, ONSCREEN_KEYPAD, ONSCREEN_ECS_KEYBOARD (the \"?\" of \"" SHOW_ON_SCREEN_CONTROLS_TEXT "\" " \
+    "explains them)."
+#else
+#define ON_SCREEN_ACTIONS_HACK_TEXT ""
+#endif
 #define INFO_BUTTON_TEXT "?"
 
 static bool draw_component(int component_type,
@@ -1143,14 +1194,45 @@ static int sprint_files_games = 0;
 static int sprint_files_to_change = 0;
 
 static void answer_sprint_files_from_options(bool yes) {
-    app_config_struct.sprint_files_asked = true;
     if (yes) {
+        // 3.0.3: the fields of the Game tab that the import can fill, as they are in the game before it: after the
+        // import, a field of the tab not changed by hand shows the imported value, a field changed by hand stays as it
+        // is. Before, the whole tab was made again: its changes not yet saved were lost, and its old memory never freed.
+        // The tab has its data only for a game in the database (reset_backup_data): a game that the import adds to it
+        // gets them now
+        const bool has_game = roms_list_struct.total_roms_num > 0;
+        const bool was_in_database = has_game && selected_rom->available_status != ROM_AVAILABLE_STATUS_UNKNOWN;
+        char **rom_fields[4] = {nullptr, nullptr, nullptr, nullptr};
+        char *tab_fields[4] = {nullptr, nullptr, nullptr, nullptr};
+        const size_t tab_sizes[4] = {DESCRIPTION_MAX_LENGTH, FILENAME_MAX, FILENAME_MAX, FILENAME_MAX};
+        string before[4];
+        if (was_in_database) {
+            rom_fields[0] = &selected_rom->description;
+            rom_fields[1] = &selected_rom->image_file_name;
+            rom_fields[2] = &selected_rom->box_file_name;
+            rom_fields[3] = &selected_rom->overlay_file_name;
+            tab_fields[0] = gui_util_str.backup_game.rom_flags.description;
+            tab_fields[1] = gui_util_str.backup_game.rom_flags.image_file_name;
+            tab_fields[2] = gui_util_str.backup_game.rom_flags.box_file_name;
+            tab_fields[3] = gui_util_str.backup_game.rom_flags.overlay_file_name;
+            for (int k = 0; k < 4; k++) {
+                before[k] = *rom_fields[k] != nullptr ? *rom_fields[k] : "";
+            }
+        }
         sprint_files_import();
-        if (roms_list_struct.total_roms_num > 0) {
-            reset_backup_data_for_selected_game(); // the Game tab shows what was imported for its game
+        if (was_in_database) {
+            for (int k = 0; k < 4; k++) {
+                if (tab_fields[k] != nullptr && before[k] == tab_fields[k]) {
+                    snprintf(tab_fields[k], tab_sizes[k] + 1, "%s", *rom_fields[k] != nullptr ? *rom_fields[k] : "");
+                }
+            }
+        } else if (has_game && selected_rom->available_status != ROM_AVAILABLE_STATUS_UNKNOWN) {
+            reset_backup_data_for_selected_game(); // added to the database just now
         }
         request_for_scroll(RELOAD_ROMS_AND_RECOMPILE_MODE);
     }
+    // 3.0.3: what is left to import is what was answered: not asked again at the start (main_window.cpp)
+    sprint_files_count(&sprint_files_to_change, &app_config_struct.sprint_files_asked);
     save_config_file();
     sprint_files_last_frame = -10; // counted again
 }
@@ -1190,12 +1272,17 @@ static void draw_sprint_files_button(int start_x, int end_x, int *pos_y) {
         }
     }
     ImGui::EndDisabled();
+    ImGui::SameLine(); // 3.0.3: a "?" as the other options, right after the button (on a narrow screen the text after
+                       // it may be cut, the "?" not)
+    if (ImGui::Button(INFO_BUTTON_TEXT "##info_sprint_files")) {
+        ADD_POPUP(SPRINT_FILES_TITLE, SPRINT_FILES_INFO_TEXT);
+    }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     if (sprint_files_games == 0) {
-        ImGui::TextDisabled("%s", "No game has the files of the Intellivision Sprint");
+        ImGui::TextDisabled("%s", "No Sprint files found"); // 3.0.3: shorter texts
     } else {
-        ImGui::Text("%d %s", sprint_files_games, sprint_files_games == 1 ? "game has them" : "games have them");
+        ImGui::Text("%d %s", sprint_files_games, sprint_files_games == 1 ? "game with Sprint files" : "games with Sprint files");
     }
     ImGui::EndChild();
     Pop_buttons_size();
@@ -1229,7 +1316,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
             draw_scalar_double(&gui_util_str.backup.app_flags.mobile_portrait_bottom_gap_percentage, "% bottom offset (portrait)", start_x, end_x, res, 0, 15);
         }
         draw_checkbox(&gui_util_str.backup.app_flags.hide_unavailable_roms, HIDE_UNAVAILABLE_GAMES_TEXT, start_x, end_x, res);
-        draw_checkbox(&gui_util_str.backup.app_flags.images_in_turn, IMAGES_IN_TURN_TEXT, start_x, end_x, res);
+        draw_checkbox(&gui_util_str.backup.app_flags.images_in_turn, IMAGES_IN_TURN_TEXT, start_x, end_x, res, IMAGES_IN_TURN_INFO_TEXT);
         draw_sprint_files_button(start_x, end_x, res);
     } else if (!section.compare(TUTORVISION_OPTIONS_SECTION_NAME)) {
         draw_checkbox(&gui_util_str.backup_game.rom_flags.use_tutorvision_exec, "Use Tutorvision EXEC", start_x, end_x, res);
@@ -1241,19 +1328,23 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
     } else if (!section.compare(JZINTV_OPTIONS_SECTION_NAME)) {
         if (general_section) {
             if (app_config_struct.mobile_mode) {
-                if (draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_controls, SHOW_ON_SCREEN_CONTROLS_TEXT, start_x, end_x, res)) {
+                if (draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_controls, SHOW_ON_SCREEN_CONTROLS_TEXT, start_x, end_x, res,
+                                  ON_SCREEN_CONTROLS_INFO_TEXT)) {
                     if (!gui_util_str.backup.app_flags.mobile_show_controls) {
                         gui_util_str.backup.app_flags.mobile_show_configuration_controls = false;
                     }
                 }
-                if (draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_configuration_controls, SHOW_CONFIGURATION_CONTROLS_TEXT, start_x, end_x, res)) {
+                if (draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_configuration_controls, SHOW_CONFIGURATION_CONTROLS_TEXT, start_x, end_x, res,
+                                  CONFIGURATION_CONTROLS_INFO_TEXT)) {
                     if (gui_util_str.backup.app_flags.mobile_show_configuration_controls) {
                         gui_util_str.backup.app_flags.mobile_show_controls = true;
                     }
                 }
                 // The 4 groups of on-screen controls in every game (3.0.1): the same values as the button next to the
-                // gear during a game; nothing to choose without the on-screen controls
+                // gear during a game; nothing to choose without the on-screen controls. 3.0.3: that button can be hidden
                 ImGui::BeginDisabled(!gui_util_str.backup.app_flags.mobile_show_controls);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_groups_button, SHOW_GROUPS_BUTTON_TEXT, start_x, end_x, res,
+                              GROUPS_BUTTON_INFO_TEXT);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_disc, SHOW_DISC_TEXT, start_x, end_x, res);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_actions, SHOW_ACTIONS_TEXT, start_x, end_x, res);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_keypad, SHOW_KEYPAD_TEXT, start_x, end_x, res);
@@ -1331,6 +1422,16 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
 #ifdef __ANDROID__
             draw_combo("Show overlay on the keypad", start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_overlay_combo, -1);
 #endif
+            if (app_config_struct.mobile_mode) {
+                // 3.0.3: the 4 groups of on-screen controls also for one game (as the overlay above); nothing to choose
+                // without the on-screen controls (General tab)
+                ImGui::BeginDisabled(!gui_util_str.backup.app_flags.mobile_show_controls);
+                draw_combo(SHOW_DISC_TEXT, start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_group_combo[0], -1);
+                draw_combo(SHOW_ACTIONS_TEXT, start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_group_combo[1], -1);
+                draw_combo(SHOW_KEYPAD_TEXT, start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_group_combo[2], -1);
+                draw_combo(SHOW_SIDE_BUTTONS_TEXT, start_x, end_x, res, "Use global\0Yes\0No\0", &gui_util_str.backup_game.show_group_combo[3], -1);
+                ImGui::EndDisabled();
+            }
         }
 
     } else if (!section.compare(JZINTV_CUSTOM_COMMANDS_SECTION_NAME)) {
@@ -1517,6 +1618,7 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.scrollbar_size = app_config_struct.scrollbar_size;
     gui_util_str.backup.app_flags.mobile_show_controls = app_config_struct.mobile_show_controls;
     gui_util_str.backup.app_flags.mobile_show_configuration_controls = app_config_struct.mobile_show_configuration_controls;
+    gui_util_str.backup.app_flags.mobile_show_groups_button = app_config_struct.mobile_show_groups_button;
     gui_util_str.backup.app_flags.mobile_show_disc = app_config_struct.mobile_show_disc;
     gui_util_str.backup.app_flags.mobile_show_actions = app_config_struct.mobile_show_actions;
     gui_util_str.backup.app_flags.mobile_show_keypad = app_config_struct.mobile_show_keypad;
@@ -1719,6 +1821,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
 
     app_config_struct.mobile_show_controls = gui_util_str.backup.app_flags.mobile_show_controls;
     app_config_struct.mobile_show_configuration_controls = gui_util_str.backup.app_flags.mobile_show_configuration_controls;
+    app_config_struct.mobile_show_groups_button = gui_util_str.backup.app_flags.mobile_show_groups_button;
     app_config_struct.mobile_show_disc = gui_util_str.backup.app_flags.mobile_show_disc;
     res |= app_config_struct.images_in_turn != gui_util_str.backup.app_flags.images_in_turn;
     app_config_struct.images_in_turn = gui_util_str.backup.app_flags.images_in_turn;
@@ -1940,6 +2043,17 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
             const uint64_t show_overlay = gui_util_str.backup_game.show_overlay_combo;
             selected_rom->show_overlay = show_overlay == 0 ? -1 : show_overlay == 1 ? 1 : 0;
             roms_configuration[config_index].show_overlay = selected_rom->show_overlay;
+
+            // 3.0.3: the 4 groups of on-screen controls of the game (combo 0 / 1 / 2 -> -1 use global / 1 / 0)
+            int *show_groups[4] = {&selected_rom->show_disc, &selected_rom->show_actions, &selected_rom->show_keypad,
+                                   &selected_rom->show_side_buttons};
+            int *show_groups_db[4] = {&roms_configuration[config_index].show_disc, &roms_configuration[config_index].show_actions,
+                                      &roms_configuration[config_index].show_keypad, &roms_configuration[config_index].show_side_buttons};
+            for (int group = 0; group < 4; group++) {
+                const uint64_t combo = gui_util_str.backup_game.show_group_combo[group];
+                *show_groups[group] = combo == 0 ? -1 : combo == 1 ? 1 : 0;
+                *show_groups_db[group] = *show_groups[group];
+            }
         }
     }
 
@@ -1996,6 +2110,11 @@ bool check_back_config_window() {
 bool wait_for_click_to_reopen_keyb = false;
 
 void soft_keyb_management() {
+    // 3.0.3: no text field active, the next one opens the keyboard. A field activated with A of a game controller after
+    // another one had no keyboard (only a touch on the field opened it again)
+    if (!ImGui::GetIO().WantTextInput) {
+        wait_for_click_to_reopen_keyb = false;
+    }
     if (wait_for_click_to_reopen_keyb) {
         if (ImGui::IsMouseClicked(0)) {
             ImGuiContext &g = *GImGui;
@@ -2281,6 +2400,12 @@ void manage_key_pressed_config() {
         last_char = 0;
     }
 
+    // 3.0.3: a popup over the Options (a "?", a question) answered with the keys (main_window.cpp); nothing else then
+    if (popup != nullptr && app_config_struct.dialog_reference == NULL) {
+        keys_of_popup_over_options();
+        return;
+    }
+
 #ifndef __SWITCH__
     // 3.0.1 (with a remote the Options could be opened but never closed):
     // a remote can reach SDL as a game controller (SDL_sysjoystick.c: Menu = Start, Back = Back), Start opens the
@@ -2291,10 +2416,16 @@ void manage_key_pressed_config() {
         const ImGuiKey gamepad_cancel = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
                                                                                      : ImGuiKey_GamepadFaceRight;
         const int popups_allowed = app_config_struct.dialog_reference != NULL ? 1 : 0;
-        bool close_key = ImGui::IsKeyReleased(ImGuiKey_GamepadBack) || ImGui::IsKeyReleased(ImGuiKey_GamepadStart) ||
-                         ImGui::IsKeyReleased(gamepad_cancel);
+        bool close_key = ImGui::IsKeyReleased(ImGuiKey_GamepadStart);
 #ifdef __ANDROID__
         close_key |= ImGui::IsKeyReleased(ImGuiKey_Menu); // the Menu key of a remote seen as a keyboard (plat_android.cpp)
+        // 3.0.3: on Android B is the "cancel" of the navigation with a controller (plat_android.cpp, where B is handled
+        // when pressed): at its release here, a combo box or a text field it had just closed was not open any more, and
+        // the Options would have closed too. Back of a controller too: handled there when pressed (here at its release
+        // it closed the Options after the file dialog it had already closed)
+        (void) gamepad_cancel;
+#else
+        close_key |= ImGui::IsKeyReleased(ImGuiKey_GamepadBack) || ImGui::IsKeyReleased(gamepad_cancel);
 #endif
         if (close_key && GImGui->OpenPopupStack.Size <= popups_allowed) {
             Log(LOG_INFO) << "Options closed by a button of a game controller (or of a remote)";

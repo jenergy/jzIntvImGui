@@ -1,11 +1,14 @@
 #include "main.h"
+#include <algorithm>
+#include <cctype>
 #include <dirent.h>
 #include <fstream>
 #include <unordered_set>
 
 // The files of the Intellivision Sprint next to the ROMs (3.0.1). The description of a game for the Sprint is in the
 // .json file next to its ROM, and its images are next to it too: before, they had to be copied by hand.
-// Now they are imported by themselves, asking once, and a button "Sprint files..." of the General options asks again.
+// Now they are imported by themselves, asking at the start when there is something new to import (3.0.3; before, the
+// question came once ever), and a button "Sprint files..." of the General options asks again.
 //
 // A game for the Sprint comes as files with the name of the ROM ("<name>.bin" or ".rom") in the same folder:
 //   <name>.json            "name" and "description" (an object with one text per language, or a text)
@@ -17,6 +20,8 @@
 // downloaded with its Sprint files) is added to it, with the name of the .json, as "Add to database" does. The images are
 // copied into the folders of the images (the fields of a game hold a file name of those folders); a file with the same
 // name and other content is never overwritten (the copy gets "_sprint" before its extension).
+// An image whose file is not in its folder is missing too (3.0.3): an ini copied into a new folder of the app, without
+// the images it names, showed no images, and the import said that the games already had all their information.
 
 static const char *const SPRINT_SUFFIXES[] = {".json", "_snap1.png", ".png", "_big_overlay.png"};
 #define SPRINT_JSON 0
@@ -30,8 +35,20 @@ struct sprint_game_t {
     bool has[4];      // the files of SPRINT_SUFFIXES
 };
 
+// 3.0.3: a name of a file as it is compared: on Windows without case, as Windows does ("PITFALL.BIN" with "Pitfall.json":
+// the same names there, but before they were not found); elsewhere as it is
+static string name_key(const string &name) {
+#ifdef WIN32
+    string key = name;
+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) { return (char) std::tolower(ch); });
+    return key;
+#else
+    return name;
+#endif
+}
+
 // The names of the files of a folder (one reading of the folder, not one access per file: on Android a folder of an SD
-// card is slow to access file by file)
+// card is slow to access file by file), as name_key() gives them
 static std::unordered_set<string> list_folder(const char *folder) {
     std::unordered_set<string> names;
     DIR *dir = opendir(folder);
@@ -40,7 +57,7 @@ static std::unordered_set<string> list_folder(const char *folder) {
     }
     struct dirent *entry;
     while ((entry = readdir(dir)) != nullptr) {
-        names.insert(entry->d_name);
+        names.insert(name_key(entry->d_name));
     }
     closedir(dir);
     return names;
@@ -64,7 +81,7 @@ static vector<sprint_game_t> find_sprint_games() {
         game.base = remove_file_extension(rom.file_name);
         bool any = false;
         for (int k = 0; k < 4; k++) {
-            game.has[k] = names.count(game.base + SPRINT_SUFFIXES[k]) > 0;
+            game.has[k] = names.count(name_key(game.base + SPRINT_SUFFIXES[k])) > 0;
             any |= game.has[k];
         }
         if (any) {
@@ -279,6 +296,34 @@ static bool blank(const char *s) {
     return s == nullptr || is_memory_blank(s);
 }
 
+// An image of a game is missing when its field is empty or names a file that is not in its folder (3.0.3)
+static bool image_missing(const char *field, const char *sub_folder) {
+    if (blank(field)) {
+        return true;
+    }
+    const string path = string(app_config_struct.resource_folder_absolute_path) + sub_folder + "/" + field;
+    return !exist_file(path.c_str());
+}
+
+// 3.0.3: a text of the .json as it goes into the ini: a name on one line (a new line in it broke the ini at the next start:
+// a "[...]" after it was read as the section of another game), a description without CR and other control characters
+// (its new lines are written as "\n")
+static string clean_text(const string &text, bool one_line) {
+    string out;
+    out.reserve(text.size());
+    for (unsigned char ch : text) {
+        if (ch == '\r' && !one_line) {
+            continue;
+        }
+        if (ch == '\n' && !one_line) {
+            out += '\n';
+        } else {
+            out += (ch < 0x20 || ch == 0x7f) ? ' ' : (char) ch;
+        }
+    }
+    return out;
+}
+
 static int config_index_by_crc(uint32_t crc32) {
     for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
         if (roms_configuration[i].crc32 == crc32) {
@@ -302,23 +347,46 @@ static vector<sprint_change_t> plan_changes(int *games_with_files) {
         string json;
         if (game.has[SPRINT_JSON] && read_file(folder + game.base + SPRINT_SUFFIXES[SPRINT_JSON], &json)) {
             if (conf == nullptr) {
-                c.name = json_text(json, "name");
+                c.name = clean_text(json_text(json, "name"), true);
             }
             if (conf == nullptr || blank(conf->description)) {
-                c.description = cut_utf8(json_text(json, "description"), DESCRIPTION_MAX_LENGTH);
+                c.description = cut_utf8(clean_text(json_text(json, "description"), false), DESCRIPTION_MAX_LENGTH);
             }
         }
         if (c.name.empty()) {
             c.name = game.base;
         }
-        c.snap = game.has[SPRINT_SNAP] && (conf == nullptr || blank(conf->image_file_name));
-        c.box = game.has[SPRINT_BOX] && (conf == nullptr || blank(conf->box_file_name));
-        c.overlay = game.has[SPRINT_OVERLAY] && (conf == nullptr || blank(conf->overlay_file_name));
+        c.snap = game.has[SPRINT_SNAP] && (conf == nullptr || image_missing(conf->image_file_name, "Images/Screenshots"));
+        c.box = game.has[SPRINT_BOX] && (conf == nullptr || image_missing(conf->box_file_name, "Images/Boxes"));
+        c.overlay = game.has[SPRINT_OVERLAY] &&
+                    (conf == nullptr || image_missing(conf->overlay_file_name, "Images/Overlays"));
         if (conf == nullptr || !c.description.empty() || c.snap || c.box || c.overlay) {
             changes.push_back(c);
         }
     }
     return changes;
+}
+
+// What an import would do now, as a number (FNV-1a of every game and of what it would get, in the order of their names):
+// the question at the start comes again only when this number changes (3.0.3, main_window.cpp)
+static uint32_t plan_id(const vector<sprint_change_t> &changes) {
+    vector<string> items;
+    for (const sprint_change_t &c : changes) {
+        string item = c.game.base;
+        item += '\0';
+        item += string(c.config_index < 0 ? "a" : "") + (c.description.empty() ? "" : "d") + (c.snap ? "s" : "") +
+                (c.box ? "b" : "") + (c.overlay ? "o" : "");
+        items.push_back(item);
+    }
+    std::sort(items.begin(), items.end());
+    uint32_t h = 2166136261u;
+    for (const string &item : items) {
+        for (unsigned char ch : item) {
+            h = (h ^ ch) * 16777619u;
+        }
+        h = (h ^ '\n') * 16777619u;
+    }
+    return h;
 }
 
 // Copies a Sprint file into a folder of the images: the name of the copy ("" = not copied). Same name and same content
@@ -359,9 +427,13 @@ static void set_field(char **field, const string &value) {
     *field = strdup(value.c_str());
 }
 
-int sprint_files_count(int *games_to_change) {
+int sprint_files_count(int *games_to_change, uint64_t *plan) {
     int games_with_files = 0;
-    *games_to_change = (int) plan_changes(&games_with_files).size();
+    const vector<sprint_change_t> changes = plan_changes(&games_with_files);
+    *games_to_change = (int) changes.size();
+    if (plan != nullptr) {
+        *plan = plan_id(changes);
+    }
     return games_with_files;
 }
 
@@ -370,8 +442,8 @@ string sprint_files_question(int games_to_change) {
     s << games_to_change << (games_to_change == 1 ? " game has" : " games have")
       << " the files of the Intellivision Sprint next to the ROM, with information that is not in jzIntvImGui: "
          "description, screenshot, box, overlay.\n\n"
-         "Import it? Only what is missing is filled: nothing is replaced. A game that is not in the database is "
-         "added to it, with its name.\n\n"
+         "Import it? Only what is missing is filled (an empty field, or an image whose file is not in its folder): "
+         "nothing else is replaced. A game that is not in the database is added to it, with its name.\n\n"
          "It can be done later with the \"" SPRINT_FILES_BUTTON_TEXT "\" button of the General options.";
     return s.str();
 }
