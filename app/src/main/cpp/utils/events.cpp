@@ -200,6 +200,7 @@ extern "C" bool consume_special_event(int map, SDL_Event *event) {
             // in case Android closes the app meanwhile (utils/resume.cpp)
             Log(LOG_INFO) << "The app goes in background: automatic save requested";
             jzintv_request_autosave();
+            save_pending_groups(); // 3.0.4: a group changed by ONSCREEN_KEYPAD, saved now
             return true;
         case SDL_APP_DIDENTERFOREGROUND:
             // Back in the app, which Android did not close: the automatic save is not needed

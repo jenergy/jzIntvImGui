@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.3"
+#define VERSION "3.0.4"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -602,6 +602,7 @@ extern void submit_gui_event(int event, int param_int, float param_float);
 // Controls
 extern void clear_all_default_game_controls();
 extern void clear_effective_and_config_game_controls();
+extern void save_pending_groups(); // utils/controls.cpp (3.0.4)
 extern void clear_controls(vector<Control *> *container);
 extern void release_all_controls();
 extern Control *get_control_by_touch_point(float x_perc, float y_perc, SDL_FRect *real_pos);

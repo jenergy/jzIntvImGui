@@ -356,9 +356,6 @@ static void show_info_and_thanks() {
     add_section_info_thanks("larryvgs", "For his support, suggestions and tests for Windows / Amazon fire sticks ports!", LARRYVGS_URL, false, 4);
     ImGui::TextWrapped("%s\n", "");
 
-    add_section_info_thanks("intvdave", "For support, suggestions and tests for version 3!", "", false, -1); // 3.0.3
-    ImGui::TextWrapped("%s\n", "");
-
     add_section_info_thanks("Emanuele Zangara", "For creation of terrific configurations buttons and disc button too\nemanuele.zangara@yahoo.it", "",false, -1); // no link (was 5, now ImGuiFileDialog's)
     ImGui::TextWrapped("%s\n", "");
 
@@ -639,6 +636,12 @@ ImGuiWindow *lastChild = NULL;
     "Intellivision controllers connected to a computer with an adapter (the first controller is the left one or the " \
     "right one), and there are a few more. To " \
     "change one, save it with a name of its own: a new version of the program brings its own files with these names.\n\n" \
+    "The game controllers are numbered in the order the system finds them: JS0 in the file is the first one, then " \
+    "JS1, JS2... (on a Fire TV the remote can be one of them, before or after a controller). If a controller does " \
+    "nothing in a game, it may have another number than the one in the file: the ROM \"Event diagnostics\" " \
+    "(event_diag.rom, by the author of jzIntv) shows the name of every key and button that jzIntv sees. For the games " \
+    "with one player, a file can give the same actions to the buttons of JS0, JS1 and JS2: then the order does not " \
+    "matter.\n\n" \
     "The file of the General tab is used by every game; a game can have one of its own in its Game tab (untick " \
     "\"Use global\")." \
     ON_SCREEN_ACTIONS_HACK_TEXT
@@ -1200,7 +1203,9 @@ static void answer_sprint_files_from_options(bool yes) {
         // is. Before, the whole tab was made again: its changes not yet saved were lost, and its old memory never freed.
         // The tab has its data only for a game in the database (reset_backup_data): a game that the import adds to it
         // gets them now
-        const bool has_game = roms_list_struct.total_roms_num > 0;
+        // 3.0.4: only while the Options are open. The Back key of Android, or Escape, closes them also under this
+        // question (check_back_config_window): their data were freed, and a "Yes" then wrote into freed memory
+        const bool has_game = gui_util_str.show_config_window && roms_list_struct.total_roms_num > 0;
         const bool was_in_database = has_game && selected_rom->available_status != ROM_AVAILABLE_STATUS_UNKNOWN;
         char **rom_fields[4] = {nullptr, nullptr, nullptr, nullptr};
         char *tab_fields[4] = {nullptr, nullptr, nullptr, nullptr};

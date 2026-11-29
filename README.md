@@ -287,7 +287,7 @@ If a game cannot start (for example because of a wrong line in a keyboard hack f
 
 -------------------
 #### Amazon Fire TV
-The same apk runs on the Amazon Fire TV sticks (install it with adb, after turning on "ADB debugging" in the Developer options). There is no touch screen, and the remote reaches the program sometimes as a game controller, sometimes as a keyboard: "hackfile_firetv.cfg" (in "resources/Configs") maps both. In the General options choose it as keyboard hack file, and turn off "Show on-screen controls". In the list the Menu button opens the Options, but there the remote cannot move from field to field: Back, or Menu again, closes them without saving. To change the options write these lines in the [General] section of "jzIntvImGui.ini":
+The same apk runs on the Amazon Fire TV sticks (install it with adb, after turning on "ADB debugging" in the Developer options). There is no touch screen, and the remote reaches the program sometimes as a game controller, sometimes as a keyboard: "hackfile_firetv.cfg" (in "resources/Configs") maps both. In the list the Menu button of the remote opens the Options, and the remote moves in them: the D-pad from field to field, the center button to choose; Back, or Menu again, closes them without saving. In the General options choose "hackfile_firetv.cfg" as keyboard hack file, and turn off "Show on-screen controls". The same can be done by writing these lines in the [General] section of "jzIntvImGui.ini":
 
      keyboard_hack_file = hackfile_firetv.cfg
      mobile_show_controls = 0
@@ -311,6 +311,7 @@ Menu + Play/Pause      --> Pause
 
 In the list of games, the D-pad moves, OK starts the game and Back closes the program.
 A game can have a map of its own: choose it in the Options of the game, or write "keyboard_hack_file = <file name>" in the section of the game in "jzIntvImGui.ini".
+If the remote or a game controller does nothing in a game, it may have another number (JS0, JS1, JS2...) than the one in the map: the "?" next to "Keyboard hack file" in the Options explains how to see it.
 On a Fire TV stick the sound can come late. Smaller audio buffers help: in the General options write "-B1024" and "-C2" in two parameters, starting from the last ones (10 and 9), since the games use the first ones (a parameter of a game replaces the global parameter with the same number).
 
 -------------------
@@ -423,7 +424,6 @@ To send it to the console and read the output of the program, open the Homebrew 
 ###### Emanuele Zangara for creation of terrific configurations buttons and disc button too emanuele.zangara@yahoo.it
 ###### Zendocon for support, suggestions and tests https://atariage.com/forums/profile/31886-zendocon/
 ###### larryvgs for support, suggestions, tests, and the keyboard hack files for real Intellivision controllers https://atariage.com/forums/profile/79111-larryvgs/
-###### intvdave for support, suggestions and tests for version 3
 ###### All the friends of AtariAge for support, feedback and tests for version 3
 
 -------------------
@@ -488,7 +488,16 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Android: the question "Overwrite / Keep" can no longer be closed with Back (the app stayed on a black screen)
 - "PAUSED" no longer appears for a moment at the start of every game (Android, Nintendo Switch)
 - Files of the Intellivision Sprint: a new line in the name of a .json no longer breaks the ini; on Windows the names of the files are compared without case; importing from the Options no longer loses the changes not yet saved of the Game tab
-- Thanks intvdave for the suggestions and the tests!
+
+###### 30/11/2026 3.0.4
+- Android and Nintendo Switch: holding the left button of the four (X; Y on the Nintendo Switch) no longer opens the list of the windows of Dear ImGui, of no use here
+- Android 7.1 and older (for example the first Fire TV Stick 4K): the app has its own icon (before, the generic green icon of Android)
+- Options: the "?" next to "Keyboard hack file" explains the numbers of the game controllers (JS0, JS1, JS2...) and how to see them
+- README: the Amazon Fire TV section is up to date (since 3.0.3 the remote moves in the Options)
+- Options: up and down (of a game controller, of a remote or of the keyboard) scroll the text of a popup over them, like a long "?"; since 3.0.3, with only a game controller or a remote the rest of the text could not be read
+- Options: no more risk of a crash when they were closed (Back, B) right after being opened, or when the question of "Sprint files..." was answered after they had been closed with Back or Escape
+- Android: a group of on-screen controls changed by ONSCREEN_KEYPAD is saved also when the app goes in background (before, only at the end of the game: lost if Android closed the app)
+- Android: ONSCREEN_CONTROLS while a finger is on the groups button or on the gear no longer opens their list or the configuration on hidden controls
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)

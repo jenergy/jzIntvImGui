@@ -578,6 +578,13 @@ static void open_config_window() {
     gui_util_str.show_config_window = true;
     gui_util_str.show_demo_window = false;
     gui_util_str.flip_demo_window = false;
+    // 3.0.4: the backup data of the Options made at once. Before, only in the main loop of the next frame, after the
+    // events of that frame: closed there by Back or B (plat_android.cpp, plat_switch.cpp), the Options compared and
+    // freed the backup data of their previous closing a second time (free_backup_data does not clear the pointers)
+    if (gui_util_str.reset_backup_data) {
+        reset_backup_data();
+        gui_util_str.reset_backup_data = false;
+    }
 }
 
 static void force_scroll(int rom_index, float scrollOffset) {
@@ -769,6 +776,10 @@ static void check_for_clean_status() {
     }
 }
 
+// 3.0.4: the window of the text of the popup drawn last, and its popup: keys_of_popup_over_options() scrolls it
+static Popup *popup_of_text_window = nullptr;
+static ImGuiWindow *popup_text_window = nullptr;
+
 static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
     bool res = false;
 
@@ -822,6 +833,8 @@ static bool show_popup(Popup *p, int act_window_width, int act_window_height) {
 
     // Messages
     ImGui::BeginChild("messagesPopup", ImVec2{0, window_size_vec.y - app_config_struct.buttons_size - 3 * gui_util_str.border.y});
+    popup_of_text_window = p;
+    popup_text_window = ImGui::GetCurrentWindow();
     std::set<std::string>::iterator messages_it = p->messages.begin();
     while (messages_it != p->messages.end()) {
         const std::string &message = *messages_it;
@@ -939,6 +952,19 @@ void keys_of_popup_over_options() {
                (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) || ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ||
                 ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))) {
         popup->yes_selected = !popup->yes_selected;
+    } else if (popup_of_text_window == popup && popup_text_window != nullptr) {
+        // 3.0.4: up and down (arrows, D-pad, left stick, also held) scroll a text longer than the popup. Since 3.0.3 A
+        // answers at once, so the navigation of Dear ImGui never went into the text: with only a game controller or a
+        // remote (Nintendo Switch on the TV, Fire TV) the rest of a long "?" could not be read
+        const int dir = (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown) ||
+                         ImGui::IsKeyPressed(ImGuiKey_GamepadLStickDown)) ? 1 :
+                        (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) ||
+                         ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp)) ? -1 : 0;
+        if (dir != 0) {
+            const float step = 3 * ImGui::GetTextLineHeightWithSpacing();
+            ImGui::SetScrollY(popup_text_window, ImClamp(popup_text_window->Scroll.y + dir * step, 0.0f,
+                                                         popup_text_window->ScrollMax.y));
+        }
     }
 }
 

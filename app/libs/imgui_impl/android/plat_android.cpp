@@ -107,6 +107,9 @@ int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
     // 3.0.3: the navigation of Dear ImGui with a controller, as on the Switch (plat_switch.cpp): the D-pad moves in the
     // Options and in the popups, A activates, B cancels. No swap of the buttons here: A is the bottom button
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    // 3.0.4: holding the left button of the four (X of a game controller) no longer opens the list of the windows of
+    // Dear ImGui (its Ctrl+Tab), of no use here
+    GImGui->ConfigNavWindowingWithGamepad = false;
     ImGui_ImplSDL2_InitForOpenGL(window, ctx);
     // Every connected controller moves in the GUI, not only the first one (point 12 of the todo list)
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);

@@ -90,6 +90,9 @@ int setup_window(int desired_w, int desired_h, bool maximized, char *title) {
     // cancels, as in the Switch system menus.
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.ConfigNavSwapGamepadButtons = true;
+    // 3.0.4: holding the left button of the four (Y) no longer opens the list of the windows of Dear ImGui (its
+    // Ctrl+Tab), of no use here
+    GImGui->ConfigNavWindowingWithGamepad = false;
     ImGui_ImplSDL2_InitForOpenGL(window, ctx);
     // Every connected controller moves in the GUI, not only the first one (point 12 of the todo list)
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);

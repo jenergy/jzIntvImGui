@@ -3272,6 +3272,15 @@ void init_effective_and_config_game_controls(int conf_index) {
 
 static void free_overlay(); // overlay of the keypad (below)
 
+// 3.0.4: the app goes in background (utils/events.cpp): a group changed by ONSCREEN_KEYPAD is saved now, in case
+// Android closes the app meanwhile (before, only at the end of the game: lost when the game was resumed after a close)
+void save_pending_groups() {
+    if (groups_save_pending) {
+        groups_save_pending = false;
+        save_config_file();
+    }
+}
+
 // At emulation end
 void clear_effective_and_config_game_controls() {
     do_pending_save(); // the game was closed right after a save button
@@ -4473,6 +4482,13 @@ extern "C" void jzintvimgui_onscreen_action(uint32_t actions) {
         set_groups_panel(false);
         release_all_controls(); // a control that disappears never stays pressed
         onscreen_hidden_by_action = !onscreen_hidden_by_action;
+        if (onscreen_hidden_by_action && !on_release_controls_queue.empty()) {
+            // 3.0.4: a finger on the groups button or on the gear when the controls are hidden: their action, which
+            // comes when the finger is lifted, is dropped (before, it opened the list of the groups, pausing the game,
+            // or the configuration mode, on controls that were not drawn)
+            on_release_controls_queue.clear();
+            enable_disable_pressable(true);
+        }
         Log(LOG_INFO) << "On-screen controls: " << (onscreen_hidden_by_action ? "hidden" : "shown") << " by ONSCREEN_CONTROLS";
     }
     if (actions & 2) {
