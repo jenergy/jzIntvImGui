@@ -80,7 +80,12 @@ void ImguiScrollable::stop_scroll() {
 void ImguiScrollable::start_autoscroll() {
     if (is_dragging) {
         // Start autoScroll
-        diff_position = mouseY - start_autoscroll_position;
+        // 3.0.4: from the last point of the drag when the mouse is not on the screen. Since 3.0.1, on Android it goes
+        // out of the screen (-FLT_MAX) in the frame after a finger is lifted (plat_android.cpp), and an inertia that
+        // starts in that frame (the Options, with the finger lifted on one of their inner windows) took it for the
+        // end of the swipe: an overflow, and on ARM the Options jumped to the bottom
+        const float release_y = ImGui::IsMousePosValid() ? mouseY : end_scroll_position;
+        diff_position = release_y - start_autoscroll_position;
         if (can_auto_scroll) {
             is_auto_scrolling = true;
             initial_autoscroll_velocity =

@@ -488,7 +488,8 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                         .setTitle("jzIntvImGui updated")
                         .setMessage("The new version of the app replaced these files of jzIntvImGui/resources/Configs:\n"
                                 + names + "\n\nIf you had changed one of them, your file is next to it, with \".bak\" at "
-                                + "the end of its name. To keep a map of your own, give it a name of its own: the app "
+                                + "the end of its name (\".bak2\", \".bak3\"... if there was one already). To keep a map "
+                                + "of your own, give it a name of its own: the app "
                                 + "never replaces it.")
                         .setCancelable(false)
                         .setPositiveButton("OK", new DialogInterface.OnClickListener() {
@@ -531,9 +532,19 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
                 return 0;
             }
             if (destination.exists()) {
+                final boolean config = path.startsWith("resources/Configs/");
                 File backup = new File(destination.getPath() + ".bak");
-                backup.delete();
-                if (destination.renameTo(backup) && path.startsWith("resources/Configs/")) {
+                if (config) {
+                    // 3.0.4: a map or a palette never loses an older backup: the first free name among .bak, .bak2,
+                    // .bak3... Before, the next update that changed the same file deleted its .bak, which could be
+                    // the file changed by hand
+                    for (int n = 2; backup.exists(); n++) {
+                        backup = new File(destination.getPath() + ".bak" + n);
+                    }
+                } else {
+                    backup.delete();
+                }
+                if (destination.renameTo(backup) && config) {
                     replacedConfigs.add(destination.getName()); // told to the user before the start (3.0.1)
                 }
             } else {

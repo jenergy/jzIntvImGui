@@ -378,6 +378,9 @@ int jzintv_entry_point(int argc, char *argv[])
 	optind=0;
 #endif
 reload:
+    /* jzIntvImGui 3.0.4: no "PAUSED" kept from a game ended while paused:  */
+    /* gfx_init draws a first frame inside cfg_init, before the main loop.  */
+    gfx_osd_paused(false, NULL);
     /* jzIntvImGui: a configuration error goes back to the GUI (was exit). */
     /* 3.0.1: what is written on stderr meanwhile is also kept by the app,  */
     /* for its popup (the reason of the error; main.cpp).                   */

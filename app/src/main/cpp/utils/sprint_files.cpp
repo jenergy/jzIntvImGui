@@ -353,7 +353,7 @@ static vector<sprint_change_t> plan_changes(int *games_with_files) {
                 c.description = cut_utf8(clean_text(json_text(json, "description"), false), DESCRIPTION_MAX_LENGTH);
             }
         }
-        if (c.name.empty()) {
+        if (blank(c.name.c_str())) { // 3.0.4: also a name of only spaces or tabs (before, only an empty one)
             c.name = game.base;
         }
         c.snap = game.has[SPRINT_SNAP] && (conf == nullptr || image_missing(conf->image_file_name, "Images/Screenshots"));

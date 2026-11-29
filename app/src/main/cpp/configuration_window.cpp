@@ -1243,7 +1243,10 @@ static void answer_sprint_files_from_options(bool yes) {
 }
 
 static void draw_sprint_files_button(int start_x, int end_x, int *pos_y) {
-    if (ImGui::GetFrameCount() - sprint_files_last_frame > 1) {
+    // 3.0.4: also when the count of the frames is lower than the last one (Dear ImGui starts again after every game,
+    // with the count from 0: the first Options after a game showed the counts of before it)
+    const int frames_since = ImGui::GetFrameCount() - sprint_files_last_frame;
+    if (frames_since > 1 || frames_since < 0) {
         sprint_files_games = sprint_files_count(&sprint_files_to_change);
     }
     sprint_files_last_frame = ImGui::GetFrameCount();
@@ -1916,7 +1919,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
                                                  false,
                                                  false);
 
-            if (is_memory_empty(selected_rom->game_name)) {
+            if (is_memory_blank(selected_rom->game_name)) { // 3.0.4: also only spaces (saved as an empty name)
                 free(selected_rom->game_name);
                 selected_rom->game_name = strdup(selected_rom->file_name);
             }
@@ -2096,6 +2099,7 @@ static void on_configuration_window_close(bool save, bool *refresh_for_text) {
     ImGuiStyle &style = ImGui::GetStyle();
     style.ScrollbarSize = app_config_struct.scrollbar_size;
     gui_util_str.reset_backup_data = true;
+    sprint_files_last_frame = -10; // 3.0.4: the Sprint files counted again at the next opening
 }
 
 #include <ImGuiFileDialog.h>
@@ -2342,7 +2346,12 @@ void show_configuration_window(bool *refresh_for_text) {
     ImGuiContext &g = *GImGui;
     static ImGuiID nav_id_at_up = 0;
     static int frames_since_up = -1;
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp)) {
+    // 3.0.4: not while a popup is over the Options: there up and down scroll the text of the popup
+    // (keys_of_popup_over_options), and the Options under it went back to the top
+    const bool popup_over_options = popup != nullptr;
+    if (popup_over_options) {
+        frames_since_up = -1;
+    } else if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp)) {
         nav_id_at_up = g.NavId;
         frames_since_up = 0;
     } else if (frames_since_up >= 0 && ++frames_since_up >= 2) {
@@ -2353,7 +2362,7 @@ void show_configuration_window(bool *refresh_for_text) {
     }
     float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue -
                   ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
-    if (stick != 0.0f) {
+    if (stick != 0.0f && !popup_over_options) {
         ImGui::SetScrollY(ImGui::GetScrollY() + stick * 15.0f * ImGui::GetTextLineHeight() * ImGui::GetIO().DeltaTime);
     }
 
@@ -2456,7 +2465,8 @@ void manage_key_pressed_config() {
                     // Shift+Tab, L of a game controller (3.0.1): the previous tab
                     gui_util_str.configuration_act_tab_index--;
                     if (gui_util_str.configuration_act_tab_index < 0) {
-                        gui_util_str.configuration_act_tab_index = gui_util_str.num_configs_tabs - 1;
+                        // 3.0.4: never -1 (before the tabs are drawn the first time their number is 0: an index out of them)
+                        gui_util_str.configuration_act_tab_index = std::max(gui_util_str.num_configs_tabs - 1, 0);
                     }
                     gui_util_str.configuration_change_tab_index = true;
                     break;

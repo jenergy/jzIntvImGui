@@ -968,6 +968,19 @@ void keys_of_popup_over_options() {
     }
 }
 
+// 3.0.4: before every game (suspend_gui, main.cpp). After the game Dear ImGui and SDL start again: the clock of SDL
+// starts from 0 (SDL_Quit) and the windows of Dear ImGui are new. Before, the times kept from before the game made the
+// image of the selected game transparent and still for as long as the app had run before it (the turn of the images),
+// a game tapped in portrait and started at once with A or Enter could start again by itself later, and the scrolling
+// of the text of a popup could reach a window of the old context
+void reset_main_window_before_game() {
+    images_turn_rom = -1;
+    images_turn_fade_in = false;
+    pending_launch_index = -1;
+    popup_of_text_window = nullptr;
+    popup_text_window = nullptr;
+}
+
 static bool Splitter(bool split_vertically, float thickness, float *size1, float *size2, float min_size1, float min_size2, float splitter_long_axis_size = -1.0f, const char *ide = "") {
     using namespace ImGui;
     ImGuiContext &g = *GImGui;
@@ -1153,7 +1166,10 @@ static void draw_left_child() {
         // seen highlighted. Now the tap selects it (highlighted, with its images) and the game starts
         // PORTRAIT_LAUNCH_DELAY_MS later; if the list is scrolled in the meantime, it does not start.
         if (pending_launch_index >= 0) {
-            if (gui_util_str.roms_list_scrollable.is_dragging || gui_util_str.roms_list_scrollable.is_auto_scrolling) {
+            // 3.0.4: nor with a popup on the screen (a tap while the list was loading, then the question of the
+            // interrupted game or of the Sprint files: the game started under the question)
+            if (gui_util_str.roms_list_scrollable.is_dragging || gui_util_str.roms_list_scrollable.is_auto_scrolling ||
+                popup != nullptr) {
                 pending_launch_index = -1;
             } else if (get_act_millis() - pending_launch_millis >= PORTRAIT_LAUNCH_DELAY_MS) {
                 const int index = pending_launch_index;

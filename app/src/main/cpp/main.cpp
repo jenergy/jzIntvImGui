@@ -787,6 +787,16 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             act_config->controls_delta[0].clear();
             act_config->controls_delta[1].clear();
             copy_config(cfg, act_config);
+            // 3.0.4: a game of the database without a name (its "game_name =" left empty in the ini, which is read as
+            // no name at all: e.g. a name of only spaces saved from the Options or imported from a Sprint .json) gets
+            // the name of its file, or else its crc32. Before, the sort below made a string of a null pointer: the app
+            // closed at every start, until the ini was corrected by hand
+            if (is_memory_blank(act_config->game_name)) {
+                free(act_config->game_name);
+                char crc_name[16];
+                snprintf(crc_name, sizeof(crc_name), "0x%08X", act_config->crc32);
+                act_config->game_name = strdup(act_config->file_name != nullptr ? act_config->file_name : crc_name);
+            }
             roms_list_struct_ptr->list.push_back(config);
         }
         // The temporary file name of the copy points to found_roms, freed below
@@ -1262,6 +1272,9 @@ static bool cfg_asks_for_jlp_flash(const string &rom_path) {
 bool start_emulation(int index) {
     std::cout << "\n\nEmulation requested with patameters:" << std::endl;
     custom_emulation_paused = false;
+    // 3.0.4: emptied here too. jzintv empties it when it starts capturing, just before its configuration: a game that
+    // stopped before that point (e.g. "-h" among the parameters) showed in its popup the messages of the previous game
+    captured_stderr.clear();
     vector<string> commands;
     bool launch = true;
 
@@ -1593,6 +1606,7 @@ void suspend_gui() {
     clear_general_textures();
     clear_roms_textures(&roms_list_struct);
     reset_all_millis();
+    reset_main_window_before_game(); // 3.0.4: the times and windows of the list too (main_window.cpp)
     gui_util_str.roms_list_scrollable.window = nullptr;
     gui_util_str.description_scrollable.window = nullptr;
     gui_util_str.options_scrollable.window = nullptr;

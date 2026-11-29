@@ -498,6 +498,14 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Options: no more risk of a crash when they were closed (Back, B) right after being opened, or when the question of "Sprint files..." was answered after they had been closed with Back or Escape
 - Android: a group of on-screen controls changed by ONSCREEN_KEYPAD is saved also when the app goes in background (before, only at the end of the game: lost if Android closed the app)
 - Android: ONSCREEN_CONTROLS while a finger is on the groups button or on the gear no longer opens their list or the configuration on hidden controls
+- After a game, the image of the selected game no longer disappears for a while: the images go round again at once
+- A name of only spaces (written in the Options or imported from a Sprint .json) no longer makes the app close at every start: the game gets the name of its file
+- In portrait, a game tapped and then started at once with A or Enter no longer starts again by itself later, and a tap no longer starts a game under a question
+- A game ended while paused: "PAUSED" no longer appears for a moment at the start of the next one
+- The popup of a game that cannot start no longer shows the messages of the game before
+- Android: a fast swipe in the Options that ended on one of their inner boxes no longer makes them jump to the bottom
+- Options: up in a popup over them no longer scrolls them back to the top; the first time they are opened after a game they count the Sprint files again
+- Android: a map or a palette replaced by an update never loses an older backup of it (the new one is ".bak2", ".bak3"...)
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)
