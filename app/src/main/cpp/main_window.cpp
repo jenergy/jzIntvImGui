@@ -349,14 +349,18 @@ static int find_rom_index_by_path(const string &rom_path) {
 }
 
 static void answer_interrupted_game(bool yes) {
-    const int index = find_rom_index_by_path(interrupted_game_path);
-    if (!yes || index < 0) {
+    if (!yes) {
         Log(LOG_INFO) << "Interrupted game not resumed";
-        forget_interrupted_game();
+        forget_interrupted_game(interrupted_game_path);
+        return;
+    }
+    const int index = find_rom_index_by_path(interrupted_game_path);
+    if (index < 0) { // not in the list any more (the list cannot change under the question): kept, as at the start
+        Log(LOG_INFO) << "Interrupted game not in the list (kept for when it is): " << interrupted_game_path;
         return;
     }
     // Started as with Enter on that game
-    resume_interrupted_game();
+    resume_interrupted_game(interrupted_game_path);
     gui_util_str.rom_index_selected = index;
     selected_rom = &(roms_list_struct.list[index]);
     app_config_struct.last_crc32 = selected_rom->crc32;
@@ -373,13 +377,20 @@ static void check_interrupted_game() {
         return;
     }
     checked = true;
-    if (!get_interrupted_game(&interrupted_game_path)) {
-        return;
+    // 3.0.5: the last interrupted game that is in the list (one question for each start: the others wait, utils/resume.cpp).
+    // A game not in the list keeps its automatic save (before, deleted without a question): it can be in the list again
+    // (the roms folder of before, "Include subfolders" on again, also changed in the Options opened before this question
+    // came), then the question comes at a start after
+    int index = -1;
+    for (const string &rom_path : get_interrupted_games()) {
+        index = find_rom_index_by_path(rom_path);
+        if (index >= 0) {
+            interrupted_game_path = rom_path;
+            break;
+        }
+        Log(LOG_INFO) << "Interrupted game not in the list (kept for when it is): " << rom_path;
     }
-    const int index = find_rom_index_by_path(interrupted_game_path);
     if (index < 0) {
-        Log(LOG_INFO) << "Interrupted game not in the list: " << interrupted_game_path;
-        forget_interrupted_game();
         return;
     }
     Log(LOG_INFO) << "Interrupted game: " << interrupted_game_path;
@@ -941,19 +952,34 @@ void manage_popup_over_options() {
     }
 }
 
+// A popup answered on the list is closed by the event CLOSE_POPUP_EVENT (answer_popup), at most one in the queue
+static bool close_popup_pending() {
+    for (const GuiEvent *gui_event : gui_events) {
+        if (gui_event->event == CLOSE_POPUP_EVENT) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // 3.0.5: the Escape key (desktop, Android) and the Back key of Android with a popup open close the popup: a message as
-// with OK; a question WITHOUT an answer, so it comes again another time (the question "Resume game": "No" deletes the
-// automatic save of the interrupted game, the Back key must not do it; the question of the Sprint files: not recorded
-// as answered). The B button of a game controller never reaches the Options or the app while a popup is open. Before,
-// they closed the Options under a popup without saving them (a "?" of the Options: the changes were lost and the popup
-// stayed, over the list), or with a popup over the list they quit the app. True if a popup was closed
-// (plat_desktop.cpp, plat_android.cpp: then nothing else is closed)
+// with OK; a question WITHOUT an answer, so it comes again at a next start (the question "Resume game": "No" deletes the
+// automatic save of the interrupted game, the Back key must not do it, also when other games are played before; the
+// question of the Sprint files: not recorded as answered). The B button of a game controller never reaches the Options or
+// the app while a popup is open. Before, they closed the Options under a popup without saving them (a "?" of the Options:
+// the changes were lost and the popup stayed, over the list), or with a popup over the list they quit the app. True if a
+// popup was closed or is closing (plat_desktop.cpp, plat_android.cpp: then nothing else is closed)
 bool back_key_on_popup() {
-    if (popup == nullptr || popup->answered) {
+    if (popup == nullptr) {
         return false;
     }
+    if (popup->answered || close_popup_pending()) {
+        // Already closing (answered, or OK pressed): the key does nothing. A second key in that moment, before the popup
+        // was closed by the next GUI event, quit the app
+        return true;
+    }
     const bool question = popup->on_answer != nullptr;
-    popup->answered = true; // on_answer is never called: no answer (also a second key before the closing does nothing)
+    popup->answered = true; // on_answer is never called: no answer
     if (gui_util_str.show_config_window) {
         free_popup(); // over the Options: closed at once, as with Enter (keys_of_popup_over_options)
     } else {

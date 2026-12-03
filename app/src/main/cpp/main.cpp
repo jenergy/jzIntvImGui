@@ -218,6 +218,7 @@ static void apply_default_settings() {
 
     app_conf->num_roms_jump = 20;
     app_conf->hide_unavailable_roms = true;
+    app_conf->roms_include_subfolders = false; // 3.0.5
     app_conf->images_in_turn = true;
     app_conf->sprint_files_asked = 0;
     app_conf->last_crc32 = 0;
@@ -776,11 +777,14 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             app_config_struct.custom_font_loaded = false;
         }
 
-        vector<string> subfolders; // 3.0.5: read after the roms folder (load_roms_of_subfolder)
+        // 3.0.5: read after the roms folder (load_roms_of_subfolder), only with the option "Include subfolders" (off by
+        // default: then the folders are skipped as before 3.0.5, and the list is the one of the roms folder only)
+        vector<string> subfolders;
         while ((Dirent = readdir(dir)) != nullptr) {
             step_loading(w, h);
             if (is_folder_entry(roms_list_struct_ptr->folder, Dirent) && strcmp(Dirent->d_name, ".")) {
-                if (!is_skipped_folder_name(Dirent->d_name)) { // not "..", the hidden ones and "$RECYCLE.BIN"...
+                // not "..", the hidden ones and "$RECYCLE.BIN"...
+                if (app_conf->roms_include_subfolders && !is_skipped_folder_name(Dirent->d_name)) {
                     subfolders.push_back(Dirent->d_name);
                 }
             } else {
@@ -2369,13 +2373,14 @@ static int start_game_from_command_line(const char *arg) {
     gui_util_str.show_loading = true;
     roms_list_struct = roms_list_struct_t{};
     roms_list_struct.folder = strdup(app_config_struct.roms_folder_absolute_path);
+    const bool popup_before_list = popup != nullptr;
     load_roms(&app_config_struct, &roms_list_struct, roms_configuration, false);
     // 3.0.5: the warning "Multiple CRC32" of the list (two copies of a rom in the same folder) goes to the log: a game that
-    // ran ended with it as an error (message box, error applet of the Switch, exit code 1). Only that one: the errors made
-    // before it ("Resource folder not found", "Path invalid"...) stay in the popup, shown with the error of the game, which
-    // they explain (an exec.bin not found because the app was started from another folder). With such an error first, the
-    // popup has its title and the warning stays in it too
-    if (popup != nullptr && strcmp(popup->title, "Multiple CRC32") == 0) {
+    // ran ended with it as an error (message box, error applet of the Switch, exit code 1). Only when the list made the
+    // popup (no other message is added after it there): a popup made before keeps everything, also with that title (the
+    // warning of two sections with the same CRC32 in the ini, load_configuration), because the errors added to it ("Path
+    // invalid"...) explain the error of the game (an exec.bin not found because the app was started from another folder)
+    if (!popup_before_list && popup != nullptr && strcmp(popup->title, "Multiple CRC32") == 0) {
         for (const string &message : popup->messages) {
             Log(LOG_INFO) << "Warning not shown (game from the command line): " << popup->title << ": " << message;
         }

@@ -15,6 +15,7 @@
 #define KEYBOARD_HACK_FILE_OPTION "keyboard_hack_file"
 #define PALETTE_FILE_OPTION "palette_file"
 #define HIDE_UNAVAILABLE_ROMS_OPTION "hide_unavailable_roms"
+#define ROMS_INCLUDE_SUBFOLDERS_OPTION "roms_include_subfolders" // 3.0.5
 #define IMAGES_IN_TURN_OPTION "images_in_turn" // 3.0.1
 #define SPRINT_FILES_ASKED_OPTION "sprint_files_asked" // 3.0.1 (0/1), 3.0.3 (a number in hexadecimal, main.h)
 #define LAST_CRC_32_OPTION "last_crc32"

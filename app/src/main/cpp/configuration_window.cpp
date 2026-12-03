@@ -610,23 +610,28 @@ ImGuiWindow *lastChild = NULL;
     "As on the Sprint, <name> is the name of the file of the ROM without its extension, and it must be the same: " \
     "\"Frank the Grower.bin\" goes with \"Frank the Grower.json\", \"Frank the Grower_snap1.png\", \"Frank the " \
     "Grower.png\" and \"Frank the Grower_big_overlay.png\", while \"Frank_The_Grower.bin\" does not (on Windows, upper " \
-    "and lower case do not matter). If the same ROM is in the roms folder more than once, with other names or in other " \
-    "folders, the Sprint files are looked for next to each of them, and the name with the most of them is used.\n\n" \
+    "and lower case do not matter). If the same ROM is in the roms folder more than once, with other names or (with \"" \
+    INCLUDE_SUBFOLDERS_TEXT "\") in other folders, the Sprint files are looked for next to each of them, and the name " \
+    "with the most of them is used.\n\n" \
     "The easiest way: copy all the files of the Sprint folder of the game, its ROM included, into the roms folder (or " \
-    "into a subfolder of it), so that the ROM and its Sprint files have the same name.\n\n" \
+    "into a subfolder of it, with \"" INCLUDE_SUBFOLDERS_TEXT "\"), so that the ROM and its Sprint files have the same " \
+    "name.\n\n" \
     "jzIntvImGui imports them by itself: when it finds something new to import it asks, and with Yes it copies the " \
     "images into the folders of the resources and fills what each game is missing: an empty field, or an image whose " \
     "file is not in its folder (nothing else is replaced). This button " \
     "asks again at any time."
-// 3.0.5: the roms in the subfolders of the roms folder
+// 3.0.5: the roms folder, and the roms in its subfolders (option "Include subfolders")
 #define ROMS_FOLDER_INFO_TEXT "The folder with the roms of your collection and the BIOS: exec.bin and grom.bin are always " \
     "needed, ecs.bin for the ECS games.\n\n" \
-    "The roms in its subfolders are in the list too, down to 8 levels (for example \"Sports/Game.bin\"), all together, " \
-    "as if they were in one folder. The BIOS are looked for only in this folder, not in its subfolders. The Sprint " \
-    "files of a game are looked for next to its rom, in its subfolder.\n\n" \
+    "With \"" INCLUDE_SUBFOLDERS_TEXT "\" the roms of its subfolders are in the list too."
+#define INCLUDE_SUBFOLDERS_INFO_TEXT "The roms in the subfolders of the roms folder are in the list too, down to 8 levels " \
+    "(for example \"Sports/Game.bin\"), all together, as if they were in one folder. The BIOS are looked for only in the " \
+    "roms folder, not in its subfolders. The Sprint files of a game are looked for next to its rom, in its subfolder.\n\n" \
     "In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of " \
     "other systems) and folders whose name starts with a dot or with $ are not read. The same rom in more than one " \
-    "folder appears once in the list: the copy with its .cfg next to it, else the one less deep."
+    "folder appears once in the list: the copy with its .cfg next to it, else the one less deep.\n\n" \
+    "Leave it off if the roms folder holds the folders of other systems too: their files would be read at every " \
+    "start, and some of them could look like Intellivision roms."
 // 3.0.5: the overlay of the right controller
 #define RIGHT_OVERLAY_INFO_TEXT "Some games have a different overlay for each controller (for example USCF Chess): this " \
     "is the one of the right controller, in the same folder as the other one (\"Images/Overlays\"). Empty: the same " \
@@ -1361,6 +1366,8 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
     if (!section.compare(INTERFACE_OPTIONS_SECTION_NAME)) {
         draw_combo("Style", start_x, end_x, res, "Blue\0Classic\0Dark\0Light\0", &gui_util_str.backup.app_flags.style_index, STYLE_COMBO_BEHAVIOUR);
         draw_select_item(gui_util_str.backup.app_flags.roms_folder_ini, app_config_struct.roms_folder_ini, app_config_struct.root_folder_for_configuration, "Roms folder", start_x, end_x, true, false, true, true, NULL, false, res, false, NULL, NULL, 0, ROMS_FOLDER_INFO_TEXT);
+        // 3.0.5: the roms of the subfolders of the roms folder in the list (off by default)
+        draw_checkbox(&gui_util_str.backup.app_flags.roms_include_subfolders, INCLUDE_SUBFOLDERS_TEXT, start_x, end_x, res, INCLUDE_SUBFOLDERS_INFO_TEXT);
 
         ostringstream ttf_path;
         ttf_path << app_config_struct.resource_folder_absolute_path << "Fonts";
@@ -1687,6 +1694,7 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.window_width = gui_util_str.act_window_width;
     gui_util_str.backup.app_flags.window_height = gui_util_str.act_window_height;
     gui_util_str.backup.app_flags.hide_unavailable_roms = app_config_struct.hide_unavailable_roms;
+    gui_util_str.backup.app_flags.roms_include_subfolders = app_config_struct.roms_include_subfolders; // 3.0.5
     gui_util_str.backup.app_flags.images_in_turn = app_config_struct.images_in_turn;
     gui_util_str.backup.app_flags.font_size = app_config_struct.font_size;
     gui_util_str.backup.app_flags.style_index = app_config_struct.style_index;
@@ -1878,6 +1886,14 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
     bool tmp = app_config_struct.hide_unavailable_roms != gui_util_str.backup.app_flags.hide_unavailable_roms;
     res |= tmp;
     app_config_struct.hide_unavailable_roms = gui_util_str.backup.app_flags.hide_unavailable_roms;
+    if (tmp) {
+        gui_util_str.reload_roms_on_refresh = true;
+    }
+
+    // 3.0.5: the roms of the subfolders: the list is made again, as for a new roms folder
+    tmp = app_config_struct.roms_include_subfolders != gui_util_str.backup.app_flags.roms_include_subfolders;
+    res |= tmp;
+    app_config_struct.roms_include_subfolders = gui_util_str.backup.app_flags.roms_include_subfolders;
     if (tmp) {
         gui_util_str.reload_roms_on_refresh = true;
     }

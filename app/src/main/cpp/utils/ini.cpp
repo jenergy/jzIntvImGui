@@ -301,6 +301,7 @@ static ini_option_t ini_options_general[] =
                 {MOBILE_ECS_PORTRAIT_ALPHA_OPTION,              UINT_64_T,        GENERAL(mobile_ecs_portrait_alpha),              NULL, NULL},
                 {MOBILE_ECS_LANDSCAPE_ALPHA_OPTION,             UINT_64_T,        GENERAL(mobile_ecs_landscape_alpha),             NULL, NULL},
                 {HIDE_UNAVAILABLE_ROMS_OPTION,                  BOOL_T,           GENERAL(hide_unavailable_roms),                  NULL, NULL},
+                {ROMS_INCLUDE_SUBFOLDERS_OPTION,                BOOL_T,           GENERAL(roms_include_subfolders),                NULL, NULL},
                 {IMAGES_IN_TURN_OPTION,                         BOOL_T,           GENERAL(images_in_turn),                         NULL, NULL},
                 {SPRINT_FILES_ASKED_OPTION,                     UINT_64_T,        GENERAL(sprint_files_asked),                     NULL, print_uint64_hex},
                 {WINDOW_MAXIMIZED_OPTION,                       BOOL_T,           GENERAL(window_maximized),                       NULL, NULL},
@@ -641,6 +642,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
         app_conf->num_roms_jump = string_to_int(value);
     } else if (!strcmp(key, HIDE_UNAVAILABLE_ROMS_OPTION)) {
         app_conf->hide_unavailable_roms = string_to_bool(value);
+    } else if (!strcmp(key, ROMS_INCLUDE_SUBFOLDERS_OPTION)) {
+        app_conf->roms_include_subfolders = string_to_bool(value);
     } else if (!strcmp(key, IMAGES_IN_TURN_OPTION)) {
         app_conf->images_in_turn = string_to_bool(value);
     } else if (!strcmp(key, SPRINT_FILES_ASKED_OPTION)) {

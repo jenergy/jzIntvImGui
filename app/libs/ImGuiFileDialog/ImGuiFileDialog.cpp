@@ -4081,6 +4081,7 @@ void IGFD::FileDialog::m_DisplayPathPopup(ImVec2 vSize) {
                         if (ImGui::TableNextColumn())  // file name
                         {
                             if (ImGui::Selectable(pInfos->fileNameExt.c_str(), &selected, static_cast<int>(ImGuiSelectableFlags_SpanAllColumns) | static_cast<int>(ImGuiSelectableFlags_SpanAvailWidth))) {
+                                IGFD_FolderOpened();  // jzIntvImGui: the second tap of a double tap, on the list under the popup, does nothing (Android)
                                 fdi.SetCurrentPath(fdi.ComposeNewPath(fdi.GetCurrentPopupComposedPath()));
                                 fdi.pathClicked = fdi.SelectDirectory(pInfos);
                                 ImGui::CloseCurrentPopup();

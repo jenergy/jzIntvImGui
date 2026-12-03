@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.4ter"
+#define VERSION "3.0.5"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -48,6 +48,7 @@
 #define MY_FAVOURITE_BORDER 5
 
 #define HIDE_UNAVAILABLE_GAMES_TEXT "Hide unavailable games"
+#define INCLUDE_SUBFOLDERS_TEXT "Include subfolders" // 3.0.5: the roms of the subfolders of the roms folder
 #define IMAGES_IN_TURN_TEXT "Rotate the images every 5 seconds" // 3.0.3 (was "Show the images in turn")
 #define SPRINT_FILES_BUTTON_TEXT "Sprint files..."
 #define SPRINT_FILES_TITLE "Intellivision Sprint files"
@@ -148,6 +149,9 @@ struct app_config_struct_t {
     uint64_t mobile_ecs_portrait_alpha;
     uint64_t mobile_ecs_landscape_alpha;
     bool hide_unavailable_roms;
+    // 3.0.5: the roms of the subfolders of the roms folder are in the list too (load_roms, main.cpp). Off by default: the
+    // list of who updates stays as before, and a roms folder shared with other systems is not read down to its subfolders
+    bool roms_include_subfolders;
     // 3.0.1 (as on the Intellivision Sprint): the
     // tabs of the images change by themselves every few seconds, with a fade (main_window.cpp); a tab chosen by hand
     // stops it for that game
@@ -464,9 +468,10 @@ extern void get_gap_pixels(int *l, int *r, int *t, int *b);
 // Resuming the game that Android closed in background (utils/resume.cpp)
 extern string get_saves_folder();
 extern string get_rom_path(int index);
-extern bool get_interrupted_game(string *rom_path);
-extern void forget_interrupted_game();
-extern void resume_interrupted_game();
+extern std::vector<string> get_interrupted_games();
+extern void forget_interrupted_game(const string &rom_path);
+extern void forget_running_game_autosave();
+extern void resume_interrupted_game(const string &rom_path);
 extern void resume_game_starting(int index);
 extern void resume_game_ended();
 
