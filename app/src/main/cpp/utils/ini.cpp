@@ -1184,7 +1184,8 @@ static uint32_t official_ini_hash(const string &text) {
 // 3.0.1: the images and the description of a game are filled from the official ini when they are empty (or missing) in
 // the ini of the user: an ini kept from an older version ("Maintain" on Android, or a PC update) had the games of then
 // with the images of then, and the new ones never arrived. Only the empty fields: what the user wrote stays.
-// 3.0.5: also the overlay of the right controller
+// 3.0.5: also the overlay of the right controller, only when the overlay of the left one is the official one (see
+// fill_empty_game_fields)
 static const char *const FILLED_GAME_KEYS[] = {IMAGE_FILE_NAME_OPTION, BOX_FILE_NAME_OPTION, OVERLAY_FILE_NAME_OPTION,
                                                OVERLAY_RIGHT_FILE_NAME_OPTION, DESCRIPTION_OPTION};
 
@@ -1210,6 +1211,17 @@ static int fill_empty_game_fields(string &ini_text, const string &default_text) 
             string default_value, value;
             if (!find_key_line(default_text, d->second.start, d->second.end, key, &pos, &len, &default_value) || default_value.empty()) {
                 continue;
+            }
+            if (strcmp(key, OVERLAY_RIGHT_FILE_NAME_OPTION) == 0) {
+                // 3.0.5: the overlay of the right controller only next to the official overlay of the left one (also just
+                // filled above): an overlay of the user (maybe the two controllers in one image) keeps its game as it was,
+                // without the official right one beside it and on the keys of player 2
+                string user_left, default_left;
+                find_key_line(section, 0, section.size(), OVERLAY_FILE_NAME_OPTION, &pos, &len, &user_left);
+                find_key_line(default_text, d->second.start, d->second.end, OVERLAY_FILE_NAME_OPTION, &pos, &len, &default_left);
+                if (user_left != default_left) {
+                    continue;
+                }
             }
             const string line = string(key) + " = " + default_value;
             if (find_key_line(section, 0, section.size(), key, &pos, &len, &value)) {

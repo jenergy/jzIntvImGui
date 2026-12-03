@@ -563,7 +563,8 @@ static bool is_folder_entry(const char *folder, struct dirent *entry) {
 // ROMS_SUBFOLDER_LEVELS. Links to folders: where d_type exists (Linux, Android) they are not followed; elsewhere (Windows)
 // a folder that contains itself through a link stops at the last level, and the ROMs it reads again are copies in other
 // folders (left out by load_roms, only in the log). Not read: the folders and files whose name starts with a dot (the
-// hidden ones) or with '$' (folders of the system on Windows, e.g. "$RECYCLE.BIN"). Only the games: the BIOS are looked
+// hidden ones), and the folders whose name starts with '$' (of the system on Windows, e.g. "$RECYCLE.BIN"; a file with a
+// '$' is read). Only the games: the BIOS are looked
 // for only in the roms folder, as before, and a file with the content of a BIOS is not a game here either. Unlike in the
 // roms folder, only the files with the extension of a ROM are read, and not the ones larger than
 // ROMS_SUBFOLDER_MAX_BYTES: a subfolder may hold the images of its games, or the files of other systems with the same

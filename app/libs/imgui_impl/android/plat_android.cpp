@@ -184,7 +184,7 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         } else if (event.type == SDL_CONTROLLERBUTTONDOWN && (event.cbutton.button == SDL_CONTROLLER_BUTTON_B ||
                                                               event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)) {
             // 3.0.3: B (and Back / Select, which before 3.0.3 came as the Escape key) of a game controller does what the
-            // Back key of Android does (the Back key of a TV remote is B for SDL): it closes the file dialog or the
+            // Back key of Android does (the Back key of a TV remote seen as a game controller is BACK for SDL): it closes the file dialog or the
             // Options without saving, or else quits the app. Not while a popup
             // (a combo box, a question...) or a text field takes it: there it is the "cancel" of Dear ImGui. The state
             // is the one before this button (Dear ImGui gets it in the next frame), as on the Switch (plat_switch.cpp)

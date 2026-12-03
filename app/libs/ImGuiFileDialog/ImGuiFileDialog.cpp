@@ -125,20 +125,43 @@ static bool IGFD_OpensFolder() {
 #ifdef IGFD_SINGLE_TAP_FOLDERS
 // jzIntvImGui: when a tap opened a folder or a place. A double tap out of habit would act with its second tap on the
 // item under the finger in the folder just opened (enter a subfolder, choose a file): a tap that STARTS within the
-// double click time after the opening is ignored. Not after a game controller.
-static double IGFD_FolderOpenedByTapAt = -1.0;
+// double click time after the folder is shown is ignored. Not after a game controller.
+// The folder is read in the frame of the tap (at its end, EndFrame -> OpenCurrentPath, for the list and the popup of
+// the path; at once for the places), and on a slow storage (hundreds of files on an SD card) that frame is long: the
+// time of Dear ImGui jumps forward by all of it, and a second tap made meanwhile came later than the double click time.
+// So the time counts from the first frame after the opening, when the folder is shown (IGFD_NewFrame, at the start of
+// every Display()). Also a tap of that frame is too soon.
+static int IGFD_FolderOpenedAtFrame = -1;       // the frame of the tap that opened a folder (-1: none)
+static double IGFD_FolderShownAt = -1.0;        // the time of the first frame after it (-1: not yet)
 static void IGFD_FolderOpened() {
     if (!IGFD_ActivatedByGamepad()) {
-        IGFD_FolderOpenedByTapAt = ImGui::GetTime();
+        IGFD_FolderOpenedAtFrame = ImGui::GetFrameCount();
+        IGFD_FolderShownAt = -1.0;
+    }
+}
+// Every opening of the dialog (OpenDialog): nothing to wait for. After a game the context of Dear ImGui is made again and
+// its time starts from 0: a time noted before would make a tap in that window of the new time look too soon
+static void IGFD_TapGuardReset() {
+    IGFD_FolderOpenedAtFrame = -1;
+    IGFD_FolderShownAt = -1.0;
+}
+static void IGFD_NewFrame() {
+    // a frame count lower than the one noted: the context of Dear ImGui was made again (after a game), nothing to wait for
+    if (IGFD_FolderOpenedAtFrame >= 0 && ImGui::GetFrameCount() < IGFD_FolderOpenedAtFrame) {
+        IGFD_TapGuardReset();
+    } else if (IGFD_FolderOpenedAtFrame >= 0 && IGFD_FolderShownAt < 0.0 && ImGui::GetFrameCount() > IGFD_FolderOpenedAtFrame) {
+        IGFD_FolderShownAt = ImGui::GetTime();
     }
 }
 static bool IGFD_TapTooSoon() {
     const ImGuiIO& io = ImGui::GetIO();
-    return !IGFD_ActivatedByGamepad() && IGFD_FolderOpenedByTapAt >= 0.0 && io.MouseClickedTime[0] >= IGFD_FolderOpenedByTapAt &&
-           io.MouseClickedTime[0] - IGFD_FolderOpenedByTapAt < io.MouseDoubleClickTime;
+    return !IGFD_ActivatedByGamepad() && IGFD_FolderShownAt >= 0.0 && io.MouseClickedTime[0] >= IGFD_FolderShownAt &&
+           io.MouseClickedTime[0] - IGFD_FolderShownAt < io.MouseDoubleClickTime;
 }
 #else
 static void IGFD_FolderOpened() {}
+static void IGFD_TapGuardReset() {}
+static void IGFD_NewFrame() {}
 static bool IGFD_TapTooSoon() { return false; }
 #endif
 
@@ -3819,6 +3842,7 @@ IGFD::FileDialog::~FileDialog() = default;
 void IGFD::FileDialog::OpenDialog(const std::string& vKey, const std::string& vTitle, const char* vFilters, const FileDialogConfig& vConfig) {
     if (m_FileDialogInternal.showDialog)  // if already opened, quit
         return;
+    IGFD_TapGuardReset();  // jzIntvImGui: no tap to ignore from an opening of before (Android)
     m_FileDialogInternal.configureDialog(vKey, vTitle, vFilters, vConfig);
 #ifdef USE_PLACES_FEATURE
     m_InitPlaces(m_FileDialogInternal);
@@ -3844,6 +3868,7 @@ bool IGFD::FileDialog::Display(const std::string& vKey, ImGuiWindowFlags vFlags,
             return res;                                                  // for this key +> quit
         }
         m_FileDialogInternal.lastImGuiFrameCount = g.FrameCount;  // mark this instance as used this frame
+        IGFD_NewFrame();                                           // jzIntvImGui: the tap after a folder opened (Android)
 
         m_CurrentDisplayedFlags = vFlags;
         std::string name        = m_FileDialogInternal.dLGtitle + "##" + m_FileDialogInternal.dLGkey;

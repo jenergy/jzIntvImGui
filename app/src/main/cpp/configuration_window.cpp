@@ -628,7 +628,8 @@ ImGuiWindow *lastChild = NULL;
     "(for example \"Sports/Game.bin\"), all together, as if they were in one folder. The BIOS are looked for only in the " \
     "roms folder, not in its subfolders. The Sprint files of a game are looked for next to its rom, in its subfolder.\n\n" \
     "In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of " \
-    "other systems) and folders whose name starts with a dot or with $ are not read. The same rom in more than one " \
+    "other systems), files and folders whose name starts with a dot, and folders whose name starts with $ are not " \
+    "read. The same rom in more than one " \
     "folder appears once in the list: the copy with its .cfg next to it, else the one less deep.\n\n" \
     "Leave it off if the roms folder holds the folders of other systems too: their files would be read at every " \
     "start, and some of them could look like Intellivision roms."
