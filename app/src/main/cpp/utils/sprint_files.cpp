@@ -3,6 +3,7 @@
 #include <cctype>
 #include <dirent.h>
 #include <fstream>
+#include <unordered_map>
 #include <unordered_set>
 
 // The files of the Intellivision Sprint next to the ROMs (3.0.1). The description of a game for the Sprint is in the
@@ -22,6 +23,8 @@
 // name and other content is never overwritten (the copy gets "_sprint" before its extension).
 // An image whose file is not in its folder is missing too (3.0.3): an ini copied into a new folder of the app, without
 // the images it names, showed no images, and the import said that the games already had all their information.
+// 3.0.5: a ROM in a subfolder of the roms folder has its Sprint files next to it, in its subfolder (its name in the list
+// is "Folder/Game.bin"); the images copied and the name of a game added to the database are without the folders.
 
 static const char *const SPRINT_SUFFIXES[] = {".json", "_snap1.png", ".png", "_big_overlay.png"};
 #define SPRINT_JSON 0
@@ -63,29 +66,72 @@ static std::unordered_set<string> list_folder(const char *folder) {
     return names;
 }
 
-// The games of the list with at least one Sprint file next to their ROM (only ROMs of the roms folder)
+// The games of the list with at least one Sprint file next to their ROM (only ROMs of the roms folder).
+// 3.0.5: when the same ROM is in the folder more than once, with other names or in other folders (the list shows only one
+// of them: keep_best_copy_of_every_rom in main.cpp), the Sprint files are looked for next to all of them, and the name
+// with the most Sprint files is taken; with the same number, the first name in the order of the names (byte by byte),
+// whichever file the list kept. Only that name is used: the files of two names are not mixed. Before, only next to the
+// file of the list: with the two files of a package, "Game_Name.bin" and "Game Name.bin" with "Game Name.json"..., they
+// were found or not by chance
 static vector<sprint_game_t> find_sprint_games() {
     vector<sprint_game_t> games;
     if (app_config_struct.roms_folder_absolute_path == nullptr) {
         return games;
     }
-    const std::unordered_set<string> names = list_folder(app_config_struct.roms_folder_absolute_path);
+    // 3.0.5: the names of the files of every folder with ROMs (the roms folder and its subfolders), each folder read once
+    // (before, only the roms folder)
+    std::unordered_map<string, std::unordered_set<string>> folders;
+    auto names_next_to = [&folders](const string &base) -> const std::unordered_set<string> & {
+        const size_t slash = base.rfind('/');
+        const string folder = slash == string::npos ? "" : base.substr(0, slash);
+        auto it = folders.find(folder);
+        if (it == folders.end()) {
+            it = folders.emplace(folder, list_folder((app_config_struct.roms_folder_absolute_path + folder).c_str())).first;
+        }
+        return it->second;
+    };
     for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
         const rom_config_struct_t &rom = roms_list_struct.list[i];
         if (rom.available_status == ROM_AVAILABLE_STATUS_NOT_FOUND || rom.file_name == nullptr ||
             is_absolute_path(rom.file_name)) {
             continue;
         }
-        sprint_game_t game;
-        game.list_index = i;
-        game.base = remove_file_extension(rom.file_name);
-        bool any = false;
-        for (int k = 0; k < 4; k++) {
-            game.has[k] = names.count(name_key(game.base + SPRINT_SUFFIXES[k])) > 0;
-            any |= game.has[k];
+        vector<string> bases = {remove_file_extension(rom.file_name)};
+        for (const std::pair<uint32_t, string> &file : roms_list_struct.same_crc_files) {
+            if (file.first != rom.crc32) {
+                continue;
+            }
+            const string base = remove_file_extension(file.second);
+            bool known = false;
+            for (const string &b : bases) {
+                known |= name_key(b) == name_key(base);
+            }
+            if (!known) {
+                bases.push_back(base);
+            }
         }
-        if (any) {
-            games.push_back(game);
+        // In the order of their names: the choice does not depend on which file the list kept
+        std::sort(bases.begin(), bases.end());
+        sprint_game_t best;
+        int best_count = 0;
+        for (const string &base : bases) {
+            sprint_game_t game;
+            game.list_index = i;
+            game.base = base;
+            const std::unordered_set<string> &names = names_next_to(base);
+            const string name = without_folders(base);
+            int count = 0;
+            for (int k = 0; k < 4; k++) {
+                game.has[k] = names.count(name_key(name + SPRINT_SUFFIXES[k])) > 0;
+                count += game.has[k] ? 1 : 0;
+            }
+            if (count > best_count) {
+                best = game;
+                best_count = count;
+            }
+        }
+        if (best_count > 0) {
+            games.push_back(best);
         }
     }
     return games;
@@ -354,7 +400,7 @@ static vector<sprint_change_t> plan_changes(int *games_with_files) {
             }
         }
         if (blank(c.name.c_str())) { // 3.0.4: also a name of only spaces or tabs (before, only an empty one)
-            c.name = game.base;
+            c.name = without_folders(game.base); // 3.0.5: without the folders of a ROM in a subfolder
         }
         c.snap = game.has[SPRINT_SNAP] && (conf == nullptr || image_missing(conf->image_file_name, "Images/Screenshots"));
         c.box = game.has[SPRINT_BOX] && (conf == nullptr || image_missing(conf->box_file_name, "Images/Boxes"));
@@ -390,8 +436,10 @@ static uint32_t plan_id(const vector<sprint_change_t> &changes) {
 }
 
 // Copies a Sprint file into a folder of the images: the name of the copy ("" = not copied). Same name and same content
-// already there: that one. Same name and other content: "<name>_sprint<ext>" (if that one is there too and other, no).
-static string copy_image(const string &source, const char *sub_folder, const string &file_name) {
+// already there: that one. Same name and other content: "<name>_sprint<ext>", and if that one is there too and other
+// (3.0.5), "<name>_<CRC32 of the ROM><ext>": with the subfolders, three games with the same name of their files (and
+// other images) can be in the roms folder; before, the third one was never copied and stayed "to import".
+static string copy_image(const string &source, const char *sub_folder, const string &file_name, uint32_t crc32) {
     string content;
     if (!read_file(source, &content) || content.empty()) {
         return "";
@@ -399,7 +447,10 @@ static string copy_image(const string &source, const char *sub_folder, const str
     const string folder = string(app_config_struct.resource_folder_absolute_path) + sub_folder;
     create_folder(folder);
     const size_t dot = file_name.rfind('.');
-    const string names[2] = {file_name, file_name.substr(0, dot) + "_sprint" + file_name.substr(dot)};
+    char crc_text[16];
+    snprintf(crc_text, sizeof(crc_text), "_%08X", crc32);
+    const string names[3] = {file_name, file_name.substr(0, dot) + "_sprint" + file_name.substr(dot),
+                             file_name.substr(0, dot) + crc_text + file_name.substr(dot)};
     for (const string &name : names) {
         const string destination = folder + "/" + name;
         string old;
@@ -457,17 +508,19 @@ int sprint_files_import() {
         rom_config_struct_t &rom = roms_list_struct.list[c.game.list_index];
         const uint32_t crc32 = rom.crc32;
         string snap, box, overlay;
+        // 3.0.5: the copies are named without the folders of a ROM in a subfolder (the folders of the images have none)
+        const string name = without_folders(c.game.base);
         if (c.snap) {
             snap = copy_image(folder + c.game.base + SPRINT_SUFFIXES[SPRINT_SNAP], "Images/Screenshots",
-                              c.game.base + SPRINT_SUFFIXES[SPRINT_SNAP]);
+                              name + SPRINT_SUFFIXES[SPRINT_SNAP], crc32);
         }
         if (c.box) {
             box = copy_image(folder + c.game.base + SPRINT_SUFFIXES[SPRINT_BOX], "Images/Boxes",
-                             c.game.base + SPRINT_SUFFIXES[SPRINT_BOX]);
+                             name + SPRINT_SUFFIXES[SPRINT_BOX], crc32);
         }
         if (c.overlay) {
             overlay = copy_image(folder + c.game.base + SPRINT_SUFFIXES[SPRINT_OVERLAY], "Images/Overlays",
-                                 c.game.base + SPRINT_SUFFIXES[SPRINT_OVERLAY]);
+                                 name + SPRINT_SUFFIXES[SPRINT_OVERLAY], crc32);
         }
         // Found by its CRC now: a game added to the database just before sorted the database again (the index of the
         // plan may be another game now)
@@ -510,6 +563,9 @@ int sprint_files_import() {
             sort_config_by_crc_32(&roms_configuration);
             app_config_struct.num_valid_crc32s++;
             rom.available_status = ROM_AVAILABLE_STATUS_FOUND;
+        }
+        if (c.game.base != remove_file_extension(rom.file_name)) {
+            Log(LOG_INFO) << "Sprint files of " << c.game.base << ": next to another file of the same ROM, " << rom.file_name;
         }
         Log(LOG_INFO) << "Sprint files of " << c.game.base << ":" << (config_index < 0 ? " added to the database," : "")
                       << (c.description.empty() ? "" : " description,") << (snap.empty() ? "" : " screenshot,")

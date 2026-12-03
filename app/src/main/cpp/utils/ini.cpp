@@ -349,6 +349,7 @@ static ini_option_t ini_options_games[] =
                 {IMAGE_FILE_NAME_OPTION,                        CHAR_POINTER_T,   GAME(image_file_name),                           NULL, NULL},
                 {BOX_FILE_NAME_OPTION,                          CHAR_POINTER_T,   GAME(box_file_name),                             NULL, NULL},
                 {OVERLAY_FILE_NAME_OPTION,                      CHAR_POINTER_T,   GAME(overlay_file_name),                         NULL, NULL},
+                {OVERLAY_RIGHT_FILE_NAME_OPTION,                CHAR_POINTER_T,   GAME(overlay_right_file_name),                   NULL, NULL},
                 {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   GAME(keyboard_hack_file),                        NULL, NULL},
                 {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   GAME(palette_file),                              NULL, NULL},
                 {USE_TUTORVISION_EXEC_OPTION,                   BOOL_T,           GAME(use_tutorvision_exec),                      NULL, NULL},
@@ -764,6 +765,12 @@ static bool set_game_value(char *key, char *value, struct rom_config_struct_t *a
         if (strlen(act_rom_config->overlay_file_name) > FILENAME_MAX) {
             act_rom_config->overlay_file_name[FILENAME_MAX] = 0;
         }
+    } else if (!strcmp(key, OVERLAY_RIGHT_FILE_NAME_OPTION)) { // 3.0.5
+        free(act_rom_config->overlay_right_file_name);
+        act_rom_config->overlay_right_file_name = strdup(value);
+        if (strlen(act_rom_config->overlay_right_file_name) > FILENAME_MAX) {
+            act_rom_config->overlay_right_file_name[FILENAME_MAX] = 0;
+        }
     } else if (!strcmp(key, KEYBOARD_HACK_FILE_OPTION)) {
         free(act_rom_config->keyboard_hack_file);
         act_rom_config->keyboard_hack_file = strdup(value);
@@ -1174,8 +1181,9 @@ static uint32_t official_ini_hash(const string &text) {
 // 3.0.1: the images and the description of a game are filled from the official ini when they are empty (or missing) in
 // the ini of the user: an ini kept from an older version ("Maintain" on Android, or a PC update) had the games of then
 // with the images of then, and the new ones never arrived. Only the empty fields: what the user wrote stays.
+// 3.0.5: also the overlay of the right controller
 static const char *const FILLED_GAME_KEYS[] = {IMAGE_FILE_NAME_OPTION, BOX_FILE_NAME_OPTION, OVERLAY_FILE_NAME_OPTION,
-                                               DESCRIPTION_OPTION};
+                                               OVERLAY_RIGHT_FILE_NAME_OPTION, DESCRIPTION_OPTION};
 
 static int fill_empty_game_fields(string &ini_text, const string &default_text) {
     string main_section;

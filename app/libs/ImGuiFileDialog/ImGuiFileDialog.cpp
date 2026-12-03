@@ -112,6 +112,36 @@ static bool IGFD_ActivatedByGamepad() {
     return g.NavInputSource == ImGuiInputSource_Gamepad && g.NavActivateId != 0 && g.NavActivateId == g.LastItemData.ID;
 }
 
+// jzIntvImGui: the activation of the last item (a folder, a place) opens it: with a double click or a game controller,
+// and with IGFD_SINGLE_TAP_FOLDERS (igfd_config.h, Android) also with one click / tap.
+static bool IGFD_OpensFolder() {
+#ifdef IGFD_SINGLE_TAP_FOLDERS
+    return true;
+#else
+    return ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad();
+#endif
+}
+
+#ifdef IGFD_SINGLE_TAP_FOLDERS
+// jzIntvImGui: when a tap opened a folder or a place. A double tap out of habit would act with its second tap on the
+// item under the finger in the folder just opened (enter a subfolder, choose a file): a tap that STARTS within the
+// double click time after the opening is ignored. Not after a game controller.
+static double IGFD_FolderOpenedByTapAt = -1.0;
+static void IGFD_FolderOpened() {
+    if (!IGFD_ActivatedByGamepad()) {
+        IGFD_FolderOpenedByTapAt = ImGui::GetTime();
+    }
+}
+static bool IGFD_TapTooSoon() {
+    const ImGuiIO& io = ImGui::GetIO();
+    return !IGFD_ActivatedByGamepad() && IGFD_FolderOpenedByTapAt >= 0.0 && io.MouseClickedTime[0] >= IGFD_FolderOpenedByTapAt &&
+           io.MouseClickedTime[0] - IGFD_FolderOpenedByTapAt < io.MouseDoubleClickTime;
+}
+#else
+static void IGFD_FolderOpened() {}
+static bool IGFD_TapTooSoon() { return false; }
+#endif
+
 // legacy compatibility 1.89
 #ifndef IM_TRUNC
 #define IM_TRUNC IM_FLOOR
@@ -3245,7 +3275,8 @@ bool IGFD::PlacesFeature::m_DrawPlacesPane(FileDialogInternal& vFileDialogIntern
                                     ImGui::SameLine();
                                 }
                                 if (ImGui::Selectable(place_name.c_str(), current_path == place.path || group_ptr->selectedPlaceForEdition == i, ImGuiSelectableFlags_AllowDoubleClick)) {  // select if path is current
-                                    if (ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad()) {  // jzIntvImGui: or game controller
+                                    if (!IGFD_TapTooSoon() && IGFD_OpensFolder()) {  // jzIntvImGui: or game controller, or one tap (Android)
+                                        IGFD_FolderOpened();                      // jzIntvImGui
                                         group_ptr->selectedPlaceForEdition = -1;  // stop edition
                                         // apply path
                                         vFileDialogInternal.fileManager.SetCurrentPath(place.path);
@@ -4194,7 +4225,7 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
         h = DisplayMode_ThumbailsList_ImageHeight;
     }
 #endif  // USE_THUMBNAILS
-    if (m_Selectable(vRowIdx, fdi.variadicBuffer, vSelected, selectableFlags, ImVec2(-1.0f, h))) {
+    if (m_Selectable(vRowIdx, fdi.variadicBuffer, vSelected, selectableFlags, ImVec2(-1.0f, h)) && !IGFD_TapTooSoon()) {  // jzIntvImGui: not a tap just after a folder opened (Android)
         if (vInfos->fileType.isDir()) {
             // nav system, selectable cause open directory or select directory
             if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) {
@@ -4207,7 +4238,8 @@ void IGFD::FileDialog::m_SelectableItem(int vRowIdx, std::shared_ptr<FileInfos> 
                     fdi.pathClicked = fdi.SelectDirectory(vInfos);
                 }
             } else {                                   // no nav system => classic behavior
-                if (ImGui::IsMouseDoubleClicked(0) || IGFD_ActivatedByGamepad()) {  // 0 -> left mouse button double click (jzIntvImGui: or game controller)
+                if (IGFD_OpensFolder()) {  // 0 -> left mouse button double click (jzIntvImGui: or game controller, or one tap on Android)
+                    IGFD_FolderOpened();   // jzIntvImGui
                     fdi.pathClicked = fdi.SelectDirectory(vInfos);
                 } else if (fdi.dLGDirectoryMode) {  // directory chooser
                     fdi.SelectOrDeselectFileName(m_FileDialogInternal, vInfos);

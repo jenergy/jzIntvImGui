@@ -728,10 +728,12 @@ public class MainActivity extends org.libsdl.app.SDLActivity {
         }
     }
 
+    // Every rotation, but only when the rotation of the screen is not locked in the settings of the device (3.0.5:
+    // FULL_USER; before, FULL_SENSOR followed the sensor also with the rotation locked)
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
         super.setOrientationBis(w, h, resizable, hint);
-        SDLActivity.mSingleton.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+        SDLActivity.mSingleton.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
     }
 
     // No more onStop() that kills the process (android.os.Process.killProcess, from the first version with SDL 2.0.12):

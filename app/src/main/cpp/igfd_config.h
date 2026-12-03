@@ -12,6 +12,13 @@
 #define PLACES_PANE_DEFAULT_SHOWN true
 #endif
 
+#ifdef __ANDROID__
+// One tap opens a folder or goes to a place, as in jzIntvImGui 2.3.7 (then a change inside the library, on every
+// platform): with a finger the double tap of Dear ImGui is hard, the two taps must be within 6 pixels. Files still
+// need a double tap (one tap selects the file, then OK). Used in ImGuiFileDialog.cpp (lines marked "jzIntvImGui").
+#define IGFD_SINGLE_TAP_FOLDERS
+#endif
+
 // Wider filter combo (was 150, set to 350 in the old modified library)
 #define FILTER_COMBO_MIN_WIDTH 350.0f
 

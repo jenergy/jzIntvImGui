@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.4"
+#define VERSION "3.0.4ter"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -223,6 +223,9 @@ struct rom_config_struct_t {
     char *image_file_name;
     char *box_file_name;
     char *overlay_file_name; // Images/Overlays: the overlay of the controller, Sprint format (_big_overlay, 300 x 478)
+    // 3.0.5: Images/Overlays, the overlay of the right controller, for the games with a different overlay for each
+    // controller (e.g. USCF Chess); empty = overlay_file_name for both
+    char *overlay_right_file_name;
     char *keyboard_hack_file;
     char *palette_file;
     bool use_tutorvision_exec = false;
@@ -255,9 +258,12 @@ struct rom_config_struct_t {
     int original_texture_box_height;
     int original_texture_overlay_width;
     int original_texture_overlay_height;
+    int original_texture_overlay_right_width;  // 3.0.5
+    int original_texture_overlay_right_height; // 3.0.5
     uint32_t texture_screenshot;
     uint32_t texture_box;
     uint32_t texture_overlay;
+    uint32_t texture_overlay_right; // 3.0.5
     vector<Control *> controls[2];
 };
 
@@ -402,6 +408,10 @@ struct roms_list_struct_t {
     int tutorvisionGromBinStatus;
     int ecsBinStatus;
     vector<rom_config_struct_t> list;
+    // 3.0.5: the files of the roms folder with the same content as another one (the same ROM with two names), as CRC32 and
+    // file name, sorted by CRC32 and then by name: the list keeps only one of them (remove_duplicates), the Sprint files
+    // are looked for next to all of them (utils/sprint_files.cpp)
+    vector<std::pair<uint32_t, string>> same_crc_files;
 };
 
 struct Hash_compute_integer_t {
@@ -465,6 +475,7 @@ extern void manage_key_pressed_main(bool any_popup_visible);
 extern void draw_main_window();
 extern void manage_popup_over_options(); // main_window.cpp (3.0.1)
 extern void keys_of_popup_over_options(); // main_window.cpp (3.0.3)
+extern bool back_key_on_popup(); // main_window.cpp (3.0.5): Escape / Back answer an open popup
 extern void reset_main_window_before_game(); // main_window.cpp (3.0.4)
 extern void push_tab_bar_style(const char *const *labels, int count); // configuration_window.cpp (3.0.1):
                                          // tabs apart (with the labels: only as far as the width allows), selected one orange
@@ -572,6 +583,7 @@ extern char *get_file_name(string pathname);
 extern bool copy_file(string source, string destination);
 extern std::string remove_invalid_file_name_chars(const std::string &name);
 extern std::string remove_file_extension(const std::string &file_name);
+extern std::string without_folders(const std::string &file_name);
 extern bool has_luigi_extension(const char *file_name);
 extern void open_browse_dialog(const std::string &initial_folder, bool directory, char **filter_descriptions = NULL, char **filter_extensions = NULL, int numFilters = 0);
 extern void set_dialog_choice(const std::string &path); // main.cpp

@@ -9,7 +9,12 @@
          (with targetSdk >= 30 the classic permissions give no access to these files) -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
                      tools:ignore="ScopedStorage" />
+    <!-- 3.0.5: android:enableOnBackInvokedCallback="false": with targetSdk 36, on Android 16 the Back key is no longer sent
+         to the app (no onBackPressed, no KEYCODE_BACK: the system takes it for the predictive back, to the home screen),
+         so SDL never saw it and Back did not close the Options, a popup or the configuration of the on-screen controls.
+         This is the opt-out of Android for apps that read the Back key themselves; ignored before Android 13 -->
     <application
+            android:enableOnBackInvokedCallback="false"
             android:allowBackup="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"

@@ -168,9 +168,15 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         if (event.type == SDL_MOUSEBUTTONUP && event.button.which == SDL_TOUCH_MOUSEID) {
             ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
         }
-        if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_AC_BACK || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
-            *exit = !check_back_config_window();
-            if (event.key.keysym.sym == SDLK_ESCAPE) {
+        // 3.0.5: the repetitions of a Back key held down (event.key.repeat) are ignored: after a popup closed by the first
+        // press, the next one closed the Options under it without saving (or quit the app)
+        if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && ((event.key.keysym.sym == SDLK_AC_BACK && !event.key.repeat) || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
+            // 3.0.5: with a popup open, the Back key (and Escape) closes it (before, it closed the Options under it
+            // without saving, and a second Back quit the app); SDL_QUIT as before
+            if (event.type == SDL_QUIT || !back_key_on_popup()) {
+                *exit = !check_back_config_window();
+            }
+            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) {
                 escape_pressed = true;
             }
         } else if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_ESCAPE && escape_pressed) {

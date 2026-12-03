@@ -41,6 +41,7 @@
 #define IMAGE_FILE_NAME_OPTION "image_file_name"
 #define BOX_FILE_NAME_OPTION "box_file_name"
 #define OVERLAY_FILE_NAME_OPTION "overlay_file_name"
+#define OVERLAY_RIGHT_FILE_NAME_OPTION "overlay_right_file_name" // 3.0.5
 
 #define USE_TUTORVISION_EXEC_OPTION "use_tutorvision_exec"
 #define USE_TUTORVISION_GROM_OPTION "use_tutorvision_grom"

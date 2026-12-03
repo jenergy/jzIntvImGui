@@ -248,7 +248,11 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         if (event.type == SDL_QUIT) {
             *exit = true;
         } else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed) {
-            *exit = !check_back_config_window();
+            // 3.0.5: with a popup open, Escape answers it (before, it closed the Options under it without saving, and
+            // a second Escape quit the app)
+            if (!back_key_on_popup()) {
+                *exit = !check_back_config_window();
+            }
             escape_pressed = true;
         } else if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_ESCAPE && escape_pressed) {
             escape_pressed = false;

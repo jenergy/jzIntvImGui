@@ -461,6 +461,14 @@ void reset_backup_data_for_selected_game() {
         gui_util_str.backup_game.rom_flags.overlay_file_name[0] = 0;
     }
 
+    // Overlay of the right controller (3.0.5)
+    gui_util_str.backup_game.rom_flags.overlay_right_file_name = (char *) malloc(sizeof(char) * (1 + FILENAME_MAX));
+    if (selected_rom->overlay_right_file_name != NULL) {
+        strcpy(gui_util_str.backup_game.rom_flags.overlay_right_file_name, selected_rom->overlay_right_file_name);
+    } else {
+        gui_util_str.backup_game.rom_flags.overlay_right_file_name[0] = 0;
+    }
+
     // Show overlay: -1 (use global) / 1 / 0 -> combo 0 / 1 / 2
     gui_util_str.backup_game.show_overlay_combo = selected_rom->show_overlay == -1 ? 0 : selected_rom->show_overlay == 1 ? 1 : 2;
     // 3.0.3: the 4 groups of on-screen controls of the game, the same way
@@ -529,7 +537,8 @@ static void show_game_data() {
         if (ImGui::Button("Add to database")) {
             uint32_t act_crc_32 = selected_rom->crc32;
             rom_config_struct_t *act_rom_config = add_new_game_by_crc32(act_crc_32);
-            string game_name = remove_file_extension(selected_rom->file_name); // was the name less 4 chars ("x.luigi")
+            // was the name less 4 chars ("x.luigi") ; 3.0.5: without the folders of a ROM in a subfolder
+            string game_name = remove_file_extension(without_folders(selected_rom->file_name));
             free(act_rom_config->game_name);
             act_rom_config->game_name = (char *) malloc(sizeof(char) * (1 + FILENAME_MAX));
             strcpy(act_rom_config->game_name, game_name.c_str());
@@ -578,8 +587,11 @@ ImGuiWindow *lastChild = NULL;
     "box ticked, jzIntvImGui saves it in the folder resources/Jlp, in a file named after the game: no \"--jlp-savegame\" is " \
     "needed in the parameters. It is saved also with the box off when the .cfg file of the game asks for it (\"jlpflash\" " \
     "in its [vars])."
-#define IMAGES_INFO_TEXT "Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of the " \
-    "game, and they work here too:\n\n" \
+// 3.0.5: "with the name of the file of the ROM" (it said "of the game": the files are paired with the ROM by the name of
+// its file, and a package with the ROM under two names gave no Sprint files with the other name)
+#define IMAGES_INFO_TEXT "Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of " \
+    "its file without the extension (\"Frank the Grower.bin\" goes with \"Frank the Grower.json\" and so on), and they " \
+    "work here too:\n\n" \
     "- \"<name>.json\" has the name and the description of the game\n" \
     "- \"<name>_snap1.png\" is a screenshot (folder resources/Images/Screenshots; \"_snap2\" and \"_snap3\" are other ones)\n" \
     "- \"<name>.png\" is the box (folder resources/Images/Boxes)\n" \
@@ -591,14 +603,40 @@ ImGuiWindow *lastChild = NULL;
     "By hand: copy an image into its folder, then choose it with \"" CHOOSE_ITEM_TEXT "\"."
 // 3.0.3: the texts of the "?" of the "Sprint files..." button, of the images in turn and of the on-screen controls (they
 // were explained only in the README)
+// 3.0.5: how the files are paired with the ROM (by the name of its file), with an example, and the easiest way to have
+// them right (all the files of the Sprint folder, the ROM too)
 #define SPRINT_FILES_INFO_TEXT "Many games come with the files of the Intellivision Sprint next to their ROM: \"<name>.json\" " \
     "with the description, and PNG images (screenshots, box, overlay).\n\n" \
+    "As on the Sprint, <name> is the name of the file of the ROM without its extension, and it must be the same: " \
+    "\"Frank the Grower.bin\" goes with \"Frank the Grower.json\", \"Frank the Grower_snap1.png\", \"Frank the " \
+    "Grower.png\" and \"Frank the Grower_big_overlay.png\", while \"Frank_The_Grower.bin\" does not (on Windows, upper " \
+    "and lower case do not matter). If the same ROM is in the roms folder more than once, with other names or in other " \
+    "folders, the Sprint files are looked for next to each of them, and the name with the most of them is used.\n\n" \
+    "The easiest way: copy all the files of the Sprint folder of the game, its ROM included, into the roms folder (or " \
+    "into a subfolder of it), so that the ROM and its Sprint files have the same name.\n\n" \
     "jzIntvImGui imports them by itself: when it finds something new to import it asks, and with Yes it copies the " \
     "images into the folders of the resources and fills what each game is missing: an empty field, or an image whose " \
     "file is not in its folder (nothing else is replaced). This button " \
     "asks again at any time."
+// 3.0.5: the roms in the subfolders of the roms folder
+#define ROMS_FOLDER_INFO_TEXT "The folder with the roms of your collection and the BIOS: exec.bin and grom.bin are always " \
+    "needed, ecs.bin for the ECS games.\n\n" \
+    "The roms in its subfolders are in the list too, down to 8 levels (for example \"Sports/Game.bin\"), all together, " \
+    "as if they were in one folder. The BIOS are looked for only in this folder, not in its subfolders. The Sprint " \
+    "files of a game are looked for next to its rom, in its subfolder.\n\n" \
+    "In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of " \
+    "other systems) and folders whose name starts with a dot or with $ are not read. The same rom in more than one " \
+    "folder appears once in the list: the copy with its .cfg next to it, else the one less deep."
+// 3.0.5: the overlay of the right controller
+#define RIGHT_OVERLAY_INFO_TEXT "Some games have a different overlay for each controller (for example USCF Chess): this " \
+    "is the one of the right controller, in the same folder as the other one (\"Images/Overlays\"). Empty: the same " \
+    "overlay for both controllers.\n\n" \
+    "The Overlay tab of the list shows the two overlays side by side. On Android, with the overlay on the keypad, the " \
+    "keys of player 2 (P2) show the pieces of this one (also when the game has no other overlay: then only those keys)."
 #define IMAGES_IN_TURN_INFO_TEXT "The screenshot, the box and the overlay of the selected game come one after another, " \
     "every 5 seconds, with a fade, as on the Intellivision Sprint. Touching or clicking a tab stops them for that game."
+// 3.0.5: with the example of the README (it is not in the maps of the app: on Android a new version replaces a map that
+// changed, also one changed by hand, so a map is changed only when it must)
 #define ON_SCREEN_CONTROLS_INFO_TEXT "The controls drawn on the screen during a game, to play with the fingers: the disc, " \
     "the actions (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot), the keypad and the side buttons.\n\n" \
     "The button at the top right of the game shows or hides each of these 4 groups (option \"" SHOW_GROUPS_BUTTON_TEXT \
@@ -606,7 +644,15 @@ ImGuiWindow *lastChild = NULL;
     "With a game controller the keyboard hack file can do it too, for example with a COMBO: ONSCREEN_CONTROLS shows or " \
     "hides all the on-screen controls until the end of the game, ONSCREEN_KEYPAD the keypad (as its box of the button " \
     "at the top right), ONSCREEN_ECS_KEYBOARD the ECS keyboard. While the ECS keyboard is on the screen jzIntv uses its " \
-    "map 2: to close it with the same button, write it in MAP 2 too."
+    "map 2: to close it with the same button, write it in MAP 2 too.\n\n" \
+    "For example, at the end of the file: Start + L of the first game controller (JS0) shows or hides the keypad, " \
+    "Start + R opens and closes the ECS keyboard (if the file already uses COMBO 4 or 5, take two other numbers):\n" \
+    "ADD_COMBO 4 JS0_BTN_06 JS0_BTN_09\n" \
+    "COMBO4 ONSCREEN_KEYPAD\n" \
+    "ADD_COMBO 5 JS0_BTN_06 JS0_BTN_10\n" \
+    "COMBO5 ONSCREEN_ECS_KEYBOARD\n" \
+    "MAP 2\n" \
+    "COMBO5 ONSCREEN_ECS_KEYBOARD"
 #define GROUPS_BUTTON_INFO_TEXT "The button with three dots and lines at the top right of the game: it shows or hides " \
     "the groups of on-screen controls (the 4 boxes below).\n\n" \
     "Without it there is nothing more on the screen: the groups are chosen here and in the Game tab, and with a game " \
@@ -618,7 +664,8 @@ ImGuiWindow *lastChild = NULL;
 // 3.0.1: the text of the "?" of the description (the description can be copied from the .json of the Sprint files
 // of the game and pasted with Ctrl+V)
 #define DESCRIPTION_INFO_TEXT "The description of a game for the Intellivision Sprint is in the \"<name>.json\" file " \
-    "next to its ROM (\"description\", one text per language).\n\n" \
+    "next to its ROM (\"description\", one text per language), where <name> is the name of the file of the ROM without " \
+    "its extension.\n\n" \
     "jzIntvImGui imports it by itself, with the images: when it finds something new to import it asks, and the \"" \
     SPRINT_FILES_BUTTON_TEXT "\" button of the General options asks again (only an empty description is filled).\n\n" \
     "By hand: copy the text from the .json and paste it here (Ctrl+V)."
@@ -1005,19 +1052,33 @@ static bool draw_component(int component_type,
             }
         }
     }
+    // 3.0.5: the "?" of a greyed row can be opened too (it may explain why the row is grey): the row is enabled again
+    // before it (before, after it)
+    if (force_disabled) {
+        ImGui::PopItemFlag();
+        ImGui::PopStyleVar();
+    }
     if (info != NULL) {
         // after the box, or after the last button of the row
         if (component_type == CHECKBOX_TYPE || show_choose || show_clear || show_reset) {
             ImGui::SameLine();
         }
+        // 3.0.5: also in a block greyed by the caller (ImGui::BeginDisabled, e.g. "Show the groups button" without the
+        // on-screen controls) the "?" can be opened: Dear ImGui enables it again for this button only
+        const bool in_disabled_block = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+        if (in_disabled_block) {
+            ImGui::BeginDisabledOverrideReenable();
+        }
         const string info_id = string(INFO_BUTTON_TEXT "##info_") + message;
         if (ImGui::Button(info_id.c_str())) {
-            ADD_POPUP(message.c_str(), info);
+            // 3.0.5: "##help" in the name of the popup (not shown): "Description" was also the name of the window of
+            // the description in the main window, the same window for Dear ImGui (the text of the description went into
+            // the popup and the popup moved there, when the Options closed under it)
+            ADD_POPUP((message + "##help").c_str(), info);
         }
-    }
-    if (force_disabled) {
-        ImGui::PopItemFlag();
-        ImGui::PopStyleVar();
+        if (in_disabled_block) {
+            ImGui::EndDisabledOverrideReenable();
+        }
     }
 
     if (!gui_util_str.portrait) {
@@ -1299,7 +1360,7 @@ static void draw_sprint_files_button(int start_x, int end_x, int *pos_y) {
 static void draw_section_content(string section, int start_x, int end_x, int zindex, bool general_section, int *res) {
     if (!section.compare(INTERFACE_OPTIONS_SECTION_NAME)) {
         draw_combo("Style", start_x, end_x, res, "Blue\0Classic\0Dark\0Light\0", &gui_util_str.backup.app_flags.style_index, STYLE_COMBO_BEHAVIOUR);
-        draw_select_item(gui_util_str.backup.app_flags.roms_folder_ini, app_config_struct.roms_folder_ini, app_config_struct.root_folder_for_configuration, "Roms folder", start_x, end_x, true, false, true, true, NULL, false, res);
+        draw_select_item(gui_util_str.backup.app_flags.roms_folder_ini, app_config_struct.roms_folder_ini, app_config_struct.root_folder_for_configuration, "Roms folder", start_x, end_x, true, false, true, true, NULL, false, res, false, NULL, NULL, 0, ROMS_FOLDER_INFO_TEXT);
 
         ostringstream ttf_path;
         ttf_path << app_config_struct.resource_folder_absolute_path << "Fonts";
@@ -1350,6 +1411,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                 }
                 // The 4 groups of on-screen controls in every game (3.0.1): the same values as the button next to the
                 // gear during a game; nothing to choose without the on-screen controls. 3.0.3: that button can be hidden
+                // (3.0.5: its "?" can be opened also when the row is grey, see draw_component)
                 ImGui::BeginDisabled(!gui_util_str.backup.app_flags.mobile_show_controls);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_groups_button, SHOW_GROUPS_BUTTON_TEXT, start_x, end_x, res,
                               GROUPS_BUTTON_INFO_TEXT);
@@ -1492,6 +1554,13 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                              res_path.str().c_str(),
                              "Overlay file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num,
                              IMAGES_INFO_TEXT);
+
+            // 3.0.5: the overlay of the right controller (same folder)
+            draw_select_item(gui_util_str.backup_game.rom_flags.overlay_right_file_name,
+                             selected_rom->overlay_right_file_name,
+                             res_path.str().c_str(),
+                             "Right overlay file name", start_x, end_x, true, true, true, false, NULL, false, res, false, filters_desc, filters_ext, num,
+                             RIGHT_OVERLAY_INFO_TEXT);
 
             free_filters(filters_desc, filters_ext, num);
 
@@ -1720,6 +1789,7 @@ static void free_backup_data() {
             free(gui_util_str.backup_game.rom_flags.image_file_name);
             free(gui_util_str.backup_game.rom_flags.box_file_name);
             free(gui_util_str.backup_game.rom_flags.overlay_file_name);
+            free(gui_util_str.backup_game.rom_flags.overlay_right_file_name); // 3.0.5
         }
     }
 }
@@ -1921,7 +1991,12 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
 
             if (is_memory_blank(selected_rom->game_name)) { // 3.0.4: also only spaces (saved as an empty name)
                 free(selected_rom->game_name);
-                selected_rom->game_name = strdup(selected_rom->file_name);
+                // 3.0.5: without the folders of a ROM in a subfolder, and the crc32 for a game of the database whose
+                // file is not in the roms folder (no file name: strdup(NULL) before), as load_roms does
+                char crc_name[16];
+                snprintf(crc_name, sizeof(crc_name), "0x%08X", selected_rom->crc32);
+                selected_rom->game_name = strdup(selected_rom->file_name != NULL ?
+                                                 without_folders(selected_rom->file_name).c_str() : crc_name);
             }
 
             if (roms_configuration[config_index].game_name != NULL) {
@@ -2006,6 +2081,27 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
                 }
                 if (selected_rom->overlay_file_name != NULL) {
                     roms_configuration[config_index].overlay_file_name = strdup(selected_rom->overlay_file_name);
+                }
+            }
+
+            // Overlay of the right controller (3.0.5), the same way
+            backup_blank = is_memory_blank(gui_util_str.backup_game.rom_flags.overlay_right_file_name);
+            origin_blank = is_memory_blank(selected_rom->overlay_right_file_name);
+            if (!backup_blank || !origin_blank) {
+                image_changed |= update_on_change(&(gui_util_str.backup_game.rom_flags.overlay_right_file_name),
+                                                  &selected_rom->overlay_right_file_name,
+                                                  NULL,
+                                                  images_path.str().c_str(),
+                                                  "Specified right overlay is not valid",
+                                                  false,
+                                                  true);
+
+                if (roms_configuration[config_index].overlay_right_file_name != NULL) {
+                    free(roms_configuration[config_index].overlay_right_file_name);
+                    roms_configuration[config_index].overlay_right_file_name = NULL;
+                }
+                if (selected_rom->overlay_right_file_name != NULL) {
+                    roms_configuration[config_index].overlay_right_file_name = strdup(selected_rom->overlay_right_file_name);
                 }
             }
 

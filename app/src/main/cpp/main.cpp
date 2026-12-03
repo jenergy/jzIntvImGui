@@ -88,6 +88,10 @@ void free_rom_config_struct(rom_config_struct_t *rom_config) {
         free(rom_config->overlay_file_name);
         rom_config->overlay_file_name = nullptr;
     }
+    if (rom_config->overlay_right_file_name != nullptr) { // 3.0.5
+        free(rom_config->overlay_right_file_name);
+        rom_config->overlay_right_file_name = nullptr;
+    }
     if (rom_config->file_name != nullptr) {
         free(rom_config->file_name);
         rom_config->file_name = nullptr;
@@ -121,6 +125,10 @@ void free_rom_config_struct(rom_config_struct_t *rom_config) {
         glDeleteTextures(1, &(rom_config->texture_overlay));
     }
     rom_config->texture_overlay = 0;
+    if (rom_config->texture_overlay_right > 0) { // 3.0.5
+        glDeleteTextures(1, &(rom_config->texture_overlay_right));
+    }
+    rom_config->texture_overlay_right = 0;
     clear_controls(&(rom_config->controls[0]));
     clear_controls(&(rom_config->controls[1]));
     clear_controls(&(rom_config->controls_delta[0]));
@@ -371,6 +379,11 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
         act_config->overlay_file_name = strdup(original_config->overlay_file_name);
     }
 
+    act_config->overlay_right_file_name = nullptr; // 3.0.5
+    if (original_config->overlay_right_file_name != nullptr) {
+        act_config->overlay_right_file_name = strdup(original_config->overlay_right_file_name);
+    }
+
     if (original_config->keyboard_hack_file != nullptr) {
         act_config->keyboard_hack_file = strdup(original_config->keyboard_hack_file);
     } else {
@@ -424,9 +437,12 @@ static void copy_config(rom_config_struct_t *original_config, rom_config_struct_
     act_config->original_texture_box_height = original_config->original_texture_box_height;
     act_config->original_texture_overlay_width = original_config->original_texture_overlay_width;
     act_config->original_texture_overlay_height = original_config->original_texture_overlay_height;
+    act_config->original_texture_overlay_right_width = original_config->original_texture_overlay_right_width;
+    act_config->original_texture_overlay_right_height = original_config->original_texture_overlay_right_height;
     act_config->texture_screenshot = original_config->texture_screenshot;
     act_config->texture_box = original_config->texture_box;
     act_config->texture_overlay = original_config->texture_overlay;
+    act_config->texture_overlay_right = original_config->texture_overlay_right;
 }
 
 void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
@@ -447,6 +463,10 @@ void reset_rom_config(rom_config_struct_t *act_rom_config, uint32_t crc32) {
     act_rom_config->original_texture_overlay_width = 0;
     act_rom_config->texture_overlay = 0;
     act_rom_config->overlay_file_name = nullptr;
+    act_rom_config->original_texture_overlay_right_height = 0; // 3.0.5
+    act_rom_config->original_texture_overlay_right_width = 0;
+    act_rom_config->texture_overlay_right = 0;
+    act_rom_config->overlay_right_file_name = nullptr;
     act_rom_config->crc32 = crc32;
     act_rom_config->game_name = nullptr;
     act_rom_config->keyboard_hack_file = nullptr;
@@ -536,6 +556,186 @@ static bool is_folder_entry(const char *folder, struct dirent *entry) {
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+// 3.0.5: the ROMs in the subfolders of the roms folder (load_roms). The list shows them all, as if they were in one folder.
+// Their file_name is relative to the roms folder, with '/' on every platform ("Folder/Game.bin"): get_rom_path() and
+// check_file_presence() join it to the roms folder, as for a ROM of the roms folder. Every level up to
+// ROMS_SUBFOLDER_LEVELS. Links to folders: where d_type exists (Linux, Android) they are not followed; elsewhere (Windows)
+// a folder that contains itself through a link stops at the last level, and the ROMs it reads again are copies in other
+// folders (left out by load_roms, only in the log). Not read: the folders and files whose name starts with a dot (the
+// hidden ones) or with '$' (folders of the system on Windows, e.g. "$RECYCLE.BIN"). Only the games: the BIOS are looked
+// for only in the roms folder, as before, and a file with the content of a BIOS is not a game here either. Unlike in the
+// roms folder, only the files with the extension of a ROM are read, and not the ones larger than
+// ROMS_SUBFOLDER_MAX_BYTES: a subfolder may hold the images of its games, or the files of other systems with the same
+// extensions (".bin" of the CD images, hundreds of MB), read byte by byte by file_crc32() at every start. A file that
+// cannot be read (also a path too long for Windows) is left out with a line in the log; before, it got the CRC32
+// 0xFFFFFFFF of a failed reading and went in the list as a game.
+#define ROMS_SUBFOLDER_LEVELS 8
+#define ROMS_SUBFOLDER_MAX_BYTES (4 * 1024 * 1024) // the largest Intellivision ROMs are a few hundred KB
+
+// The name of a game file: the extension of a ROM, not the name of a BIOS (the same test as in load_roms)
+static bool is_game_file_name(const char *name) {
+    const size_t len = strlen(name);
+    const char *p;
+    if (has_luigi_extension(name)) {
+        p = name + len - 6;
+    } else {
+        if (len < 4) return false;
+        p = name + (len - 4);
+        if ((*p) != '.') return false;
+    }
+    if (strcasecmp(p, ".bin") && strcasecmp(p, ".rom") && strcasecmp(p, ".int") && strcasecmp(p, ".cc3") &&
+        strcasecmp(p, ".luigi") && strcasecmp(p, ".itv")) {
+        return false;
+    }
+    return strcasecmp(name, "exec.bin") && strcasecmp(name, "grom.bin") && strcasecmp(name, "wbexec.bin") &&
+           strcasecmp(name, "gromintv.bin") && strcasecmp(name, "ecs.bin");
+}
+
+// A folder of the roms folder that is not read: hidden (".", "..", ".git"...) or of the system on Windows ("$RECYCLE.BIN")
+static bool is_skipped_folder_name(const char *name) {
+    return name[0] == '.' || name[0] == '$';
+}
+
+// The files of the subfolders left out, counted for one line of the log
+struct subfolder_skips_t {
+    int too_large = 0;
+    int unreadable = 0;
+};
+
+static void load_roms_of_subfolder(const string &roms_folder, const string &relative, int level,
+                                   struct app_config_struct_t *app_conf, vector<rom_config_struct_t> *found_roms,
+                                   int w, int h, subfolder_skips_t *skips) {
+    const string path = roms_folder + "/" + relative;
+    DIR *dir = opendir(path.c_str());
+    if (dir == nullptr) {
+        Log(LOG_INFO) << "Folder not read: " << relative;
+        return;
+    }
+    vector<string> subfolders;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        step_loading(w, h);
+        if (entry->d_name[0] == '.') { // ".", ".." and the hidden ones
+            continue;
+        }
+        if (is_folder_entry(path.c_str(), entry)) {
+            if (!is_skipped_folder_name(entry->d_name)) {
+                subfolders.push_back(relative + "/" + entry->d_name);
+            }
+            continue;
+        }
+        if (!is_game_file_name(entry->d_name)) {
+            continue;
+        }
+        const string name = relative + "/" + entry->d_name;
+        const string complete_filename = roms_folder + "/" + name; // the whole path (a char[FILENAME_MAX] cut it)
+        struct stat st;
+        if (stat(complete_filename.c_str(), &st) != 0) {
+            Log(LOG_INFO) << "File not read: " << name;
+            skips->unreadable++;
+            continue;
+        }
+        if (st.st_size > ROMS_SUBFOLDER_MAX_BYTES) {
+            skips->too_large++;
+            continue;
+        }
+        FILE *f = fopen(complete_filename.c_str(), "rb");
+        if (f == nullptr) {
+            Log(LOG_INFO) << "File not read: " << name;
+            skips->unreadable++;
+            continue;
+        }
+        fclose(f);
+        const uint32_t crc32 = file_crc32((char *) complete_filename.c_str());
+        if (crc32 == 0 || crc32 == app_conf->execBinCrc32 || crc32 == app_conf->gromBinCrc32 ||
+            crc32 == app_conf->tutorvisionExecBinCrc32 || crc32 == app_conf->tutorvisionGromBinCrc32 ||
+            crc32 == app_conf->ecsBinCrc32) {
+            continue;
+        }
+        rom_config_struct_t config;
+        reset_rom_config(&config, crc32);
+        config.file_name = strdup(name.c_str());
+        config.available_status = ROM_AVAILABLE_STATUS_UNKNOWN;
+        clear_sdl_frect(&config.mobile_landscape_rect);
+        clear_sdl_frect(&config.mobile_portrait_rect);
+        found_roms->push_back(config);
+    }
+    closedir(dir);
+    for (const string &subfolder : subfolders) {
+        if (level < ROMS_SUBFOLDER_LEVELS) {
+            load_roms_of_subfolder(roms_folder, subfolder, level + 1, app_conf, found_roms, w, h, skips);
+        } else {
+            Log(LOG_INFO) << "Folder not read (more than " << ROMS_SUBFOLDER_LEVELS << " levels): " << subfolder;
+        }
+    }
+}
+
+// The folder of a ROM of the list, relative to the roms folder ("" = the roms folder)
+static string rom_folder_of(const char *file_name) {
+    const string name = file_name;
+    const size_t slash = name.rfind('/');
+    return slash == string::npos ? "" : name.substr(0, slash);
+}
+
+// 3.0.5: the same ROM (the same CRC32) more than once, now also in the subfolders. found_roms is sorted by CRC32 keeping the
+// order of the reading (the roms folder first). Of the copies of a ROM, the list keeps (remove_duplicates keeps the first):
+// the one with its .cfg next to it (a .bin without it would start with the default memory map), then the one less deep,
+// then the first one read. The copies in a folder where no other copy is (e.g. a whole Sprint folder copied into a
+// subfolder, a backup folder) are left out here with a line in the log; the copies in the same folder are left to
+// remove_duplicates, with the popup "Multiple CRC32" as before.
+static void keep_best_copy_of_every_rom(const string &roms_folder, vector<rom_config_struct_t> *found_roms) {
+    size_t start = 0;
+    while (start < found_roms->size()) {
+        size_t end = start + 1;
+        while (end < found_roms->size() && (*found_roms)[end].crc32 == (*found_roms)[start].crc32) {
+            end++;
+        }
+        if (end - start > 1) {
+            struct copy_t {
+                size_t index;
+                bool has_cfg;
+                size_t depth;
+                string folder;
+            };
+            vector<copy_t> copies;
+            for (size_t i = start; i < end; i++) {
+                const char *file_name = (*found_roms)[i].file_name;
+                const string cfg = roms_folder + "/" + remove_file_extension(file_name) + ".cfg";
+                copies.push_back({i, exist_file(cfg.c_str()), (size_t) std::count(file_name, file_name + strlen(file_name), '/'),
+                                  rom_folder_of(file_name)});
+            }
+            std::stable_sort(copies.begin(), copies.end(), [](const copy_t &a, const copy_t &b) {
+                if (a.has_cfg != b.has_cfg) return a.has_cfg;
+                return a.depth < b.depth;
+            });
+            vector<rom_config_struct_t> group;
+            for (const copy_t &c : copies) {
+                group.push_back((*found_roms)[c.index]);
+            }
+            // the kept copy first; a copy without another copy in its folder goes out
+            vector<rom_config_struct_t> kept;
+            kept.push_back(group[0]);
+            for (size_t k = 1; k < group.size(); k++) {
+                bool same_folder = false;
+                for (size_t j = 0; j < group.size(); j++) {
+                    same_folder |= j != k && copies[j].folder == copies[k].folder;
+                }
+                if (same_folder) {
+                    kept.push_back(group[k]);
+                } else {
+                    Log(LOG_INFO) << "Same ROM in another folder: '" << group[k].file_name << "' (the list keeps '"
+                                  << group[0].file_name << "')";
+                    free_rom_config_struct(&group[k]);
+                }
+            }
+            found_roms->erase(found_roms->begin() + start, found_roms->begin() + end);
+            found_roms->insert(found_roms->begin() + start, kept.begin(), kept.end());
+            end = start + kept.size();
+        }
+        start = end;
+    }
+}
+
 // roms_config is a copy of the configuration read from the ini (roms_configuration), on purpose: to build the list this
 // function writes two temporary marks into it, available_status (found / not found) and file_name (pointing to the memory
 // of found_roms, freed at the end), and copy_config() takes them into the list. The copy is shallow (same char * and
@@ -576,9 +776,13 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             app_config_struct.custom_font_loaded = false;
         }
 
+        vector<string> subfolders; // 3.0.5: read after the roms folder (load_roms_of_subfolder)
         while ((Dirent = readdir(dir)) != nullptr) {
             step_loading(w, h);
             if (is_folder_entry(roms_list_struct_ptr->folder, Dirent) && strcmp(Dirent->d_name, ".")) {
+                if (!is_skipped_folder_name(Dirent->d_name)) { // not "..", the hidden ones and "$RECYCLE.BIN"...
+                    subfolders.push_back(Dirent->d_name);
+                }
             } else {
                 // The extension: the last 4 chars, or 6 for ".luigi" (before, always 4: the .luigi files, in the list of
                 // the extensions below, never entered the ROM list)
@@ -707,6 +911,16 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
             }
         }
         closedir(dir); // was called also when opendir() failed: closedir(NULL)
+        const size_t in_roms_folder = found_roms.size();
+        subfolder_skips_t skips;
+        for (const string &subfolder : subfolders) {
+            load_roms_of_subfolder(roms_list_struct_ptr->folder, subfolder, 1, app_conf, &found_roms, w, h, &skips);
+        }
+        if (!subfolders.empty()) {
+            Log(LOG_INFO) << "Rom files in the subfolders of the roms folder: " << (found_roms.size() - in_roms_folder)
+                          << " (left out: " << skips.too_large << " larger than " << ROMS_SUBFOLDER_MAX_BYTES / (1024 * 1024)
+                          << " MB, " << skips.unreadable << " not readable)";
+        }
         if (!gui_util_str.show_loading) {
             if (custom_font != nullptr) {
                 ImGui::PushFont(custom_font, 0.0f); // 0 = keep the current size
@@ -717,7 +931,21 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         ADD_POPUP("Path invalid", "Roms path invalid:" << roms_list_struct_ptr->folder);
     }
 
-    sort_config_by_crc_32(&found_roms);
+    // 3.0.5: stable, so the copies of a ROM keep the order of the reading (the roms folder first, then the subfolders);
+    // before std::sort (sort_config_by_crc_32), and which copy the list kept was not fixed
+    std::stable_sort(found_roms.begin(), found_roms.end(), compareByCrc32);
+    // 3.0.5: the files with the same content as another one (the same ROM with two names, e.g. "Game_Name.bin" and
+    // "Game Name.bin" of the same package, or in two folders), noted before keep_best_copy_of_every_rom() and
+    // remove_duplicates() keep only one of them: the Sprint files may be next to another one (utils/sprint_files.cpp)
+    roms_list_struct_ptr->same_crc_files.clear();
+    for (size_t i = 0; i < found_roms.size(); i++) {
+        if ((i > 0 && found_roms[i - 1].crc32 == found_roms[i].crc32) ||
+            (i + 1 < found_roms.size() && found_roms[i + 1].crc32 == found_roms[i].crc32)) {
+            roms_list_struct_ptr->same_crc_files.emplace_back(found_roms[i].crc32, string(found_roms[i].file_name));
+        }
+    }
+    std::sort(roms_list_struct_ptr->same_crc_files.begin(), roms_list_struct_ptr->same_crc_files.end());
+    keep_best_copy_of_every_rom(roms_list_struct_ptr->folder, &found_roms);
     remove_duplicates(&found_roms, false);
 
     // Check cross infos
@@ -746,7 +974,8 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         } else {
             // Non trovato in config file
             if (crc32 != prev_crc32) {
-                found_roms[i].game_name = strdup(found_roms[i].file_name);
+                // 3.0.5: without the folders of a ROM in a subfolder ("Folder/Game.bin" -> "Game.bin")
+                found_roms[i].game_name = strdup(without_folders(found_roms[i].file_name).c_str());
                 unknown++;
             } else {
                 found_roms[i].game_name = strdup("");
@@ -795,7 +1024,8 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                 free(act_config->game_name);
                 char crc_name[16];
                 snprintf(crc_name, sizeof(crc_name), "0x%08X", act_config->crc32);
-                act_config->game_name = strdup(act_config->file_name != nullptr ? act_config->file_name : crc_name);
+                act_config->game_name = strdup(act_config->file_name != nullptr ?
+                                               without_folders(act_config->file_name).c_str() : crc_name); // 3.0.5
             }
             roms_list_struct_ptr->list.push_back(config);
         }
@@ -1091,9 +1321,15 @@ extern "C" void manage_screenshot_file(char *filename) {
 
         int index = find_roms_config_index(gui_util_str.rom_index_selected);
         if (index != -1) {
-            // was only ": / ? \" removed: with * " < > | the copy failed on Windows and the ROM file name was used
-            prefix_file = remove_invalid_file_name_chars(roms_configuration[index].game_name);
-            prefixes.push_back(prefix_file);
+            // 3.0.5: a game of the database with no name (ini written by hand, or a name of blanks: the empty values are
+            // not read) has only the prefix of the name of its file, above. Before, a std::string made from NULL closed
+            // the app at the screenshot (the name of the list instead is the file name with its extension: "Game.bin.gif")
+            const char *name = roms_configuration[index].game_name;
+            if (!is_memory_blank(name)) {
+                // was only ": / ? \" removed: with * " < > | the copy failed on Windows and the ROM file name was used
+                prefix_file = remove_invalid_file_name_chars(name);
+                prefixes.push_back(prefix_file);
+            }
         }
 
         ostringstream final_file;
@@ -1174,6 +1410,7 @@ void android_stdio_capture(bool on, std::string *captured); // plat_android_stdi
 #endif
 static int capture_saved_fd = -1; // the real stderr while it goes to the pipe
 static int capture_read_fd = -1;
+static void stderr_capture_at_exit();
 #endif
 
 extern "C" void jzintvimgui_stderr_capture(int on) {
@@ -1182,6 +1419,11 @@ extern "C" void jzintvimgui_stderr_capture(int on) {
 #elif !defined(__SWITCH__)
     fflush(stderr);
     if (on) {
+        static bool at_exit_set = false;
+        if (!at_exit_set) {
+            at_exit_set = true;
+            atexit(stderr_capture_at_exit);
+        }
         captured_stderr.clear();
         int fds[2];
         if (capture_read_fd >= 0 || capture_pipe(fds) != 0) {
@@ -1219,6 +1461,18 @@ extern "C" void jzintvimgui_stderr_capture(int on) {
     }
 #endif
 }
+
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
+// 3.0.5: some errors inside cfg_init make jzintv call exit() (a window that cannot be made, a wrong option of a
+// joystick such as --js0a=foo...) while the capture is on: its text stayed in the pipe and the app ended with no
+// explanation (before 3.0.1 the line was on stderr). Registered with atexit at the first capture: at the exit of the
+// app, a capture still on is closed, its text goes to the real stderr
+static void stderr_capture_at_exit() {
+    if (capture_read_fd >= 0) {
+        jzintvimgui_stderr_capture(0);
+    }
+}
+#endif
 
 // The last lines of a text (at most max_lines lines and about max_chars characters)
 static string last_lines(const string &text, int max_lines, size_t max_chars) {
@@ -2116,6 +2370,17 @@ static int start_game_from_command_line(const char *arg) {
     roms_list_struct = roms_list_struct_t{};
     roms_list_struct.folder = strdup(app_config_struct.roms_folder_absolute_path);
     load_roms(&app_config_struct, &roms_list_struct, roms_configuration, false);
+    // 3.0.5: the warning "Multiple CRC32" of the list (two copies of a rom in the same folder) goes to the log: a game that
+    // ran ended with it as an error (message box, error applet of the Switch, exit code 1). Only that one: the errors made
+    // before it ("Resource folder not found", "Path invalid"...) stay in the popup, shown with the error of the game, which
+    // they explain (an exec.bin not found because the app was started from another folder). With such an error first, the
+    // popup has its title and the warning stays in it too
+    if (popup != nullptr && strcmp(popup->title, "Multiple CRC32") == 0) {
+        for (const string &message : popup->messages) {
+            Log(LOG_INFO) << "Warning not shown (game from the command line): " << popup->title << ": " << message;
+        }
+        free_popup();
+    }
 
     int index = -1;
     for (int i = 0; i < (int) roms_list_struct.list.size(); i++) {

@@ -30,6 +30,11 @@ static void images_turn_stop() {
 static bool images_turn_has_image(const rom_config_struct_t *rom, int tab) {
     const char *name = tab == 0 ? rom->image_file_name : tab == 1 ? rom->box_file_name : rom->overlay_file_name;
     const uint32_t texture = tab == 0 ? rom->texture_screenshot : tab == 1 ? rom->texture_box : rom->texture_overlay;
+    // 3.0.5: the overlay tab also with only the overlay of the right controller
+    if (tab == 2 && rom->overlay_right_file_name != NULL && rom->overlay_right_file_name[0] != '\0' &&
+        rom->texture_overlay_right != (uint32_t) -1) {
+        return true;
+    }
     return name != NULL && name[0] != '\0' && texture != (uint32_t) -1;
 }
 
@@ -359,10 +364,12 @@ static void answer_interrupted_game(bool yes) {
     submit_gui_event(PREPARE_FOR_LAUNCH_GAME_EVENT, index, 0);
 }
 
-// Once, when the list is ready and nothing else is going on
+// Once, when the list is ready and nothing else is going on. 3.0.5: not while the Options are open (opened in the same
+// frame): the question went over them, and "Yes" changed the selected game while the Options held the data of another
+// one (saved into the wrong game, data freed twice); now it waits for them to close
 static void check_interrupted_game() {
     static bool checked = false;
-    if (checked || popup != nullptr || !gui_events.empty()) {
+    if (checked || popup != nullptr || !gui_events.empty() || gui_util_str.show_config_window) {
         return;
     }
     checked = true;
@@ -399,7 +406,9 @@ static void answer_sprint_files(bool yes) {
 
 static void check_sprint_files() {
     static bool checked = false;
-    if (checked || popup != nullptr || !gui_events.empty()) {
+    // 3.0.5: not while the Options are open (as check_interrupted_game): "Yes" imported into the selected game and the
+    // Game tab, holding its data of before, wrote them back at Save & Close
+    if (checked || popup != nullptr || !gui_events.empty() || gui_util_str.show_config_window) {
         return;
     }
     checked = true;
@@ -930,6 +939,28 @@ void manage_popup_over_options() {
         }
         free_popup();
     }
+}
+
+// 3.0.5: the Escape key (desktop, Android) and the Back key of Android with a popup open close the popup: a message as
+// with OK; a question WITHOUT an answer, so it comes again another time (the question "Resume game": "No" deletes the
+// automatic save of the interrupted game, the Back key must not do it; the question of the Sprint files: not recorded
+// as answered). The B button of a game controller never reaches the Options or the app while a popup is open. Before,
+// they closed the Options under a popup without saving them (a "?" of the Options: the changes were lost and the popup
+// stayed, over the list), or with a popup over the list they quit the app. True if a popup was closed
+// (plat_desktop.cpp, plat_android.cpp: then nothing else is closed)
+bool back_key_on_popup() {
+    if (popup == nullptr || popup->answered) {
+        return false;
+    }
+    const bool question = popup->on_answer != nullptr;
+    popup->answered = true; // on_answer is never called: no answer (also a second key before the closing does nothing)
+    if (gui_util_str.show_config_window) {
+        free_popup(); // over the Options: closed at once, as with Enter (keys_of_popup_over_options)
+    } else {
+        answer_popup(); // closed by the next GUI event, as with a click on its button (on_answer skipped: answered)
+    }
+    Log(LOG_INFO) << (question ? "Question closed without an answer" : "Popup closed") << " with the Escape or Back key";
+    return true;
 }
 
 // 3.0.3: the keys of a popup over the Options, as in the main window (manage_key_pressed_main): Enter or A answers (OK,

@@ -149,6 +149,89 @@ void clear_roms_textures(struct roms_list_struct_t *roms_list_struct) {
             glDeleteTextures(1, &(rom_config->texture_overlay));
         }
         rom_config->texture_overlay = 0;
+
+        if (rom_config->texture_overlay_right > 0) { // 3.0.5
+            glDeleteTextures(1, &(rom_config->texture_overlay_right));
+        }
+        rom_config->texture_overlay_right = 0;
+    }
+}
+
+// The texture of one image of a game, loaded from its file the first time it is drawn: 0 = not loaded yet, -1 = no
+// image (no name, file not found or not readable). 'load_now' false (mobile mode, the list still moving): not loaded
+// yet, with the size of the empty image. (3.0.5: out of manage_image_window, for the two overlays side by side)
+static GLuint game_image(struct app_config_struct_t *app_config_struct, bool load_now, const char *sub_folder,
+                         const char *image_file_name, uint32_t *txtr, int *orig_width, int *orig_height) {
+    if (*txtr != 0) {
+        return *txtr;
+    }
+    if (!load_now) {
+        *orig_width = NO_GAME_IMAGE_X;
+        *orig_height = NO_GAME_IMAGE_Y;
+        return 0;
+    }
+    // 3.0.5: also an empty name (a field cleared in the Options is saved as ""): no image, without the warning "Unable
+    // to load image" (before, the folder itself was opened; the images in turn now show the Overlay tab also for a game
+    // with only the overlay of the right controller)
+    if (!is_memory_blank(image_file_name)) {
+        char complete_filename[FILENAME_MAX];
+        snprintf(complete_filename, sizeof(complete_filename), "%s%s/%s", app_config_struct->resource_folder_absolute_path, sub_folder,
+                 image_file_name);
+        if (exist_file(complete_filename)) {
+            bool res = LoadTextureFromFile(complete_filename, &game_image_texture, &game_image_width, &game_image_height);
+            if (res) {
+                *txtr = game_image_texture;
+                *orig_width = game_image_width;
+                *orig_height = game_image_height;
+            } else {
+                ADD_CONFIG_WARNING("Unable to load image: " << complete_filename);
+                *txtr = -1;
+            }
+        } else {
+            ADD_CONFIG_WARNING("Unable to find image: " << complete_filename);
+            *txtr = -1;
+        }
+    } else {
+        *txtr = -1;
+    }
+    return *txtr;
+}
+
+// The size of an image drawn as large as it fits in a box of 'size' (the empty image for a texture -1). 3.0.5: out of
+// draw_game_image, to place the two overlays side by side before drawing them
+static void fitted_image_size(ImVec2 size, GLuint texture, int orig_width, int orig_height, int *act_image_width,
+                              int *act_image_height) {
+    const bool has_image = texture != (GLuint) -1;
+    const int image_width = has_image ? orig_width : NO_GAME_IMAGE_X;
+    const int image_height = has_image ? orig_height : NO_GAME_IMAGE_Y;
+    *act_image_height = size.y;
+    *act_image_width = (*act_image_height * image_width / image_height);
+    if (*act_image_width > size.x) {
+        *act_image_width = size.x;
+        *act_image_height = (*act_image_width * image_height / image_width);
+    }
+}
+
+// Draws an image as large as it fits in a box of 'size' that starts at the cursor, in its middle (the empty image for a
+// texture -1). 'alpha' < 1: the images in turn fading out or in (3.0.1)
+static void draw_game_image(ImVec2 size, GLuint texture, int orig_width, int orig_height, float alpha) {
+    const bool has_image = texture != (GLuint) -1;
+    int act_image_width;
+    int act_image_height;
+    fitted_image_size(size, texture, orig_width, orig_height, &act_image_width, &act_image_height);
+    ImVec2 pos = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(pos.x + (float) ((size.x - act_image_width) / 2), pos.y + (float) ((size.y - act_image_height) / 2)));
+
+    const ImVec4 tint(1.0f, 1.0f, 1.0f, alpha);
+    const ImVec4 no_bg(0.0f, 0.0f, 0.0f, 0.0f);
+    if (has_image) {
+        ImGui::ImageWithBg((ImTextureID) (intptr_t) texture, ImVec2(act_image_width, act_image_height), ImVec2(0, 0),
+                           ImVec2(1, 1), no_bg, tint);
+    } else if (empty_game_image_texture != 0) {
+        ImGui::ImageWithBg((ImTextureID) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height),
+                           ImVec2(0, 0), ImVec2(1, 1), no_bg, tint);
+    } else {
+        ImGui::Text("Image not available");
     }
 }
 
@@ -165,113 +248,77 @@ void manage_image_window(ImVec2 size,
 
     // The three tabs: 0 = Screenshots, 1 = Boxes, 2 = Overlays (2026-11-15)
     rom_config_struct_t *rom = &roms_list_struct->list[rom_index_selected];
-    const char *sub_folder;
-    char *image_file_name;
-    uint32_t *txtr;
-    int *orig_width;
-    int *orig_height;
-    if (tab_selected == 0) {
-        sub_folder = "Images/Screenshots";
-        image_file_name = rom->image_file_name;
-        txtr = &rom->texture_screenshot;
-        orig_width = &rom->original_texture_screenshot_width;
-        orig_height = &rom->original_texture_screenshot_height;
-    } else if (tab_selected == 1) {
-        sub_folder = "Images/Boxes";
-        image_file_name = rom->box_file_name;
-        txtr = &rom->texture_box;
-        orig_width = &rom->original_texture_box_width;
-        orig_height = &rom->original_texture_box_height;
-    } else {
-        sub_folder = "Images/Overlays";
-        image_file_name = rom->overlay_file_name;
-        txtr = &rom->texture_overlay;
-        orig_width = &rom->original_texture_overlay_width;
-        orig_height = &rom->original_texture_overlay_height;
-    }
-    game_image_texture = *txtr;
 
-    if (game_image_texture == 0) {
-        bool loadImage = false;
-        if (!app_config_struct->mobile_mode) {
-            loadImage = true;
-        } else {
-            // In mobile mode we wait for list stopped, before loading an image (only landscape)
-            long millis = get_act_millis();
-            if (*last_millis_checked == 0) {
-                *last_millis_checked = millis;
-            }
-            if (roms_list_scrollable->window->Scroll.y == mobile_last_landscape_scrollbar_pos &&
-                *last_rom_index_checked == rom_index_selected) {
-                if (millis - *last_millis_checked > 150 && !roms_list_scrollable->is_dragging &&
-                    !roms_list_scrollable->is_auto_scrolling) {
-                    loadImage = true;
-                }
+    // Whether an image not loaded yet can be loaded now: decided once per frame, the first time an image needs it (as
+    // before 3.0.5, when only one image was drawn): in mobile mode we wait for the list stopped (only landscape)
+    int can_load = -1;
+    auto load_now = [&]() -> bool {
+        if (can_load == -1) {
+            bool loadImage = false;
+            if (!app_config_struct->mobile_mode) {
+                loadImage = true;
             } else {
-                *last_millis_checked = millis;
-            }
-            *last_rom_index_checked = rom_index_selected;
-        }
-        if (loadImage) {
-            if (image_file_name != NULL) {
-                char complete_filename[FILENAME_MAX];
-                snprintf(complete_filename, sizeof(complete_filename), "%s%s/%s", app_config_struct->resource_folder_absolute_path, sub_folder,
-                         image_file_name);
-                if (exist_file(complete_filename)) {
-                    bool res = LoadTextureFromFile(complete_filename, &game_image_texture, &game_image_width, &game_image_height);
-                    if (res) {
-                        *txtr = game_image_texture;
-                        *orig_width = game_image_width;
-                        *orig_height = game_image_height;
-                    } else {
-                        ADD_CONFIG_WARNING("Unable to load image: " << complete_filename);
-                        *txtr = -1;
+                long millis = get_act_millis();
+                if (*last_millis_checked == 0) {
+                    *last_millis_checked = millis;
+                }
+                if (roms_list_scrollable->window->Scroll.y == mobile_last_landscape_scrollbar_pos &&
+                    *last_rom_index_checked == rom_index_selected) {
+                    if (millis - *last_millis_checked > 150 && !roms_list_scrollable->is_dragging &&
+                        !roms_list_scrollable->is_auto_scrolling) {
+                        loadImage = true;
                     }
                 } else {
-                    ADD_CONFIG_WARNING("Unable to find image: " << complete_filename);
-                    *txtr = -1;
+                    *last_millis_checked = millis;
                 }
-            } else {
-                *txtr = -1;
+                *last_rom_index_checked = rom_index_selected;
             }
-            game_image_texture = *txtr;
-        } else {
-            *orig_width = NO_GAME_IMAGE_X;
-            *orig_height = NO_GAME_IMAGE_Y;
+            can_load = loadImage ? 1 : 0;
         }
-    }
-    int act_image_height = size.y;
-    int act_image_width = (act_image_height *
-                           ((game_image_texture != (GLuint) -1)
-                            ? *orig_width
-                            : NO_GAME_IMAGE_X) /
-                           ((game_image_texture != (GLuint) -1)
-                            ? *orig_height
-                            : NO_GAME_IMAGE_Y));
-    if (act_image_width > size.x) {
-        act_image_width = size.x;
-        act_image_height = (act_image_width *
-                            ((game_image_texture != (GLuint) -1)
-                             ? *orig_height
-                             : NO_GAME_IMAGE_Y) /
-                            ((game_image_texture != (GLuint) -1)
-                             ? *orig_width
-                             : NO_GAME_IMAGE_X));
-    }
-    ImVec2 pos = ImGui::GetCursorPos();
-    ImGui::SetCursorPos(ImVec2(pos.x + (float) ((size.x - act_image_width) / 2), pos.y + (float) ((size.y - act_image_height) / 2)));
+        return can_load == 1;
+    };
+    auto texture_of = [&](const char *sub_folder, const char *image_file_name, uint32_t *txtr, int *orig_width,
+                          int *orig_height) -> GLuint {
+        return *txtr != 0 ? *txtr : game_image(app_config_struct, load_now(), sub_folder, image_file_name, txtr, orig_width,
+                                               orig_height);
+    };
 
-    // 'alpha' < 1: the images in turn fading out or in (3.0.1)
-    const ImVec4 tint(1.0f, 1.0f, 1.0f, alpha);
-    const ImVec4 no_bg(0.0f, 0.0f, 0.0f, 0.0f);
-    if ((game_image_texture != (GLuint) -1)) {
-        ImGui::ImageWithBg((ImTextureID) (intptr_t) game_image_texture, ImVec2(act_image_width, act_image_height), ImVec2(0, 0),
-                           ImVec2(1, 1), no_bg, tint);
-    } else if (empty_game_image_texture != 0) {
-        ImGui::ImageWithBg((ImTextureID) (intptr_t) empty_game_image_texture, ImVec2(act_image_width, act_image_height),
-                           ImVec2(0, 0), ImVec2(1, 1), no_bg, tint);
+    if (tab_selected == 0) {
+        const GLuint texture = texture_of("Images/Screenshots", rom->image_file_name, &rom->texture_screenshot,
+                                          &rom->original_texture_screenshot_width, &rom->original_texture_screenshot_height);
+        draw_game_image(size, texture, rom->original_texture_screenshot_width, rom->original_texture_screenshot_height, alpha);
+    } else if (tab_selected == 1) {
+        const GLuint texture = texture_of("Images/Boxes", rom->box_file_name, &rom->texture_box,
+                                          &rom->original_texture_box_width, &rom->original_texture_box_height);
+        draw_game_image(size, texture, rom->original_texture_box_width, rom->original_texture_box_height, alpha);
     } else {
-        ImGui::Text("Image not available");
+        const GLuint texture = texture_of("Images/Overlays", rom->overlay_file_name, &rom->texture_overlay,
+                                          &rom->original_texture_overlay_width, &rom->original_texture_overlay_height);
+        if (is_memory_blank(rom->overlay_right_file_name)) {
+            draw_game_image(size, texture, rom->original_texture_overlay_width, rom->original_texture_overlay_height, alpha);
+        } else {
+            // 3.0.5: the overlays of the two controllers side by side, the left one on the left, each at most in half the
+            // width, close to each other with a small gap and centered together (each one in the middle of its half left
+            // a wide gap between them when the height decides the size)
+            const GLuint right = texture_of("Images/Overlays", rom->overlay_right_file_name, &rom->texture_overlay_right,
+                                            &rom->original_texture_overlay_right_width,
+                                            &rom->original_texture_overlay_right_height);
+            const float gap = size.x * 0.02f;
+            const ImVec2 half((size.x - gap) / 2, size.y);
+            int left_width, right_width, unused_height;
+            fitted_image_size(half, texture, rom->original_texture_overlay_width, rom->original_texture_overlay_height,
+                              &left_width, &unused_height);
+            fitted_image_size(half, right, rom->original_texture_overlay_right_width,
+                              rom->original_texture_overlay_right_height, &right_width, &unused_height);
+            const ImVec2 pos = ImGui::GetCursorPos();
+            const float x = pos.x + (size.x - (left_width + gap + right_width)) / 2;
+            ImGui::SetCursorPos(ImVec2(x, pos.y));
+            draw_game_image(ImVec2(left_width, size.y), texture, rom->original_texture_overlay_width,
+                            rom->original_texture_overlay_height, alpha);
+            ImGui::SetCursorPos(ImVec2(x + left_width + gap, pos.y));
+            draw_game_image(ImVec2(right_width, size.y), right, rom->original_texture_overlay_right_width,
+                            rom->original_texture_overlay_right_height, alpha);
+        }
     }
 }
 

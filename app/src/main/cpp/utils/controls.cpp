@@ -468,6 +468,23 @@ static void groups_panel_callback(void *val) {
     set_groups_panel(!groups_panel_open);
 }
 
+// 3.0.5: a save of the ini during a game that does not save the layout (the groups of on-screen controls): the screen of
+// the game stays where it is. save_config_file() sets the references of the screen to NULL (init_jzintv_screen_references)
+// so that the next frame makes it again from the saved layout: a screen moved in the configuration mode and not saved
+// went back to the saved place at a box of the groups (and, in background, at the save of a group changed by
+// ONSCREEN_KEYPAD). The references point to the rectangles of screen.cpp, which the save does not change
+static void save_config_file_keeping_screen() {
+    SDL_Rect *rect_portrait = *get_act_jzintv_rendering_rect_ref(true);
+    SDL_Rect *rect_landscape = *get_act_jzintv_rendering_rect_ref(false);
+    SDL_FRect *frect_portrait = *get_act_jzintv_rendering_frect_ref(true);
+    SDL_FRect *frect_landscape = *get_act_jzintv_rendering_frect_ref(false);
+    save_config_file();
+    *get_act_jzintv_rendering_rect_ref(true) = rect_portrait;
+    *get_act_jzintv_rendering_rect_ref(false) = rect_landscape;
+    *get_act_jzintv_rendering_frect_ref(true) = frect_portrait;
+    *get_act_jzintv_rendering_frect_ref(false) = frect_landscape;
+}
+
 // A box of the drop-down: the group is shown / hidden in every game, saved at once in [General]. 3.0.3: in this game only
 // when the game has its own choice (Options, Game tab), saved in its section; then the drop-down closes by itself (one
 // touch less: the button, the box, and that's all). save = false: saved at the end of the game (ONSCREEN_KEYPAD)
@@ -500,7 +517,7 @@ static void toggle_group(int group, bool save) {
     }
     release_effective_game_controls(); // a control that disappears never stays pressed
     if (save) {
-        save_config_file();
+        save_config_file_keeping_screen();
     } else {
         groups_save_pending = true;
     }
@@ -2927,6 +2944,11 @@ static void populate_effective_game_controls(vector<Control *> container[2]) {
         for (int i = 0; i < device_default_controls[hand_index].size(); i++) {
             string event = device_default_controls[hand_index][i]->original_event;
             Control *c = get_effective_game_control_by_event(event, hand_index);
+            // 3.0.5: the function of the control is the one of the device control (init_default_game_controls: QUIT asks
+            // "Quit game?", CHANGE_PLAYER changes the player, KEYBOARD shows the ECS keyboard). A control of the global
+            // layout read from the ini ([Controls]) is made new without it (add_new_delta_default_control), and so the
+            // layouts of the games made from it: QUIT quit the game at once, CHANGE_PLAYER and KEYBOARD did nothing.
+            c->config_func = device_default_controls[hand_index][i]->config_func;
 
             std::map<string, vector<string>>::iterator pos = children_map.find(c->original_event);
             if (pos != children_map.end()) {
@@ -3277,7 +3299,7 @@ static void free_overlay(); // overlay of the keypad (below)
 void save_pending_groups() {
     if (groups_save_pending) {
         groups_save_pending = false;
-        save_config_file();
+        save_config_file_keeping_screen();
     }
 }
 
@@ -3876,18 +3898,26 @@ void init_controls() {
 static const float overlay_cell_x[4] = {33, 112, 191, 270};
 static const float overlay_cell_y[5] = {132, 214, 297, 380, 462};
 #define OVERLAY_PIECE_PREFIX "\x01overlay:" // file name of a key that shows its piece: "\x01overlay:<cell>" or ":<cell>p"
+// 3.0.5: a piece of the overlay of the right controller: "\x01overlayR:<cell>" or ":<cell>p" (does not start with the
+// prefix above: 'R' is where its ':' is)
+#define OVERLAY_RIGHT_PIECE_PREFIX "\x01overlayR:"
 #define OVERLAY_PRESSED_DARK 160          // color mod of a pressed piece (255 = as it is)
-static string overlay_path;               // overlay of the game being played ("" = none)
-static SDL_Surface *overlay_surface = nullptr;
+// The overlays of the game being played ("" = none): [0] the overlay, [1] the overlay of the right controller (3.0.5)
+static string overlay_path[2];
+static SDL_Surface *overlay_surface[2] = {nullptr, nullptr};
 
-// Cell of a key of the keypad (row by row: 1 2 3 / 4 5 6 / 7 8 9 / CLEAR 0 ENTER), -1 if not a key of the keypad
-static int overlay_cell_of_event(const string &event) {
+// Cell of a key of the keypad (row by row: 1 2 3 / 4 5 6 / 7 8 9 / CLEAR 0 ENTER), -1 if not a key of the keypad.
+// 3.0.5: 'right' = a key of the right controller (PD0R_..., the controls of player 2)
+static int overlay_cell_of_event(const string &event, bool *right = nullptr) {
     static const char *keys[12][2] = {{PD0L_KP1, PD0R_KP1}, {PD0L_KP2, PD0R_KP2}, {PD0L_KP3, PD0R_KP3},
                                       {PD0L_KP4, PD0R_KP4}, {PD0L_KP5, PD0R_KP5}, {PD0L_KP6, PD0R_KP6},
                                       {PD0L_KP7, PD0R_KP7}, {PD0L_KP8, PD0R_KP8}, {PD0L_KP9, PD0R_KP9},
                                       {PD0L_KPC, PD0R_KPC}, {PD0L_KP0, PD0R_KP0}, {PD0L_KPE, PD0R_KPE}};
     for (int i = 0; i < 12; i++) {
         if (!event.compare(keys[i][0]) || !event.compare(keys[i][1])) {
+            if (right != nullptr) {
+                *right = !event.compare(keys[i][1]);
+            }
             return i;
         }
     }
@@ -3895,27 +3925,31 @@ static int overlay_cell_of_event(const string &event) {
 }
 
 static void free_overlay() {
-    if (overlay_surface != nullptr) {
-        SDL_FreeSurface(overlay_surface);
-        overlay_surface = nullptr;
+    for (int side = 0; side < 2; side++) {
+        if (overlay_surface[side] != nullptr) {
+            SDL_FreeSurface(overlay_surface[side]);
+            overlay_surface[side] = nullptr;
+        }
+        overlay_path[side].clear();
     }
-    overlay_path.clear();
 }
 
-// The piece of a key: its cell of the overlay (darker when pressed). nullptr if the overlay cannot be read.
-static SDL_Surface *overlay_piece_surface(int cell, bool pressed) {
-    if (overlay_surface == nullptr && !overlay_path.empty()) {
-        overlay_surface = load_surface_from_file(overlay_path.c_str());
-        if (overlay_surface == nullptr) {
-            Log(LOG_ERROR) << "Overlay not loaded: " << overlay_path << " (" << SDL_GetError() << ")";
-            overlay_path.clear();
+// The piece of a key: its cell of the overlay 'side' (0 = the overlay, 1 = the one of the right controller), darker when
+// pressed. nullptr if the overlay cannot be read.
+static SDL_Surface *overlay_piece_surface(int side, int cell, bool pressed) {
+    SDL_Surface *&surface = overlay_surface[side];
+    if (surface == nullptr && !overlay_path[side].empty()) {
+        surface = load_surface_from_file(overlay_path[side].c_str());
+        if (surface == nullptr) {
+            Log(LOG_ERROR) << "Overlay not loaded: " << overlay_path[side] << " (" << SDL_GetError() << ")";
+            overlay_path[side].clear();
         }
     }
-    if (overlay_surface == nullptr || cell < 0 || cell > 11) {
+    if (surface == nullptr || cell < 0 || cell > 11) {
         return nullptr;
     }
-    const float sx = overlay_surface->w / OVERLAY_W;
-    const float sy = overlay_surface->h / OVERLAY_H;
+    const float sx = surface->w / OVERLAY_W;
+    const float sy = surface->h / OVERLAY_H;
     SDL_Rect src;
     src.x = (int) (overlay_cell_x[cell % 3] * sx + 0.5f);
     src.y = (int) (overlay_cell_y[cell / 3] * sy + 0.5f);
@@ -3923,11 +3957,11 @@ static SDL_Surface *overlay_piece_surface(int cell, bool pressed) {
     src.h = (int) (overlay_cell_y[cell / 3 + 1] * sy + 0.5f) - src.y;
     SDL_Surface *piece = SDL_CreateRGBSurfaceWithFormat(0, src.w, src.h, 32, SDL_PIXELFORMAT_RGBA32);
     if (piece != nullptr) {
-        SDL_SetSurfaceBlendMode(overlay_surface, SDL_BLENDMODE_NONE);
+        SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE);
         const Uint8 mod = pressed ? OVERLAY_PRESSED_DARK : 255;
-        SDL_SetSurfaceColorMod(overlay_surface, mod, mod, mod);
-        SDL_BlitSurface(overlay_surface, &src, piece, nullptr);
-        SDL_SetSurfaceColorMod(overlay_surface, 255, 255, 255);
+        SDL_SetSurfaceColorMod(surface, mod, mod, mod);
+        SDL_BlitSurface(surface, &src, piece, nullptr);
+        SDL_SetSurfaceColorMod(surface, 255, 255, 255);
     }
     return piece;
 }
@@ -3935,38 +3969,69 @@ static SDL_Surface *overlay_piece_surface(int cell, bool pressed) {
 // At the start of a game (Android): if the overlay of the game is shown (its option, or the global one) and its file
 // exists, the 12 keys of the keypad of the controls of the game get their piece instead of the image of the number.
 // Only the controls of the game being played change: the saves copy only their layout, never the image names.
+// 3.0.5: a game with the overlay of the right controller too: the keys of the right controller (the controls of player 2,
+// P2) get the pieces of that one, also when the game has no overlay (then the keys of P1 keep their numbers); without it,
+// or when its file does not exist or cannot be read (read here, at the start), the pieces of the overlay as before.
 static void apply_overlay_to_keypad() {
     free_overlay();
-    if (selected_rom == nullptr || is_memory_blank(selected_rom->overlay_file_name)) {
+    if (selected_rom == nullptr) {
         return;
     }
     const bool show = selected_rom->show_overlay == -1 ? app_config_struct.mobile_show_overlays : selected_rom->show_overlay == 1;
     if (!show) {
         return;
     }
-    string path = string(app_config_struct.resource_folder_absolute_path) + "Images/Overlays/" + selected_rom->overlay_file_name;
-    if (!exist_file(path.c_str())) {
-        Log(LOG_INFO) << "Overlay not found: " << path;
+    const char *names[2] = {selected_rom->overlay_file_name, selected_rom->overlay_right_file_name};
+    for (int side = 0; side < 2; side++) {
+        if (is_memory_blank(names[side])) {
+            continue;
+        }
+        const string path = string(app_config_struct.resource_folder_absolute_path) + "Images/Overlays/" + names[side];
+        if (!exist_file(path.c_str())) {
+            Log(LOG_INFO) << (side == 0 ? "Overlay not found: " : "Overlay of the right controller not found: ") << path;
+            continue;
+        }
+        if (side == 1) {
+            overlay_surface[1] = load_surface_from_file(path.c_str());
+            if (overlay_surface[1] == nullptr) {
+                Log(LOG_ERROR) << "Overlay of the right controller not loaded: " << path << " (" << SDL_GetError() << ")";
+                continue;
+            }
+        }
+        overlay_path[side] = path;
+    }
+    if (overlay_path[0].empty() && overlay_path[1].empty()) {
         return;
     }
-    overlay_path = path;
     for (int hand_index = 0; hand_index < 2; hand_index++) {
         for (Control *c: effective_game_controls[hand_index]) {
-            const int cell = overlay_cell_of_event(c->original_event);
-            if (cell != -1) {
-                c->file_name_released = string(OVERLAY_PIECE_PREFIX) + std::to_string(cell);
-                c->file_name_pressed = string(OVERLAY_PIECE_PREFIX) + std::to_string(cell) + "p";
+            bool right = false;
+            const int cell = overlay_cell_of_event(c->original_event, &right);
+            if (cell == -1) {
+                continue;
+            }
+            const char *prefix = right && !overlay_path[1].empty() ? OVERLAY_RIGHT_PIECE_PREFIX :
+                                 !overlay_path[0].empty() ? OVERLAY_PIECE_PREFIX : nullptr;
+            if (prefix != nullptr) {
+                c->file_name_released = string(prefix) + std::to_string(cell);
+                c->file_name_pressed = string(prefix) + std::to_string(cell) + "p";
             }
         }
     }
-    Log(LOG_INFO) << "Overlay on the keypad: " << path;
+    if (!overlay_path[0].empty()) {
+        Log(LOG_INFO) << "Overlay on the keypad: " << overlay_path[0];
+    }
+    if (!overlay_path[1].empty()) {
+        Log(LOG_INFO) << "Overlay of the right controller on the keypad of player 2: " << overlay_path[1];
+    }
 }
 
 SDL_Texture *allocate_control_texture(const char *name, SDL_Renderer *renderer, int64_t ptr) {
-    if (startsWith(name, OVERLAY_PIECE_PREFIX)) {
+    const bool right_piece = startsWith(name, OVERLAY_RIGHT_PIECE_PREFIX); // 3.0.5
+    if (right_piece || startsWith(name, OVERLAY_PIECE_PREFIX)) {
         // A piece of the overlay: no white made transparent (get_texture does it for the images of the buttons)
-        const char *n = name + strlen(OVERLAY_PIECE_PREFIX);
-        SDL_Surface *piece = overlay_piece_surface(atoi(n), n[strlen(n) - 1] == 'p');
+        const char *n = name + strlen(right_piece ? OVERLAY_RIGHT_PIECE_PREFIX : OVERLAY_PIECE_PREFIX);
+        SDL_Surface *piece = overlay_piece_surface(right_piece ? 1 : 0, atoi(n), n[strlen(n) - 1] == 'p');
         if (piece == nullptr) {
             return nullptr;
         }

@@ -282,6 +282,9 @@ else ()
         # MinGW: libgcc, libstdc++ and winpthread linked statically, so jzIntvImGui.exe needs no DLL of the compiler
         # (before: libstdc++-6.dll, libgcc_s_dw2-1.dll, zlib1.dll, libpng16-16.dll and WinDialog.dll next to the exe)
         set_target_properties(jzIntvImGui PROPERTIES LINK_FLAGS "-static")
+        # 3.0.5: the icon of the executable (windows/jzIntvImGui.rc), also the icon of the window
+        enable_language(RC)
+        target_sources(jzIntvImGui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/windows/jzIntvImGui.rc)
     endif ()
 endif ()
 

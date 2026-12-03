@@ -24,7 +24,7 @@ An item is YELLOW when the program found a rom file with a not configured CRC32.
 
 The internal database knows about 380 games (440 rom versions, by CRC32), and most of them have a screenshot, a box and an overlay of the controller: they are shown in the three tabs of images (Screenshot, Box, Overlay). As on the Intellivision Sprint, the images of the selected game go round by themselves every 5 seconds, with a fade (option "Rotate the images every 5 seconds"); a tab chosen by hand stops them for that game.
 
-Many games come with the files of the Intellivision Sprint next to the ROM, with the name of the game: "<name>.json" (name and description), "<name>_snap1.png" (a screenshot), "<name>.png" (the box) and "<name>_big_overlay.png" (the overlay). When jzIntvImGui finds something new to import it asks whether to import it, and the "Sprint files..." button of the General options asks again (the "?" next to it explains them): only what is missing is filled (an empty field, or an image whose file is not in its folder; nothing else is replaced), the images are copied into the folders of the images, and a game that is not in the database is added to it, with the name of its .json.
+Many games come with the files of the Intellivision Sprint next to the ROM, with the name of the file of the ROM without its extension: "<name>.json" (name and description), "<name>_snap1.png" (a screenshot), "<name>.png" (the box) and "<name>_big_overlay.png" (the overlay). As on the Sprint, the names must be the same: "Frank the Grower.bin" goes with "Frank the Grower.json", "Frank the Grower_snap1.png" and so on, while "Frank_The_Grower.bin" does not (on Windows, upper and lower case do not matter). If the same ROM is in the roms folder more than once, with other names or in other folders, the Sprint files are looked for next to each of them, and the name with the most of them is used. The easiest way: copy all the files of the Sprint folder of the game, its ROM included, into the roms folder (or into a subfolder of it), so that the ROM and its Sprint files have the same name. When jzIntvImGui finds something new to import it asks whether to import it, and the "Sprint files..." button of the General options asks again (the "?" next to it explains them): only what is missing is filled (an empty field, or an image whose file is not in its folder; nothing else is replaced), the images are copied into the folders of the images, and a game that is not in the database is added to it, with the name of its .json.
 
 The same view is available on android too when device orientation is landscape
 
@@ -35,6 +35,7 @@ While in portrait mode you'll have only the list of games: a tap starts a game, 
 ![image](https://user-images.githubusercontent.com/57037540/140434219-e99a8593-47e6-497f-82e0-be5e0d2ce4bf.png)
 
 Obviously, you have to choose the folder containing roms (and bioses) of your collection: exec.bin and grom.bin are always needed, ecs.bin for the ECS games. By default, the program will search them in the "Roms" folder located in the resources folder, but you can change it by browsing your file system.
+The roms in its subfolders are in the list too, down to 8 levels (for example "Sports/Game.bin"), all together, as if they were in one folder; the BIOS are looked for only in the roms folder itself, and the Sprint files of a game next to its rom, in its subfolder. In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of other systems) and folders whose name starts with a dot or with $ are not read. The same rom in more than one folder appears once in the list: the copy with its .cfg next to it, else the one less deep.
 You can change this and other configurations in the "General options" section
 ![image](https://user-images.githubusercontent.com/57037540/167163743-79e2f43b-1768-48ec-b872-3dd370688c8e.png)
 
@@ -78,7 +79,7 @@ On Windows, Linux and Nintendo Switch, the program starts a game at once, withou
 
      jzIntvImGui "4-tris.rom"
 
-The game uses its settings of the list (found by CRC32), and the program ends with the game. The file is looked for as written (full path, or relative to the current folder), then in the roms folder. If something goes wrong (for example, the rom is not found), a message box tells why.
+The game uses its settings of the list (found by CRC32), and the program ends with the game. The file is looked for as written (full path, or relative to the current folder), then in the roms folder. If something goes wrong (for example, the rom is not found), a message box tells why; an error of jzIntv while it reads its options (for example a wrong joystick option in the parameters) is written on the console only.
 On the Nintendo Switch, this is how a forwarder in the HOME menu starts a single game (see Execution notes).
 
 ### Android
@@ -151,9 +152,9 @@ Screenshots of the games, shown in interface. When you get a screenshot during j
 - #### Images/Boxes
 Box images of the games, shown in interface.
 - #### Images/Overlays
-Overlays of the controller for the games, shown in interface (and on the keypad, on Android).
+Overlays of the controller for the games, shown in interface (and on the keypad, on Android). A game with a different overlay for each controller (for example USCF Chess) also has the overlay of the right controller ("Right overlay file name" in the "Game" tab of the Options): the Overlay tab shows the two side by side, and on Android the keys of player 2 (P2) show its pieces.
 
-  Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of the game: their images work in jzIntvImGui too. Copy "<name>.png" (the box) into "Images/Boxes", "<name>_snap1.png" (a screenshot; "_snap2" and "_snap3" are other ones) into "Images/Screenshots" and "<name>_big_overlay.png" (the overlay, of any size) into "Images/Overlays", then choose them in the "Game" tab of the Options. The description is in "<name>.json". The other files ("_small", "_overlay", "_qrcode") are not needed.
+  Many games come with the files of the Intellivision Sprint, next to the ROM and with the name of the file of the ROM without its extension: their images work in jzIntvImGui too. Copy "<name>.png" (the box) into "Images/Boxes", "<name>_snap1.png" (a screenshot; "_snap2" and "_snap3" are other ones) into "Images/Screenshots" and "<name>_big_overlay.png" (the overlay, of any size) into "Images/Overlays", then choose them in the "Game" tab of the Options. The description is in "<name>.json". The other files ("_small", "_overlay", "_qrcode") are not needed.
 - #### Images/Interface
 Support images for the interface.
 - #### Images/Controls
@@ -276,7 +277,7 @@ Then start it from its folder:
      cd bin
      ./jzIntvImGui
 
-The provided executable is built on a recent distro: if it does not start on yours, build it as described in the Development notes.
+The provided executable needs glibc 2.34 or later (for example Ubuntu 22.04, Debian 12, Linux Mint 21 and later) and SDL2 2.0.20 or later of the system: on older distros it does not start.
 
 -------------------
 #### Android
@@ -506,6 +507,26 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Android: a fast swipe in the Options that ended on one of their inner boxes no longer makes them jump to the bottom
 - Options: up in a popup over them no longer scrolls them back to the top; the first time they are opened after a game they count the Sprint files again
 - Android: a map or a palette replaced by an update never loses an older backup of it (the new one is ".bak2", ".bak3"...)
+
+###### 03/12/2026 3.0.4ter
+- The roms in the subfolders of the roms folder are in the list too, down to 8 levels, all together; the BIOS only in the roms folder. In the subfolders, files larger than 4 MB and folders whose name starts with a dot or with $ are not read. The same rom in more than one folder appears once: the copy with its .cfg next to it, else the one less deep (a popup only for the copies in the same folder, as before)
+- A second overlay for the games with a different overlay for each controller ("Right overlay file name" in the "Game" tab of the Options): the Overlay tab shows the two side by side, and on Android the keys of player 2 (P2) show its pieces. In the database for USCF Chess, Melody Blaster (before, the two overlays squeezed in one image), Mr. BASIC Meets Bits 'N Bytes, Swords & Serpents, Microsurgeon and World Series Major League Baseball
+- Files of the Intellivision Sprint: looked for next to every file of the same rom (the same rom under two names, or in two folders) and in the subfolder of the rom; the "?" explains how the names must match, with an example, and the easiest way: copy all the files of the Sprint folder of the game, its rom included
+- Android: the screen no longer rotates when the rotation is locked in the settings of the device
+- Android: in the window that chooses a file or a folder, one tap opens a folder or a place, as in 2.3.7 (since 3.0.0 it took a double tap, hard with a finger); a file is still chosen with a double tap, or with one tap and OK
+- Android: with a layout of the on-screen controls saved for all the games, the QUIT button asks again "Quit game?" (it quit the game at once), and the P1/P2 and ECS keyboard buttons work again (they did nothing)
+- Android: a box of the button of the groups of on-screen controls no longer brings the screen of the game back to its saved place, when it had been moved and not saved
+- Escape, and the Back key of a phone or tablet, close a popup; a question is closed without an answer and comes again another time (the Back of the remote of a Fire TV, as the B button of a game controller, does nothing on a popup). Before, on a popup over the Options they closed the Options without saving them, and a second one quit the app
+- Android 16: the Back key reaches the app again (since 3.0.0, with Android 16 the system kept it for itself)
+- The questions at the start (resume an interrupted game, files of the Intellivision Sprint) wait for the Options to be closed
+- A screenshot of a game with an empty name in the configuration file no longer closes the app
+- Linux and Windows: an error that stops jzIntv while it reads its options (a wrong joystick option, for example) is written again on the console
+- A game started from the command line no longer ends with the error "Multiple CRC32" when two copies of its rom are in the same folder
+- Windows: the executable has its icon again (the one of 2.3.7)
+- Linux: the executable needs glibc 2.34 or later (3.0.0 to 3.0.4 needed 2.43, too new for Linux Mint 22 for example) and no more the C++ library of the system
+- Options: a "?" next to "Roms folder"; the "?" of "Show on-screen controls" has an example of the actions ONSCREEN_KEYPAD and ONSCREEN_ECS_KEYBOARD; the "?" of "Show the groups button" opens also when the box is grey
+- An image field left empty no longer gives the warning "Unable to load image"
+- USCF Chess plays at the normal speed: the database ran it with "-r0" (no speed limit), and the cursor jumped to the edge of the board at every move of the disc. A configuration of an earlier version keeps "-r0": to remove it, empty "Parameter 1" in the "Game" tab of the Options of the game
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)

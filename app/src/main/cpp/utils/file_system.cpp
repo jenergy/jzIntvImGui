@@ -246,6 +246,17 @@ std::string remove_file_extension(const std::string &file_name) {
     return dot == std::string::npos ? file_name : file_name.substr(0, dot);
 }
 
+// 3.0.5: the name of a file without the folders before it ("Folder/Game.bin" -> "Game.bin"): a ROM in a subfolder of the
+// roms folder has a name relative to it, with '/' (load_roms, main.cpp); on Windows also '\' (a full path)
+std::string without_folders(const std::string &file_name) {
+#ifdef WIN32
+    size_t slash = file_name.find_last_of("/\\");
+#else
+    size_t slash = file_name.rfind('/');
+#endif
+    return slash == std::string::npos ? file_name : file_name.substr(slash + 1);
+}
+
 void create_folder(string folder) {
 #ifdef WIN32
     mkdir(folder.c_str());
