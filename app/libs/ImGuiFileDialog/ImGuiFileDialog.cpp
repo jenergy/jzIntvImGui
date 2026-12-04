@@ -165,6 +165,61 @@ static void IGFD_NewFrame() {}
 static bool IGFD_TapTooSoon() { return false; }
 #endif
 
+// jzIntvImGui (3.0.5): the folder read by the last ScanDir() could be opened. Display() reads the folder of the start again
+// when the list of files is empty, as at the first display: on Android (the SD card and the internal storage read through
+// FUSE) and on the Nintendo Switch (libnx) a folder gives not even "." and "..", so the empty list of a folder with no
+// subfolders and no file of the chosen type was taken for "not read yet" and the dialog showed the content of the start
+// under the path of that folder (and read it again every frame when the start itself was empty). Now an empty list of a
+// folder that was opened stays empty; when the folder could not be opened, or before the first reading after
+// OpenDialog(), the folder of the start is read as before. On Linux and Windows a list has "." and ".." (not the root of a
+// drive of Windows, maybe).
+static bool IGFD_ScanOpenedFolder = false;
+
+// jzIntvImGui (3.0.5): the buttons of the path (DrawPathComposer) were all on one line, and the end of a long path (the
+// folder shown) was cut off at the right of the window (a phone held upright, a big font). Called after the SameLine()
+// before the folder 'vPathIter' (with the separator button before it, when there is one): when they do not fit in what
+// is left of the line, they go on the next line. When they fit nothing changes, so a path that fits in one line is drawn
+// as before. A folder wider than a whole line still goes out of it, alone on its line. A new line only when the rest of
+// the dialog keeps its room below it (the search bar, a few rows of the list, the footer with OK and Cancel): in a low
+// window with a big font the path stays on its line, cut off at the right as before, instead of pushing OK and Cancel
+// out of the window. The buttons are the ones of ImGui::Button (IMGUI_PATH_BUTTON not redefined in igfd_config.h).
+static void IGFD_PathNextLineIfNeeded(const IGFD::FileDialogInternal& vFileDialogInternal, const std::vector<std::string>& vPath,
+                                      std::vector<std::string>::const_iterator vPathIter) {
+    (void) vPath;  // used only on the Unix platforms
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float width = ImGui::CalcTextSize(vPathIter->c_str(), nullptr, true).x + style.FramePadding.x * 2.0f;
+    bool separator = !(vFileDialogInternal.getDialogConfig().flags & ImGuiFileDialogFlags_DisableQuickPathSelection);
+#if defined(_IGFD_WIN_)
+    const char* sep = "\\";
+#else
+    const char* sep = "/";
+#if defined(_IGFD_UNIX_)
+    separator = separator && vPathIter != vPath.begin() + 1;  // as in DrawPathComposer: no separator after the root
+#endif
+#endif
+    if (separator) {
+#if defined(CUSTOM_PATH_SPACING)
+        const float spacing = CUSTOM_PATH_SPACING < 0.0f ? style.ItemSpacing.x : CUSTOM_PATH_SPACING;  // as SameLine()
+#else
+        const float spacing = style.ItemSpacing.x;
+#endif
+        width += ImGui::CalcTextSize(sep, nullptr, true).x + style.FramePadding.x * 2.0f + spacing;
+    }
+    if (ImGui::GetContentRegionAvail().x >= width) {
+        return;
+    }
+    // The room below the top of this line (the cursor, after SameLine): this line and the new one, then the rest
+    const float line = ImGui::GetItemRectSize().y + style.ItemSpacing.y;  // the line of the buttons of the path
+    float footer = vFileDialogInternal.footerHeight;                      // measured by m_DrawFooter in the frame before
+    if (footer <= 0.0f) {
+        footer = 2.0f * ImGui::GetFrameHeightWithSpacing();  // the first frame: the file name and the buttons
+    }
+    const float rest = ImGui::GetFrameHeightWithSpacing() + 4.0f * ImGui::GetFrameHeightWithSpacing() + footer;  // search bar, list
+    if (ImGui::GetContentRegionAvail().y - 2.0f * line >= rest) {
+        ImGui::NewLine();  // the SameLine() before is undone: the next button starts the next line
+    }
+}
+
 // legacy compatibility 1.89
 #ifndef IM_TRUNC
 #define IM_TRUNC IM_FLOOR
@@ -2158,6 +2213,7 @@ void IGFD::FileManager::m_AddPath(const FileDialogInternal& vFileDialogInternal,
 
 void IGFD::FileManager::ScanDir(const FileDialogInternal& vFileDialogInternal, const std::string& vPath) {
     std::string path = vPath;
+    IGFD_ScanOpenedFolder = false;  // jzIntvImGui: see its comment
 
     if (m_CurrentPathDecomposition.empty()) {
         SetCurrentDir(path);
@@ -2172,6 +2228,7 @@ void IGFD::FileManager::ScanDir(const FileDialogInternal& vFileDialogInternal, c
 
         ClearFileLists();
 
+        IGFD_ScanOpenedFolder = m_FileSystemPtr->IsDirectory(path);  // jzIntvImGui
         const auto& files = m_FileSystemPtr->ScanDirectory(path);
         for (const auto& file : files) {
             m_AddFile(vFileDialogInternal, path, file.fileNameExt, file.fileType);
@@ -2717,6 +2774,7 @@ void IGFD::FileManager::DrawPathComposer(const FileDialogInternal& vFileDialogIn
 #else
                     ImGui::SameLine();
 #endif  // USE_CUSTOM_PATH_SPACING
+                    IGFD_PathNextLineIfNeeded(vFileDialogInternal, m_CurrentPathDecomposition, itPathDecomp);  // jzIntvImGui
                     if (!(vFileDialogInternal.getDialogConfig().flags & ImGuiFileDialogFlags_DisableQuickPathSelection)) {
 #if defined(_IGFD_WIN_)
                         const char* sep = "\\";
@@ -3842,7 +3900,8 @@ IGFD::FileDialog::~FileDialog() = default;
 void IGFD::FileDialog::OpenDialog(const std::string& vKey, const std::string& vTitle, const char* vFilters, const FileDialogConfig& vConfig) {
     if (m_FileDialogInternal.showDialog)  // if already opened, quit
         return;
-    IGFD_TapGuardReset();  // jzIntvImGui: no tap to ignore from an opening of before (Android)
+    IGFD_TapGuardReset();           // jzIntvImGui: no tap to ignore from an opening of before (Android)
+    IGFD_ScanOpenedFolder = false;  // jzIntvImGui: the first display reads the folder of the start
     m_FileDialogInternal.configureDialog(vKey, vTitle, vFilters, vConfig);
 #ifdef USE_PLACES_FEATURE
     m_InitPlaces(m_FileDialogInternal);
@@ -3925,7 +3984,7 @@ bool IGFD::FileDialog::Display(const std::string& vKey, ImGuiWindowFlags vFlags,
                 fdFilter.SetDefaultFilterIfNotDefined();
 
                 // init list of files
-                if (fdFile.IsFileListEmpty() && !fdFile.showDevices) {
+                if (fdFile.IsFileListEmpty() && !fdFile.showDevices && !IGFD_ScanOpenedFolder) {  // jzIntvImGui: IGFD_ScanOpenedFolder
                     if (fdFile.dLGpath != ".")                                                      // Removes extension seperator in filename if we don't check
                         IGFD::Utils::ReplaceString(fdFile.dLGDefaultFileName, fdFile.dLGpath, "");  // local path
 
