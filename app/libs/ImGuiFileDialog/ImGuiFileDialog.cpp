@@ -175,6 +175,13 @@ static bool IGFD_TapTooSoon() { return false; }
 // drive of Windows, maybe).
 static bool IGFD_ScanOpenedFolder = false;
 
+// jzIntvImGui (3.0.5): set by m_DrawFooter for DrawFilterComboBox, drawn just after it: the combo of the filters goes on the
+// line below the file name field, because it did not fit next to it
+static bool IGFD_FilterComboNextLine = false;
+// jzIntvImGui (3.0.5): the top of the content (the list) in this frame, noted by m_DrawContent for m_DrawFooter: the footer
+// takes one more line only when the window has room for it below the header
+static float IGFD_ContentTopY = 0.0f;
+
 // jzIntvImGui (3.0.5): the buttons of the path (DrawPathComposer) were all on one line, and the end of a long path (the
 // folder shown) was cut off at the right of the window (a phone held upright, a big font). Called after the SameLine()
 // before the folder 'vPathIter' (with the separator button before it, when there is one): when they do not fit in what
@@ -1747,9 +1754,11 @@ float IGFD::FilterManager::GetFilterComboBoxWidth() const {
 
 bool IGFD::FilterManager::DrawFilterComboBox(FileDialogInternal& vFileDialogInternal) {
     if (!dLGFilters.empty()) {
-        ImGui::SameLine();
+        if (!IGFD_FilterComboNextLine) {  // jzIntvImGui: on the next line, not wider than it (m_DrawFooter)
+            ImGui::SameLine();
+        }
         bool needToApllyNewFilter = false;
-        ImGui::PushItemWidth(GetFilterComboBoxWidth());
+        ImGui::PushItemWidth(IGFD_FilterComboNextLine ? ImMin(GetFilterComboBoxWidth(), ImGui::GetContentRegionAvail().x) : GetFilterComboBoxWidth());
         if (IMGUI_BEGIN_COMBO("##Filters", m_SelectedFilter.title.c_str(), ImGuiComboFlags_None)) {
             intptr_t i = 0;
             for (const auto& filter : m_ParsedFilters) {
@@ -4079,6 +4088,7 @@ void IGFD::FileDialog::m_DrawHeader() {
 }
 
 void IGFD::FileDialog::m_DrawContent() {
+    IGFD_ContentTopY = ImGui::GetCursorScreenPos().y;  // jzIntvImGui: see m_DrawFooter
     ImVec2 size = ImGui::GetContentRegionAvail() - ImVec2(0.0f, m_FileDialogInternal.footerHeight);
 
 #ifdef USE_PLACES_FEATURE
@@ -4253,9 +4263,25 @@ bool IGFD::FileDialog::m_DrawFooter() {
 
     // Input file fields
     float width = ImGui::GetContentRegionAvail().x;
+    IGFD_FilterComboNextLine = false;  // jzIntvImGui
     if (!fdFile.dLGDirectoryMode) {
         ImGuiContext& g = *GImGui;
-        width -= m_FileDialogInternal.filterManager.GetFilterComboBoxWidth() + g.Style.ItemSpacing.x;
+        const float combo = m_FileDialogInternal.filterManager.GetFilterComboBoxWidth() + g.Style.ItemSpacing.x;
+        // jzIntvImGui (3.0.5): the combo of the filters goes on the next line when it does not fit next to the file name
+        // field (a long title of the filter, "Image files (*.gif *.png *.jpg *.bmp)", with a big font on a phone held
+        // upright). Before, the field got a width of 0 or less, which Dear ImGui takes as "the default width" or "up to
+        // the right edge minus that", and the combo went out of the window. When it fits nothing changes. Only when the
+        // window has room below the header for a few rows of the list and the three lines of the footer (field, combo, OK
+        // and Cancel): in a low window with a big font everything stays as before, instead of pushing Cancel out at the bottom
+        const float line = ImGui::GetFrameHeightWithSpacing();
+        const float bottom = ImGui::GetCurrentWindow()->WorkRect.Max.y;
+        if (width - combo > 0.0f) {
+            width -= combo;
+        } else if (bottom - IGFD_ContentTopY >= 4.0f * line + 3.0f * line) {
+            IGFD_FilterComboNextLine = true;  // the field takes the whole rest of the line
+        } else {
+            width -= combo;  // as before
+        }
     }
 
     ImGui::PushItemWidth(width);

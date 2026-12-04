@@ -4557,7 +4557,20 @@ extern "C" void jzintvimgui_onscreen_action(uint32_t actions) {
         Log(LOG_INFO) << "On-screen controls: " << (onscreen_hidden_by_action ? "hidden" : "shown") << " by ONSCREEN_CONTROLS";
     }
     if (actions & 2) {
+        // 3.0.5: a finger still on a control whose action comes when it is lifted (QUIT, P1/P2, ECS keyboard):
+        // toggle_group() releases the controls of the game, and its action came at once, with the finger still down.
+        // Now it is dropped, as with ONSCREEN_CONTROLS
+        Control *held = nullptr;
+        if (!on_release_controls_queue.empty() && on_release_controls_queue[0]->is_pressed &&
+            on_release_controls_queue[0]->millis_for_release == 0) {
+            held = on_release_controls_queue[0];
+        }
         toggle_group(GROUP_KEYPAD, false); // saved at the end of the game
+        if (held != nullptr && !held->is_pressed) {
+            on_release_controls_queue.clear();
+            enable_disable_pressable(true);
+            Log(LOG_INFO) << "On-screen controls: the action of the control under the finger dropped by ONSCREEN_KEYPAD";
+        }
     }
     if (actions & 4) {
         toggle_ecs_keyboard_callback(nullptr);

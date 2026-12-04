@@ -328,6 +328,23 @@ int event_keypad_digit(evt_pvt_t *const pvt, event_num_t event_num)
 #endif /* ADD_JZINTV_MENU */
 #endif /* JZINTV_SPRINT */
 
+/* ======================================================================== */
+/*  EVENT_IS_ONSCREEN_ACTION -- jzIntvImGui 3.0.5: whether the event is     */
+/*  mapped, in the active map, to an ONSCREEN_* action (each press shows /  */
+/*  hides: a key held down, repeated by SDL, must not toggle it again).     */
+/* ======================================================================== */
+extern const void *jzintvimgui_onscreen_word(void); /* jzintv.c: the word  */
+                                    /* of the ONSCREEN_* actions (cfg/mapping.c) */
+
+bool event_is_onscreen_action(evt_pvt_t *const pvt, event_num_t event_num)
+{
+    if (!EVENT_VALID(event_num))
+        return false;
+
+    const void *const word = pvt->mask_tbl[pvt->current_map][event_num].word;
+    return word != NULL && word == jzintvimgui_onscreen_word();
+}
+
 extern void tick_called(void);  /* jzIntvImGui: GUI hook, every tick   */
 
 LOCAL uint32_t event_tick(periph_t *const p, uint32_t len)

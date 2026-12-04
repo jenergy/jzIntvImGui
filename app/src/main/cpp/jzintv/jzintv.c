@@ -1830,6 +1830,13 @@ static void resume_autosave(void)
     remove(savestate_path(SAVESTATE_AUTO));
 }
 
+/* jzIntvImGui 3.0.5: the word of the ONSCREEN_* actions (cfg/mapping.c),   */
+/* for event.c (a key held down does not repeat them)                       */
+const void *jzintvimgui_onscreen_word(void)
+{
+    return (const void *)&intv.do_onscreen;
+}
+
 static const char *const osd_top[] =
 {
     "  ##    #    #    ##      ##  ",

@@ -226,8 +226,31 @@ void resume_game_starting(int index) {
 // After every start of a game (ended, or not started at all): nothing to resume any more for this game (3.0.5: the other
 // interrupted games wait)
 void resume_game_ended() {
-    if (!resume_state_path.empty()) {
-        remove(resume_state_path.c_str()); // already deleted by jzintv after loading it, unless the game did not start
+    if (!resume_state_path.empty() && std::ifstream(resume_state_path.c_str()).good()) {
+        // 3.0.5: jzintv deletes it after loading it: still there, the game did not start (BIOS, ROM, hackfile or palette
+        // not found...) or ended before loading it. Before, it was deleted and the game could not be resumed any more:
+        // now it goes back first in the note (removed by resume_interrupted_game()), asked again at the next start
+        std::vector<interrupted_game_t> games;
+        games.push_back({resume_game_path, resume_state_path});
+        std::vector<string> old_states_to_delete; // as in autosave_written()
+        for (const interrupted_game_t &game : read_note()) {
+            const bool same_file = state_file_name(game.state_path) == state_file_name(resume_state_path);
+            if (game.rom_path == resume_game_path || same_file) {
+                if (!same_file) {
+                    old_states_to_delete.push_back(game.state_path);
+                }
+            } else if (games.size() < MAX_INTERRUPTED_GAMES) {
+                games.push_back(game);
+            } else {
+                old_states_to_delete.push_back(game.state_path);
+            }
+        }
+        if (write_note(games)) {
+            for (const string &old_state_path : old_states_to_delete) {
+                delete_automatic_save(old_state_path);
+            }
+            Log(LOG_INFO) << "Interrupted game not resumed, kept for the next start: " << resume_game_path;
+        }
     }
     forget_running_game_autosave();
     resume_game_path.clear();
