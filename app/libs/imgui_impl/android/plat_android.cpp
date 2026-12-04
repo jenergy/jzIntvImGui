@@ -173,7 +173,8 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && ((event.key.keysym.sym == SDLK_AC_BACK && !event.key.repeat) || (event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed )))) {
             // 3.0.5: with a popup open, the Back key (and Escape) closes it (before, it closed the Options under it
             // without saving, and a second Back quit the app); SDL_QUIT as before
-            if (event.type == SDL_QUIT || !back_key_on_popup()) {
+            // 3.0.6: and a combo box, a "?" or a text field of the Options before the Options themselves
+            if (event.type == SDL_QUIT || (!back_key_on_popup() && !back_key_on_options_widget(event.key.keysym.sym == SDLK_ESCAPE))) {
                 *exit = !check_back_config_window();
             }
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) {

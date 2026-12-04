@@ -415,8 +415,18 @@ static void answer_sprint_files(bool yes) {
     save_config_file();
 }
 
+// 3.0.6: false again when the list is read again after the roms folder or "Include subfolders" changed in the Options
+// (sprint_files_check_after_reload()): before, the question came only at the start, also when the roms folder was chosen
+// afterwards (the first start of a new installation: the default roms folder, with nothing to import)
+static bool sprint_files_checked = false;
+static bool sprint_files_check_pending = false;
+
+void sprint_files_check_after_reload() {
+    sprint_files_check_pending = true;
+}
+
 static void check_sprint_files() {
-    static bool checked = false;
+    bool &checked = sprint_files_checked;
     // 3.0.5: not while the Options are open (as check_interrupted_game): "Yes" imported into the selected game and the
     // Game tab, holding its data of before, wrote them back at Save & Close
     if (checked || popup != nullptr || !gui_events.empty() || gui_util_str.show_config_window) {
@@ -1353,6 +1363,7 @@ static void draw_left_child() {
 
                 if (launch_game && ImGui::IsItemHovered()) {
                     // OK, really start game
+                    find_bios_again(gui_util_str.rom_index_selected); // 3.0.6: copied into the roms folder after the list was read
                     int execbinstatus = selected_rom->use_tutorvision_exec? roms_list_struct.tutorvisionExecBinStatus :roms_list_struct.execBinStatus;
                     int grombinstatus = selected_rom->use_tutorvision_grom? roms_list_struct.tutorvisionGromBinStatus :roms_list_struct.gromBinStatus;
                     if (execbinstatus != 0 && grombinstatus != 0) {
@@ -1802,6 +1813,10 @@ void check_for_update_list() {
             update_roms_list();
             gui_util_str.show_loading = true;
             gui_util_str.reload_roms_on_refresh = false;
+            if (sprint_files_check_pending) { // 3.0.6: the files of the Sprint counted again in the new list
+                sprint_files_check_pending = false;
+                sprint_files_checked = false;
+            }
             parInt = USE_CURRENT_ROM_INDEX;
             parFloat = NOT_NEEDED;
         } else if (gui_util_str.force_list_to_dirty) {

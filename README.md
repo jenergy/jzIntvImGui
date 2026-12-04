@@ -537,6 +537,12 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Options: a "?" next to "Roms folder"; the "?" of "Show on-screen controls" has an example of the actions ONSCREEN_KEYPAD and ONSCREEN_ECS_KEYBOARD; the "?" of "Show the groups button" opens also when the box is grey
 - An image field left empty no longer gives the warning "Unable to load image"
 - USCF Chess plays at the normal speed: the database ran it with "-r0" (no speed limit), and the cursor jumped to the edge of the board at every move of the disc. A configuration of an earlier version keeps "-r0": to remove it, empty "Parameter 1" in the "Game" tab of the Options of the game
+
+###### 05/12/2026 3.0.6
+- The BIOS (exec.bin and grom.bin) copied into the roms folder with the program already open are found when a game is started; before, the game did not start ("Bios not found") until the program was started again
+- The question about the files of the Intellivision Sprint comes also after the roms folder, or "Include subfolders", is changed in the Options; before, only when the program started (at the first start, with the default roms folder, there was nothing to import)
+- Escape, and the Back key of Android, in the Options with a list (Style, Resolution...), a "?" or a text field open close that first; before, they closed the Options without saving them
+- Two different roms not in the database with the same file name in two folders ("Include subfolders") show their folders in their names; before, they had the same name, and the same file for the flash memory of the JLP and for the ECS tape
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)

@@ -738,6 +738,100 @@ static void keep_best_copy_of_every_rom(const string &roms_folder, vector<rom_co
     }
 }
 
+// A BIOS among the files of the roms folder, by its CRC32 (its name and status kept in "r"): true if the file is one of
+// them (not a rom). 3.0.6: out of load_roms() (the same lines), also used by find_bios_again()
+static bool note_bios_file(struct roms_list_struct_t *r, const struct app_config_struct_t *app_conf, const char *name, uint32_t crc32) {
+    if (crc32 == app_conf->execBinCrc32) {
+        r->exec_bin_crc32 = crc32;
+        bool save_name = false;
+        if (!strcmp(name, "exec.bin")) {
+            r->execBinStatus = 1;
+            save_name = true;
+        } else if (r->execBinStatus != 1) {
+            r->execBinStatus = 2;
+            save_name = true;
+        }
+        if (save_name) {
+            snprintf(r->exec_bin_file_name, sizeof(r->exec_bin_file_name), "%s", name);
+        }
+        return true;
+    } else if (crc32 == app_conf->gromBinCrc32) {
+        r->grom_bin_crc32 = crc32;
+        bool save_name = false;
+        if (!strcmp(name, "grom.bin")) {
+            r->gromBinStatus = 1;
+            save_name = true;
+        } else if (r->gromBinStatus != 1) {
+            r->gromBinStatus = 2;
+            save_name = true;
+        }
+        if (save_name) {
+            snprintf(r->grom_bin_file_name, sizeof(r->grom_bin_file_name), "%s", name);
+        }
+        return true;
+    } else if (crc32 == app_conf->tutorvisionExecBinCrc32) {
+        r->tutorvision_exec_bin_crc32 = crc32;
+        bool save_name = false;
+        if (!strcmp(name, "wbexec.bin")) {
+            r->tutorvisionExecBinStatus = 1;
+            save_name = true;
+        } else if (r->tutorvisionExecBinStatus != 1) {
+            r->tutorvisionExecBinStatus = 2;
+            save_name = true;
+        }
+        if (save_name) {
+            snprintf(r->tutorvision_exec_bin_file_name, sizeof(r->tutorvision_exec_bin_file_name), "%s", name);
+        }
+        return true;
+    } else if (crc32 == app_conf->tutorvisionGromBinCrc32) {
+        r->tutorvision_grom_bin_crc32 = crc32;
+        bool save_name = false;
+        if (!strcmp(name, "gromintv.bin")) {
+            r->tutorvisionGromBinStatus = 1;
+            save_name = true;
+        } else if (r->tutorvisionGromBinStatus != 1) {
+            r->tutorvisionGromBinStatus = 2;
+            save_name = true;
+        }
+        if (save_name) {
+            snprintf(r->tutorvision_grom_bin_file_name, sizeof(r->tutorvision_grom_bin_file_name), "%s", name);
+        }
+        return true;
+    } else if (crc32 == app_conf->ecsBinCrc32) {
+        r->ecs_bin_crc32 = crc32;
+        bool save_name = false;
+        if (!strcmp(name, "ecs.bin")) {
+            r->ecsBinStatus = 1;
+            save_name = true;
+        } else if (r->ecsBinStatus != 1) {
+            r->ecsBinStatus = 2;
+            save_name = true;
+        }
+        if (save_name) {
+            snprintf(r->ecs_bin_file_name, sizeof(r->ecs_bin_file_name), "%s", name);
+        }
+        return true;
+    }
+
+    if (!strcmp(name, "ecs.bin")) {
+        r->ecsBinStatus = 3;
+        r->ecs_bin_crc32 = crc32;
+    } else if (!strcmp(name, "grom.bin")) {
+        r->gromBinStatus = 3;
+        r->grom_bin_crc32 = crc32;
+    } else if (!strcmp(name, "exec.bin")) {
+        r->execBinStatus = 3;
+        r->exec_bin_crc32 = crc32;
+    } else if (!strcmp(name, "wbexec.bin")) {
+        r->tutorvisionExecBinStatus = 3;
+        r->tutorvision_exec_bin_crc32 = crc32;
+    } else if (!strcmp(name, "gromintv.bin")) {
+        r->tutorvisionGromBinStatus = 3;
+        r->tutorvision_grom_bin_crc32 = crc32;
+    }
+    return false;
+}
+
 // roms_config is a copy of the configuration read from the ini (roms_configuration), on purpose: to build the list this
 // function writes two temporary marks into it, available_status (found / not found) and file_name (pointing to the memory
 // of found_roms, freed at the end), and copy_config() takes them into the list. The copy is shallow (same char * and
@@ -804,93 +898,8 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
                 snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct_ptr->folder, Dirent->d_name);
                 uint32_t crc32 = file_crc32(complete_filename);
 
-                if (crc32 == app_conf->execBinCrc32) {
-                    roms_list_struct_ptr->exec_bin_crc32 = crc32;
-                    bool save_name = false;
-                    if (!strcmp(Dirent->d_name, "exec.bin")) {
-                        roms_list_struct_ptr->execBinStatus = 1;
-                        save_name = true;
-                    } else if (roms_list_struct_ptr->execBinStatus != 1) {
-                        roms_list_struct_ptr->execBinStatus = 2;
-                        save_name = true;
-                    }
-                    if (save_name) {
-                        snprintf(roms_list_struct_ptr->exec_bin_file_name, sizeof(roms_list_struct_ptr->exec_bin_file_name), "%s", Dirent->d_name);
-                    }
+                if (note_bios_file(roms_list_struct_ptr, app_conf, Dirent->d_name, crc32)) {
                     continue;
-                } else if (crc32 == app_conf->gromBinCrc32) {
-                    roms_list_struct_ptr->grom_bin_crc32 = crc32;
-                    bool save_name = false;
-                    if (!strcmp(Dirent->d_name, "grom.bin")) {
-                        roms_list_struct_ptr->gromBinStatus = 1;
-                        save_name = true;
-                    } else if (roms_list_struct_ptr->gromBinStatus != 1) {
-                        roms_list_struct_ptr->gromBinStatus = 2;
-                        save_name = true;
-                    }
-                    if (save_name) {
-                        snprintf(roms_list_struct_ptr->grom_bin_file_name, sizeof(roms_list_struct_ptr->grom_bin_file_name), "%s", Dirent->d_name);
-                    }
-                    continue;
-                } else if (crc32 == app_conf->tutorvisionExecBinCrc32) {
-                    roms_list_struct_ptr->tutorvision_exec_bin_crc32 = crc32;
-                    bool save_name = false;
-                    if (!strcmp(Dirent->d_name, "wbexec.bin")) {
-                        roms_list_struct_ptr->tutorvisionExecBinStatus = 1;
-                        save_name = true;
-                    } else if (roms_list_struct_ptr->tutorvisionExecBinStatus != 1) {
-                        roms_list_struct_ptr->tutorvisionExecBinStatus = 2;
-                        save_name = true;
-                    }
-                    if (save_name) {
-                        snprintf(roms_list_struct_ptr->tutorvision_exec_bin_file_name, sizeof(roms_list_struct_ptr->tutorvision_exec_bin_file_name), "%s", Dirent->d_name);
-                    }
-                    continue;
-                } else if (crc32 == app_conf->tutorvisionGromBinCrc32) {
-                    roms_list_struct_ptr->tutorvision_grom_bin_crc32 = crc32;
-                    bool save_name = false;
-                    if (!strcmp(Dirent->d_name, "gromintv.bin")) {
-                        roms_list_struct_ptr->tutorvisionGromBinStatus = 1;
-                        save_name = true;
-                    } else if (roms_list_struct_ptr->tutorvisionGromBinStatus != 1) {
-                        roms_list_struct_ptr->tutorvisionGromBinStatus = 2;
-                        save_name = true;
-                    }
-                    if (save_name) {
-                        snprintf(roms_list_struct_ptr->tutorvision_grom_bin_file_name, sizeof(roms_list_struct_ptr->tutorvision_grom_bin_file_name), "%s", Dirent->d_name);
-                    }
-                    continue;
-                } else if (crc32 == app_conf->ecsBinCrc32) {
-                    roms_list_struct_ptr->ecs_bin_crc32 = crc32;
-                    bool save_name = false;
-                    if (!strcmp(Dirent->d_name, "ecs.bin")) {
-                        roms_list_struct_ptr->ecsBinStatus = 1;
-                        save_name = true;
-                    } else if (roms_list_struct_ptr->ecsBinStatus != 1) {
-                        roms_list_struct_ptr->ecsBinStatus = 2;
-                        save_name = true;
-                    }
-                    if (save_name) {
-                        snprintf(roms_list_struct_ptr->ecs_bin_file_name, sizeof(roms_list_struct_ptr->ecs_bin_file_name), "%s", Dirent->d_name);
-                    }
-                    continue;
-                }
-
-                if (!strcmp(Dirent->d_name, "ecs.bin")) {
-                    roms_list_struct_ptr->ecsBinStatus = 3;
-                    roms_list_struct_ptr->ecs_bin_crc32 = crc32;
-                } else if (!strcmp(Dirent->d_name, "grom.bin")) {
-                    roms_list_struct_ptr->gromBinStatus = 3;
-                    roms_list_struct_ptr->grom_bin_crc32 = crc32;
-                } else if (!strcmp(Dirent->d_name, "exec.bin")) {
-                    roms_list_struct_ptr->execBinStatus = 3;
-                    roms_list_struct_ptr->exec_bin_crc32 = crc32;
-                } else if (!strcmp(Dirent->d_name, "wbexec.bin")) {
-                    roms_list_struct_ptr->tutorvisionExecBinStatus = 3;
-                    roms_list_struct_ptr->tutorvision_exec_bin_crc32 = crc32;
-                } else if (!strcmp(Dirent->d_name, "gromintv.bin")) {
-                    roms_list_struct_ptr->tutorvisionGromBinStatus = 3;
-                    roms_list_struct_ptr->tutorvision_grom_bin_crc32 = crc32;
                 }
 
                 if (((strcasecmp(p, ".bin")) &&
@@ -991,6 +1000,23 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         }
         prev_crc32 = crc32;
         prev_name = found_roms[i].file_name;
+    }
+    // 3.0.6: two different roms not in the database with the same file name in two folders ("A/Game.bin", "B/Game.bin",
+    // with "Include subfolders") had the same name, "Game.bin": two entries of the list that look the same, and the same
+    // file of the flash memory of the JLP and of the ECS tape (made from the name), each game writing over the other one.
+    // Then their names keep their folders ("A/Game.bin"), which are different
+    std::map<string, int> unknown_names;
+    for (int i = 0; i < found_roms.size(); i++) {
+        if (found_roms[i].available_status != ROM_AVAILABLE_STATUS_FOUND && !is_memory_empty(found_roms[i].game_name)) {
+            unknown_names[found_roms[i].game_name]++;
+        }
+    }
+    for (int i = 0; i < found_roms.size(); i++) {
+        if (found_roms[i].available_status != ROM_AVAILABLE_STATUS_FOUND && !is_memory_empty(found_roms[i].game_name) &&
+            unknown_names[found_roms[i].game_name] > 1) {
+            free(found_roms[i].game_name);
+            found_roms[i].game_name = strdup(found_roms[i].file_name);
+        }
     }
 
     int shown_valid_crc32s = app_config_struct.num_valid_crc32s;
@@ -1539,6 +1565,7 @@ bool start_emulation(int index) {
 
     bool pres = true;
 
+    find_bios_again(index); // 3.0.6: a BIOS copied into the roms folder after the list was read
     char *execBinFileName = roms_list_struct.list[index].use_tutorvision_exec ? roms_list_struct.tutorvision_exec_bin_file_name : roms_list_struct.exec_bin_file_name;
     char *gromBinFileName = roms_list_struct.list[index].use_tutorvision_grom ? roms_list_struct.tutorvision_grom_bin_file_name : roms_list_struct.grom_bin_file_name;
 
@@ -1932,6 +1959,54 @@ int find_roms_config_index(int index) {
         }
     }
     return -1;
+}
+
+// 3.0.6: a BIOS the game "index" needs (exec.bin and grom.bin, or those of the Tutorvision) that was not in the roms folder
+// when the list was read is looked for again there (only the roms folder, as load_roms(); the list is not read again).
+// Before, a BIOS copied into the roms folder with the app already open was found only at the next start or reading of the
+// list ("Bios not found"). False if nothing was missing
+bool find_bios_again(int index) {
+    const rom_config_struct_t &rom = roms_list_struct.list[index];
+    const char *exec_name = rom.use_tutorvision_exec ? roms_list_struct.tutorvision_exec_bin_file_name : roms_list_struct.exec_bin_file_name;
+    const char *grom_name = rom.use_tutorvision_grom ? roms_list_struct.tutorvision_grom_bin_file_name : roms_list_struct.grom_bin_file_name;
+    const int exec_status = rom.use_tutorvision_exec ? roms_list_struct.tutorvisionExecBinStatus : roms_list_struct.execBinStatus;
+    const int grom_status = rom.use_tutorvision_grom ? roms_list_struct.tutorvisionGromBinStatus : roms_list_struct.gromBinStatus;
+    if (!is_memory_empty(exec_name) && !is_memory_empty(grom_name) && exec_status != 0 && grom_status != 0) {
+        return false;
+    }
+    if (roms_list_struct.folder == nullptr) {
+        return false;
+    }
+    DIR *dir = opendir(roms_list_struct.folder);
+    if (dir == nullptr) {
+        return false;
+    }
+    // As at the start of load_roms() (and the names too: a name of the roms folder of before stays otherwise)
+    roms_list_struct.execBinStatus = 0;
+    roms_list_struct.gromBinStatus = 0;
+    roms_list_struct.tutorvisionExecBinStatus = 0;
+    roms_list_struct.tutorvisionGromBinStatus = 0;
+    roms_list_struct.ecsBinStatus = 0;
+    roms_list_struct.exec_bin_file_name[0] = '\0';
+    roms_list_struct.grom_bin_file_name[0] = '\0';
+    roms_list_struct.tutorvision_exec_bin_file_name[0] = '\0';
+    roms_list_struct.tutorvision_grom_bin_file_name[0] = '\0';
+    roms_list_struct.ecs_bin_file_name[0] = '\0';
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        const size_t name_len = strlen(entry->d_name);
+        // The BIOS have an extension of 4 chars, as in load_roms()
+        if (name_len < 4 || entry->d_name[name_len - 4] != '.' || is_folder_entry(roms_list_struct.folder, entry)) {
+            continue;
+        }
+        char complete_filename[FILENAME_MAX];
+        snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct.folder, entry->d_name);
+        note_bios_file(&roms_list_struct, &app_config_struct, entry->d_name, file_crc32(complete_filename));
+    }
+    closedir(dir);
+    Log(LOG_INFO) << "BIOS looked for again in " << roms_list_struct.folder << ": exec.bin '" << roms_list_struct.exec_bin_file_name
+                  << "', grom.bin '" << roms_list_struct.grom_bin_file_name << "'";
+    return true;
 }
 
 void update_roms_list() {

@@ -33,7 +33,7 @@
 #endif
 #include <sys/stat.h>
 
-#define VERSION "3.0.5"
+#define VERSION "3.0.6"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
@@ -462,6 +462,10 @@ extern void resume_gui();
 extern void suspend_gui();
 extern bool start_emulation(int index);
 extern void update_roms_list();
+
+extern bool find_bios_again(int index);
+
+extern void sprint_files_check_after_reload(); // main_window.cpp, 3.0.6
 extern int get_pixel_percentage(int whole, double perc);
 extern void get_gap_pixels(int *l, int *r, int *t, int *b);
 
@@ -498,6 +502,7 @@ extern void check_for_update_list();
 extern void reset_backup_data();
 extern void show_configuration_window(bool *refresh_for_text);
 extern bool check_back_config_window();
+extern bool back_key_on_options_widget(bool escape); // configuration_window.cpp (3.0.6)
 extern void manage_key_pressed_config();
 
 // Platform dependent

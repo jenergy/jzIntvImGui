@@ -250,7 +250,8 @@ void check_for_special_event(bool *exit, app_config_struct_t *config) {
         } else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE && !escape_pressed) {
             // 3.0.5: with a popup open, Escape answers it (before, it closed the Options under it without saving, and
             // a second Escape quit the app)
-            if (!back_key_on_popup()) {
+            // 3.0.6: and a combo box, a "?" or a text field of the Options before the Options themselves
+            if (!back_key_on_popup() && !back_key_on_options_widget(true)) {
                 *exit = !check_back_config_window();
             }
             escape_pressed = true;

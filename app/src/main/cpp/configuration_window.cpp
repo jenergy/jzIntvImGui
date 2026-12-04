@@ -1861,6 +1861,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
         res |= roms_folder_changed;
         if (roms_folder_changed) {
             gui_util_str.reload_roms_on_refresh = true;
+            sprint_files_check_after_reload(); // 3.0.6: the question of the files of the Sprint, for the new folder
         }
     }
 
@@ -1897,6 +1898,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
     app_config_struct.roms_include_subfolders = gui_util_str.backup.app_flags.roms_include_subfolders;
     if (tmp) {
         gui_util_str.reload_roms_on_refresh = true;
+        sprint_files_check_after_reload(); // 3.0.6
     }
 
     // Buttons size
@@ -2216,6 +2218,32 @@ static void on_configuration_window_close(bool save, bool *refresh_for_text) {
 }
 
 #include <ImGuiFileDialog.h>
+// 3.0.6: Escape, or the Back key of Android, in the Options (or in their file dialog) with a combo box, a "?" or another
+// popup of Dear ImGui open over them, or a text field being written: it closes that popup, or leaves the field, as B of a
+// game controller waits for them (plat_android.cpp). Before, it closed the Options without saving them (the changes made
+// were lost). The popup of the app is back_key_on_popup(). Escape in a text field is left to Dear ImGui (it reverts the
+// text being written, as before 3.0.6 it did while the Options closed); Back leaves it. False: nothing to close
+bool back_key_on_options_widget(bool escape) {
+    if (!gui_util_str.show_config_window) {
+        return false;
+    }
+    ImGuiContext &g = *GImGui;
+    const int popups_allowed = app_config_struct.dialog_reference != NULL ? 1 : 0;
+    if (g.OpenPopupStack.Size > popups_allowed) {
+        ImGui::ClosePopupToLevel(g.OpenPopupStack.Size - 1, true); // only the top one
+        Log(LOG_INFO) << (escape ? "Escape" : "Back") << " in the Options: popup of Dear ImGui closed";
+        return true;
+    }
+    if (g.ActiveId != 0) {
+        if (!escape) {
+            ImGui::ClearActiveID();
+        }
+        Log(LOG_INFO) << (escape ? "Escape" : "Back") << " in the Options: field left";
+        return true;
+    }
+    return false;
+}
+
 bool check_back_config_window() {
      if (gui_util_str.show_config_window) {
         if (app_config_struct.dialog_reference != NULL) {
