@@ -219,6 +219,7 @@ static void apply_default_settings() {
     app_conf->num_roms_jump = 20;
     app_conf->hide_unavailable_roms = true;
     app_conf->roms_include_subfolders = false; // 3.0.5
+    app_conf->roms_subfolder_filter = strdup(""); // 3.0.6: all the games
     app_conf->images_in_turn = true;
     app_conf->sprint_files_asked = 0;
     app_conf->last_crc32 = 0;
@@ -837,7 +838,10 @@ static bool note_bios_file(struct roms_list_struct_t *r, const struct app_config
 // of found_roms, freed at the end), and copy_config() takes them into the list. The copy is shallow (same char * and
 // Control * as the original, nothing is freed from it) and costs a few microseconds (measured 2026-11-12: 5-52 us for
 // 283 games, against ~20 ms only to read 38 ROM files).
-static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_struct_t *roms_list_struct_ptr, vector<rom_config_struct_t> roms_config, bool hide_unavailable) {
+// 3.0.6: subfolder_filter = the games of one subfolder of the first level only (app_config_struct_t::roms_subfolder_filter,
+// the combo box of the list); nullptr for none (the game started from the command line is looked for among all of them)
+static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_struct_t *roms_list_struct_ptr, vector<rom_config_struct_t> roms_config, bool hide_unavailable,
+                      const char *subfolder_filter) {
 
     for (int i = 0; i < app_conf->num_valid_crc32s; i++) {
         roms_config[i].available_status = ROM_AVAILABLE_STATUS_NOT_FOUND;
@@ -1019,25 +1023,76 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         }
     }
 
-    int shown_valid_crc32s = app_config_struct.num_valid_crc32s;
-    if (hide_unavailable) {
-        shown_valid_crc32s = 0;
-        for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
-            if (roms_config[i].available_status != ROM_AVAILABLE_STATUS_NOT_FOUND) {
-                shown_valid_crc32s++;
+    // 3.0.6: the subfolders of the first level with games of the list (the entries of the combo box of the list), and
+    // every game found (all_roms: the files of the Sprint are looked for next to all of them, whatever the filter shows).
+    // A game of the database not found has no file: it is in no folder (shown only with all the games)
+    auto first_folder = [](const char *file_name) -> string {   // "" = the roms folder itself
+        const char *slash = strchr(file_name, '/');
+        return slash == nullptr ? string() : string(file_name, slash - file_name);
+    };
+    // A game with copies in more folders (the same ROM in "Mattel" and in "Favourites": the list keeps one of them,
+    // keep_best_copy_of_every_rom) is in all of them: the folders of all its copies (same_crc_files, made before)
+    std::map<uint32_t, std::set<string>> copy_folders;
+    for (const std::pair<uint32_t, string> &file : roms_list_struct_ptr->same_crc_files) {
+        copy_folders[file.first].insert(first_folder(file.second.c_str()));
+    }
+    auto game_folders = [&](const rom_config_struct_t &cfg) {
+        auto it = copy_folders.find(cfg.crc32);
+        return it != copy_folders.end() ? it->second : std::set<string>{first_folder(cfg.file_name)};
+    };
+    std::set<string> folders;
+    bool root_has_games = false;
+    roms_list_struct_ptr->all_roms.clear();
+    auto note_game = [&](const rom_config_struct_t &cfg, int status) {
+        roms_list_struct_ptr->all_roms.push_back({cfg.crc32, cfg.file_name, status});
+        for (const string &folder : game_folders(cfg)) {
+            if (folder.empty()) {
+                root_has_games = true;
+            } else if (folder.find_first_of("\r\n") == string::npos) {
+                folders.insert(folder); // a name with a line break would break its line of the ini: only with all the games
             }
         }
+    };
+    for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
+        if (roms_config[i].available_status != ROM_AVAILABLE_STATUS_NOT_FOUND && roms_config[i].file_name != nullptr) {
+            note_game(roms_config[i], ROM_AVAILABLE_STATUS_FOUND);
+        }
     }
+    for (int i = 0; i < found_roms.size(); i++) {
+        if (found_roms[i].available_status == ROM_AVAILABLE_STATUS_UNKNOWN && strcmp(found_roms[i].game_name, "")) {
+            note_game(found_roms[i], ROM_AVAILABLE_STATUS_UNKNOWN);
+        }
+    }
+    roms_list_struct_ptr->subfolders.assign(folders.begin(), folders.end());
+    std::sort(roms_list_struct_ptr->subfolders.begin(), roms_list_struct_ptr->subfolders.end(),
+              [](const string &a, const string &b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
+    roms_list_struct_ptr->root_has_games = root_has_games;
+    // The filter only with "Include subfolders" and folders to choose (the combo box is shown), and only one with games:
+    // a folder that is not there any more (or the roms folder without games of its own) gives all the games
+    string filter = subfolder_filter != nullptr && app_conf->roms_include_subfolders && !folders.empty() ? subfolder_filter : "";
+    if (filter == ROMS_FILTER_ROOT ? !root_has_games : (!filter.empty() && folders.count(filter) == 0)) {
+        Log(LOG_INFO) << "Subfolder filter '" << filter << "' without games: all the games shown (the choice is kept)";
+        filter.clear();
+    }
+    roms_list_struct_ptr->subfolder_filter = filter;
+    auto shown = [&filter, &game_folders](const rom_config_struct_t &cfg) {
+        if (filter.empty()) {
+            return true;
+        }
+        if (cfg.file_name == nullptr) {
+            return false;
+        }
+        return game_folders(cfg).count(filter == ROMS_FILTER_ROOT ? string() : filter) > 0;
+    };
 
     // Merge infos
-    roms_list_struct_ptr->total_roms_num = shown_valid_crc32s + unknown;
     roms_list_struct_ptr->list.clear();
     struct rom_config_struct_t *act_config;
 
     q = -1;
     for (int i = 0; i < app_config_struct.num_valid_crc32s; i++) {
         rom_config_struct_t *cfg = &(roms_config[i]);
-        if (!hide_unavailable || cfg->available_status != ROM_AVAILABLE_STATUS_NOT_FOUND) {
+        if ((!hide_unavailable || cfg->available_status != ROM_AVAILABLE_STATUS_NOT_FOUND) && shown(*cfg)) { // 3.0.6
             q++;
             rom_config_struct_t config;
             act_config = &config;
@@ -1066,7 +1121,7 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
 
     for (int i = 0; i < found_roms.size(); i++) {
         rom_config_struct_t *cfg = &(found_roms[i]);
-        if (cfg->available_status == ROM_AVAILABLE_STATUS_UNKNOWN && strcmp(cfg->game_name, "")) {
+        if (cfg->available_status == ROM_AVAILABLE_STATUS_UNKNOWN && strcmp(cfg->game_name, "") && shown(*cfg)) { // 3.0.6
             rom_config_struct_t config;
             act_config = &config;
             reset_rom_config(act_config, 0);
@@ -1083,6 +1138,12 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         free_rom_config_struct(&(found_roms[i]));
     }
     found_roms.clear();
+
+    // 3.0.6: counted here (the games of the filter); before, computed ahead from the games of the database shown + unknown
+    roms_list_struct_ptr->total_roms_num = (int) roms_list_struct_ptr->list.size();
+    Log(LOG_INFO) << "Roms list: " << roms_list_struct_ptr->total_roms_num << " games shown (" << unknown << " not in the database), "
+                  << roms_list_struct_ptr->all_roms.size() << " found, subfolder filter '" << filter << "', "
+                  << roms_list_struct_ptr->subfolders.size() << " subfolders with games";
 
     std::sort(roms_list_struct_ptr->list.begin(), roms_list_struct_ptr->list.end(), compareByName);
     if (!app_config_struct.mobile_mode) {
@@ -2013,7 +2074,10 @@ void update_roms_list() {
     bool hide_unavailable = app_config_struct.hide_unavailable_roms;
     free_roms_list(&roms_list_struct);
     roms_list_struct.folder = strdup(app_config_struct.roms_folder_absolute_path);
-    load_roms(&app_config_struct, &roms_list_struct, roms_configuration, hide_unavailable);
+    // 3.0.6: a filter without games (a folder not there now, "Include subfolders" off) shows all the games
+    // (roms_list_struct.subfolder_filter), but the choice is kept: the roms folder may be out of reach only for a while (a
+    // card not mounted yet, Android before its permission), and the games come back with the folder
+    load_roms(&app_config_struct, &roms_list_struct, roms_configuration, hide_unavailable, app_config_struct.roms_subfolder_filter);
 }
 
 static int check_last_key_released(int key) {
@@ -2095,6 +2159,11 @@ int get_key_pressed() {
         // Start (+ on the Switch) opens the "Options" window; on Android the Menu key too (3.0.1: a TV remote seen as
         // a keyboard, see plat_android.cpp; before, its Menu key did nothing)
         return check_last_key_released(OPTIONS_KEY_INDEX);
+    } else if (!gui_util_str.show_config_window && ImGui::IsKeyReleased(ImGuiKey_GamepadFaceUp)) {
+        // 3.0.6: the top button of a game controller (Xbox Y, Nintendo X, PlayStation triangle): the next entry of the
+        // combo box of the subfolders of the list, round. Not the left one too: it is the "menu" of the navigation of Dear
+        // ImGui (held, the list of its windows)
+        return check_last_key_released(FILTER_NEXT_KEY_INDEX);
     } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
         return 7;
     } else if (!gui_util_str.show_config_window && ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
@@ -2348,6 +2417,7 @@ void free_all() {
     free_roms_list(&roms_list_struct);
     free_popup();
     free(app_config_struct.roms_folder_ini);
+    free(app_config_struct.roms_subfolder_filter); // 3.0.6
     free(app_config_struct.root_folder_for_configuration);
     free(app_config_struct.resource_folder_absolute_path);
     free(app_config_struct.roms_folder_absolute_path);
@@ -2450,7 +2520,7 @@ static int start_game_from_command_line(const char *arg) {
     roms_list_struct = roms_list_struct_t{};
     roms_list_struct.folder = strdup(app_config_struct.roms_folder_absolute_path);
     const bool popup_before_list = popup != nullptr;
-    load_roms(&app_config_struct, &roms_list_struct, roms_configuration, false);
+    load_roms(&app_config_struct, &roms_list_struct, roms_configuration, false, nullptr); // 3.0.6: no filter of the subfolders
     // 3.0.5: the warning "Multiple CRC32" of the list (two copies of a rom in the same folder) goes to the log: a game that
     // ran ended with it as an error (message box, error applet of the Switch, exit code 1). Only when the list made the
     // popup (no other message is added after it there): a popup made before keeps everything, also with that title (the

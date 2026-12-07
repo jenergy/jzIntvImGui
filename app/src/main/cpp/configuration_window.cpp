@@ -1862,6 +1862,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
         if (roms_folder_changed) {
             gui_util_str.reload_roms_on_refresh = true;
             sprint_files_check_after_reload(); // 3.0.6: the question of the files of the Sprint, for the new folder
+            interrupted_game_check_after_reload(); // 3.0.6: and of the interrupted games
         }
     }
 
@@ -1899,6 +1900,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
     if (tmp) {
         gui_util_str.reload_roms_on_refresh = true;
         sprint_files_check_after_reload(); // 3.0.6
+        interrupted_game_check_after_reload(); // 3.0.6
     }
 
     // Buttons size
@@ -2222,12 +2224,19 @@ static void on_configuration_window_close(bool save, bool *refresh_for_text) {
 // popup of Dear ImGui open over them, or a text field being written: it closes that popup, or leaves the field, as B of a
 // game controller waits for them (plat_android.cpp). Before, it closed the Options without saving them (the changes made
 // were lost). The popup of the app is back_key_on_popup(). Escape in a text field is left to Dear ImGui (it reverts the
-// text being written, as before 3.0.6 it did while the Options closed); Back leaves it. False: nothing to close
+// text being written, as before 3.0.6 it did while the Options closed); Back leaves it. False: nothing to close.
+// Also on the list of the games (3.0.6, the combo box of the subfolders): its list open, Escape or Back closes it (before,
+// they quit the app); there the popup of the app, the only other one, is back_key_on_popup()
 bool back_key_on_options_widget(bool escape) {
+    ImGuiContext &g = *GImGui;
     if (!gui_util_str.show_config_window) {
+        if (g.OpenPopupStack.Size > 0) {
+            ImGui::ClosePopupToLevel(g.OpenPopupStack.Size - 1, true);
+            Log(LOG_INFO) << (escape ? "Escape" : "Back") << " on the list: popup of Dear ImGui closed";
+            return true;
+        }
         return false;
     }
-    ImGuiContext &g = *GImGui;
     const int popups_allowed = app_config_struct.dialog_reference != NULL ? 1 : 0;
     if (g.OpenPopupStack.Size > popups_allowed) {
         ImGui::ClosePopupToLevel(g.OpenPopupStack.Size - 1, true); // only the top one
@@ -2322,6 +2331,16 @@ void pop_tab_bar_style() {
     ImGui::PopStyleVar(2);
 }
 
+// 3.0.6: the options scrolled down / not yet at the bottom (set at the end of their window in every frame): with a game
+// controller the tabs and the Save & Close / Cancel buttons are reached only at the top / at the bottom
+static bool options_can_scroll_up = false;
+static bool options_can_scroll_down = false;
+
+// The navigation of Dear ImGui with a game controller (Android, Switch; not on a PC)
+static bool navigation_with_controller() {
+    return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
+}
+
 void show_configuration_window(bool *refresh_for_text) {
     bool old_portrait = gui_util_str.portrait;
     int old_win_width = gui_util_str.act_window_width;
@@ -2395,6 +2414,16 @@ void show_configuration_window(bool *refresh_for_text) {
         ImGuiTabBar *tab_bar = (*GImGui).TabBars.GetOrAddByKey(id);
         tab_size_pixel = tab_bar->BarRect.Max.y - tab_bar->BarRect.Min.y;
         gui_util_str.num_configs_tabs = 0;
+        // 3.0.6 (Fire TV, game controller and remote): with a game controller the tabs are reached with "up" only when
+        // the options are at the top. Dear ImGui moves the focus to the NEAREST item in that direction: with the options
+        // scrolled down, the tabs were nearer than the hidden row just above the first one in view, so the focus bounced
+        // between a tab and the rows (one row more every two presses). Never the tab with the focus (it would be lost).
+        // The same for the buttons at the bottom (options_can_scroll_down)
+        bool nav_on_tab = false;
+        for (int i = 0; i < tab_bar->Tabs.Size; i++) {
+            nav_on_tab |= tab_bar->Tabs[i].ID == GImGui->NavId;
+        }
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, navigation_with_controller() && options_can_scroll_up && !nav_on_tab);
         if (ImGui::BeginTabItem("General")) {
             ImGui::EndTabItem();
         }
@@ -2411,6 +2440,7 @@ void show_configuration_window(bool *refresh_for_text) {
             ImGui::EndTabItem();
         }
         gui_util_str.num_configs_tabs++;
+        ImGui::PopItemFlag();
 
         ImGuiID act_id = tab_bar->SelectedTabId;
         int actual_id = -1;
@@ -2480,32 +2510,45 @@ void show_configuration_window(bool *refresh_for_text) {
             break;
     }
 
-    // Game controller (Switch). Section titles and labels are not navigable items: going up with the D-pad, Dear
-    // ImGui scrolled only to the first field, and the titles above it stayed hidden. When "up" no more moves the
-    // navigation (Dear ImGui applies a move in the next frames), back to the top. The right stick scrolls the
-    // options, like the description of the games.
+    // Game controller (Switch, Android). Dear ImGui scrolls only as far as the item that gets the focus, and section
+    // titles, labels, the texts of the About tab and the greyed rows (BeginDisabled, e.g. the 4 groups of on-screen
+    // controls in the Game tab when those controls are off) are not navigable items: they stayed hidden above the first
+    // field or below the last one. When "up" or "down" no more moves the focus (Dear ImGui applies a move in the next
+    // frames), the options scroll by 3 lines that way (3.0.6; before, only "up", back to the top at once). Not while a
+    // field is being edited: in the description Dear ImGui keeps up and down for the text, the focus does not move, and
+    // the options scrolled under it. Nor while a list or a popup of Dear ImGui is open over them (up and down are
+    // theirs). The right stick scrolls the options, like the description of the games.
     ImGuiContext &g = *GImGui;
-    static ImGuiID nav_id_at_up = 0;
-    static int frames_since_up = -1;
+    static ImGuiID nav_id_at_press = 0;
+    static int frames_since_press = -1;
+    static float press_direction = 0.0f; // -1 up, 1 down
     // 3.0.4: not while a popup is over the Options: there up and down scroll the text of the popup
     // (keys_of_popup_over_options), and the Options under it went back to the top
     const bool popup_over_options = popup != nullptr;
-    if (popup_over_options) {
-        frames_since_up = -1;
-    } else if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp)) {
-        nav_id_at_up = g.NavId;
-        frames_since_up = 0;
-    } else if (frames_since_up >= 0 && ++frames_since_up >= 2) {
-        if (g.NavId == nav_id_at_up) {
-            ImGui::SetScrollY(0);
+    const bool up_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp);
+    const bool down_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickDown);
+    if (popup_over_options || g.ActiveId != 0 || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        frames_since_press = -1;
+    } else if (up_pressed || down_pressed) {
+        nav_id_at_press = g.NavId;
+        frames_since_press = 0;
+        press_direction = up_pressed ? -1.0f : 1.0f;
+    } else if (frames_since_press >= 0 && ++frames_since_press >= 2) {
+        if (g.NavId == nav_id_at_press) {
+            const float step = press_direction * 3.0f * ImGui::GetTextLineHeightWithSpacing();
+            ImGui::SetScrollY(ImClamp(ImGui::GetScrollY() + step, 0.0f, ImGui::GetScrollMaxY()));
         }
-        frames_since_up = -1;
+        frames_since_press = -1;
     }
     float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue -
                   ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
     if (stick != 0.0f && !popup_over_options) {
         ImGui::SetScrollY(ImGui::GetScrollY() + stick * 15.0f * ImGui::GetTextLineHeight() * ImGui::GetIO().DeltaTime);
     }
+    // 3.0.6: where the options are now (half a pixel of tolerance): the buttons below in this frame, the tabs above
+    // in the next one (they are drawn before)
+    options_can_scroll_up = ImGui::GetScrollY() > 0.5f;
+    options_can_scroll_down = ImGui::GetScrollY() < ImGui::GetScrollMaxY() - 0.5f;
 
     ImGui::EndChild();
 
@@ -2516,6 +2559,12 @@ void show_configuration_window(bool *refresh_for_text) {
     const ImVec2 &cancel_button_message_size = ImGui::CalcTextSize(cancel_button_message, NULL, true);
     float offset_x = save_and_close_button_message_size.x + 3 * gui_util_str.border.x + cancel_button_message_size.x;
     ImGui::SetCursorPos(ImVec2((ImGui::GetCurrentWindow()->Size.x - offset_x) / 2, ImGui::GetCurrentWindowRead()->Size.y - app_config_struct.buttons_size - gui_util_str.border.y));
+    // 3.0.6: with a game controller, reached with "down" only when the options are at the bottom (see the tabs above:
+    // the buttons were nearer than the hidden row just below the last one in view). Never the button with the focus
+    const ImGuiID save_and_close_id = ImGui::GetID(save_and_close_button_message);
+    const ImGuiID cancel_id = ImGui::GetID(cancel_button_message);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, navigation_with_controller() && options_can_scroll_down &&
+                                              g.NavId != save_and_close_id && g.NavId != cancel_id);
     if (ImGui::Button(save_and_close_button_message)) {
         on_configuration_window_close(true, refresh_for_text);
     }
@@ -2523,6 +2572,7 @@ void show_configuration_window(bool *refresh_for_text) {
     if (ImGui::Button(cancel_button_message)) {
         on_configuration_window_close(false, refresh_for_text);
     }
+    ImGui::PopItemFlag();
     Pop_buttons_size();
     ImGui::EndChild();
 

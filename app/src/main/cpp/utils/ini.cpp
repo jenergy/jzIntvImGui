@@ -324,6 +324,7 @@ static ini_option_t ini_options_general[] =
                 {MOBILE_LANDSCAPE_RIGHT_GAP_PERCENTAGE_OPTION,  DOUBLE_T,         GENERAL(mobile_landscape_right_gap_percentage),  NULL, NULL},
                 {CUSTOM_COMMAND_OPTION,                         VECTOR_POINTER_T, GENERAL(custom_commands),                        NULL, print_vector_string_pointer},
                 {ROMS_FOLDER_OPTION,                            CHAR_POINTER_T,   GENERAL(roms_folder_ini),                        NULL, NULL},
+                {ROMS_SUBFOLDER_FILTER_OPTION,                  CHAR_POINTER_T,   GENERAL(roms_subfolder_filter),                  NULL, NULL},
                 {KEYBOARD_HACK_FILE_OPTION,                     CHAR_POINTER_T,   GENERAL(keyboard_hack_file),                     NULL, NULL},
                 {PALETTE_FILE_OPTION,                           CHAR_POINTER_T,   GENERAL(palette_file),                           NULL, NULL},
                 {FONT_FILENAME_OPTION,                          CHAR_POINTER_T,   GENERAL(font_filename),                          NULL, NULL},
@@ -596,7 +597,15 @@ static void add_custom_command(vector<string> *cc_vec_ptr, char *key, char *comm
 
 static bool set_general_value(char *key, char *value, struct app_config_struct_t *app_conf) {
     bool res = true;
-    if (!strcmp(key, ROMS_FOLDER_OPTION)) {
+    if (!strcmp(key, ROMS_SUBFOLDER_FILTER_OPTION)) {
+        // 3.0.6: checked against the folders of the list when it is made (load_roms): a folder that is not there any
+        // more gives all the games
+        free(app_conf->roms_subfolder_filter);
+        app_conf->roms_subfolder_filter = strdup(value);
+        if (strlen(app_conf->roms_subfolder_filter) > FILENAME_MAX) {
+            app_conf->roms_subfolder_filter[FILENAME_MAX] = 0;
+        }
+    } else if (!strcmp(key, ROMS_FOLDER_OPTION)) {
         free(app_conf->roms_folder_ini);
         app_conf->roms_folder_ini = strdup(value);
         if (strlen(app_conf->roms_folder_ini) > FILENAME_MAX) {

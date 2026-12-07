@@ -33,7 +33,8 @@ static const char *const SPRINT_SUFFIXES[] = {".json", "_snap1.png", ".png", "_b
 #define SPRINT_OVERLAY 3
 
 struct sprint_game_t {
-    int list_index;   // in roms_list_struct
+    int rom_index;    // in roms_list_struct.all_roms (3.0.6: every game found; before, the index in the list, which with the
+                      // filter of the subfolders shows only some of them)
     string base;      // the file name of the ROM without its extension
     bool has[4];      // the files of SPRINT_SUFFIXES
 };
@@ -90,10 +91,9 @@ static vector<sprint_game_t> find_sprint_games() {
         }
         return it->second;
     };
-    for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
-        const rom_config_struct_t &rom = roms_list_struct.list[i];
-        if (rom.available_status == ROM_AVAILABLE_STATUS_NOT_FOUND || rom.file_name == nullptr ||
-            is_absolute_path(rom.file_name)) {
+    for (int i = 0; i < (int) roms_list_struct.all_roms.size(); i++) {
+        const listed_rom_t &rom = roms_list_struct.all_roms[i];
+        if (rom.file_name.empty() || is_absolute_path(rom.file_name.c_str())) {
             continue;
         }
         vector<string> bases = {remove_file_extension(rom.file_name)};
@@ -116,7 +116,7 @@ static vector<sprint_game_t> find_sprint_games() {
         int best_count = 0;
         for (const string &base : bases) {
             sprint_game_t game;
-            game.list_index = i;
+            game.rom_index = i;
             game.base = base;
             const std::unordered_set<string> &names = names_next_to(base);
             const string name = without_folders(base);
@@ -385,10 +385,12 @@ static vector<sprint_change_t> plan_changes(int *games_with_files) {
     *games_with_files = (int) games.size();
     const string folder = app_config_struct.roms_folder_absolute_path;
     for (const sprint_game_t &game : games) {
-        const rom_config_struct_t &rom = roms_list_struct.list[game.list_index];
+        const listed_rom_t &rom = roms_list_struct.all_roms[game.rom_index];
         sprint_change_t c;
         c.game = game;
-        c.config_index = rom.available_status == ROM_AVAILABLE_STATUS_UNKNOWN ? -1 : config_index_by_crc(rom.crc32);
+        // 3.0.6: in the database or not by its CRC32 (all_roms keeps the state of when the list was made: a game added
+        // with "Add to database" of the Options is in the database already)
+        c.config_index = config_index_by_crc(rom.crc32);
         const rom_config_struct_t *conf = c.config_index >= 0 ? &roms_configuration[c.config_index] : nullptr;
         string json;
         if (game.has[SPRINT_JSON] && read_file(folder + game.base + SPRINT_SUFFIXES[SPRINT_JSON], &json)) {
@@ -505,8 +507,16 @@ int sprint_files_import() {
     const string folder = app_config_struct.roms_folder_absolute_path;
     int changed = 0;
     for (const sprint_change_t &c : changes) {
-        rom_config_struct_t &rom = roms_list_struct.list[c.game.list_index];
+        listed_rom_t &rom = roms_list_struct.all_roms[c.game.rom_index];
         const uint32_t crc32 = rom.crc32;
+        // 3.0.6: the game in the list, if the filter of the subfolders shows it (the Options show the game of the list)
+        rom_config_struct_t *listed = nullptr;
+        for (int i = 0; i < roms_list_struct.total_roms_num; i++) {
+            if (roms_list_struct.list[i].crc32 == crc32) {
+                listed = &roms_list_struct.list[i];
+                break;
+            }
+        }
         string snap, box, overlay;
         // 3.0.5: the copies are named without the folders of a ROM in a subfolder (the folders of the images have none)
         const string name = without_folders(c.game.base);
@@ -534,8 +544,11 @@ int sprint_files_import() {
             conf = &roms_configuration[config_index];
         }
         // In the database and in the list (the Options show the game of the list)
-        rom_config_struct_t *targets[2] = {conf, &rom};
+        rom_config_struct_t *targets[2] = {conf, listed};
         for (rom_config_struct_t *t : targets) {
+            if (t == nullptr) {
+                continue;
+            }
             if (!c.description.empty()) {
                 set_field(&t->description, c.description);
             }
@@ -559,9 +572,13 @@ int sprint_files_import() {
             }
         }
         if (config_index < 0) {
-            set_field(&rom.game_name, cut_utf8(c.name, FILENAME_MAX));
+            if (listed != nullptr) {
+                set_field(&listed->game_name, cut_utf8(c.name, FILENAME_MAX));
+                listed->available_status = ROM_AVAILABLE_STATUS_FOUND;
+            }
             sort_config_by_crc_32(&roms_configuration);
             app_config_struct.num_valid_crc32s++;
+            // in the database now: counted as such until the list is made again (the Options count right after)
             rom.available_status = ROM_AVAILABLE_STATUS_FOUND;
         }
         if (c.game.base != remove_file_extension(rom.file_name)) {

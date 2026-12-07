@@ -110,6 +110,7 @@
 // 9: search by letter
 #define OPTIONS_KEY_INDEX 10
 #define TAB_BACK_KEY_INDEX 11 // 3.0.1: the previous tab (L of a game controller, Shift+Tab)
+#define FILTER_NEXT_KEY_INDEX 12 // 3.0.6: the next entry of the combo box of the subfolders (top button of a controller)
 
 // Windows used with a finger as in mobile mode (they scroll by dragging; in the list a second tap on the same game starts
 // it): in mobile mode, and on the Switch while the mouse events come from the touch screen (2026-11-18: before, dragging
@@ -152,6 +153,10 @@ struct app_config_struct_t {
     // 3.0.5: the roms of the subfolders of the roms folder are in the list too (load_roms, main.cpp). Off by default: the
     // list of who updates stays as before, and a roms folder shared with other systems is not read down to its subfolders
     bool roms_include_subfolders;
+    // 3.0.6: the games shown in the list, by the first subfolder of the roms folder they are in (the combo box at the top of
+    // the list, main_window.cpp): "" = all, ROMS_FILTER_ROOT = only the roms folder, else the name of a subfolder of the
+    // first level (its deeper subfolders too). A filter of the list only: the roms folder, the BIOS, the paths stay the same
+    char *roms_subfolder_filter;
     // 3.0.1 (as on the Intellivision Sprint): the
     // tabs of the images change by themselves every few seconds, with a fade (main_window.cpp); a tab chosen by hand
     // stops it for that game
@@ -393,6 +398,17 @@ struct gui_util_struct_t {
     int left_gap_pixels = 0;
 };
 
+// 3.0.6: a game found in the roms folder (roms_list_struct_t::all_roms)
+struct listed_rom_t {
+    uint32_t crc32;
+    string file_name;      // relative to the roms folder ("Folder/Game.bin" in a subfolder)
+    int available_status;  // ROM_AVAILABLE_STATUS_FOUND (in the database) or ROM_AVAILABLE_STATUS_UNKNOWN
+};
+
+// 3.0.6: the value of roms_subfolder_filter for the games of the roms folder itself (not a name of a folder: it cannot
+// have a "/")
+#define ROMS_FILTER_ROOT "/"
+
 struct roms_list_struct_t {
     char exec_bin_file_name[100];
     char grom_bin_file_name[100];
@@ -416,6 +432,15 @@ struct roms_list_struct_t {
     // file name, sorted by CRC32 and then by name: the list keeps only one of them (remove_duplicates), the Sprint files
     // are looked for next to all of them (utils/sprint_files.cpp)
     vector<std::pair<uint32_t, string>> same_crc_files;
+    // 3.0.6: the subfolders of the first level of the roms folder with games of the list (sorted), and whether the roms
+    // folder itself has some: the entries of the combo box of the list (main_window.cpp)
+    vector<string> subfolders;
+    bool root_has_games;
+    // 3.0.6: the filter used for this list ("" = all; ROMS_FILTER_ROOT; a subfolder), never one that has no games
+    string subfolder_filter;
+    // 3.0.6: every game of the roms folder the list would have without the filter of the subfolders: the files of the
+    // Intellivision Sprint are looked for next to all of them (utils/sprint_files.cpp), whatever the list shows
+    vector<listed_rom_t> all_roms;
 };
 
 struct Hash_compute_integer_t {
@@ -466,6 +491,7 @@ extern void update_roms_list();
 extern bool find_bios_again(int index);
 
 extern void sprint_files_check_after_reload(); // main_window.cpp, 3.0.6
+extern void interrupted_game_check_after_reload(); // main_window.cpp, 3.0.6
 extern int get_pixel_percentage(int whole, double perc);
 extern void get_gap_pixels(int *l, int *r, int *t, int *b);
 

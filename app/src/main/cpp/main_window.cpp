@@ -371,8 +371,23 @@ static void answer_interrupted_game(bool yes) {
 // Once, when the list is ready and nothing else is going on. 3.0.5: not while the Options are open (opened in the same
 // frame): the question went over them, and "Yes" changed the selected game while the Options held the data of another
 // one (saved into the wrong game, data freed twice); now it waits for them to close
+// 3.0.6: false again when the list is read again after a change of the roms folder, of "Include subfolders" or of the
+// filter of the subfolders (interrupted_game_check_after_reload()): before, a game not in the list at the first check
+// was asked only at a start after
+static bool interrupted_game_checked = false;
+static bool interrupted_game_check_pending = false;
+static bool interrupted_game_asked = false; // the question came in this start: not again (one for each start)
+
+void interrupted_game_check_after_reload() {
+    // Only while no question came: a question left without an answer comes again at the next start, not after every
+    // change of the list (with a game controller, its "Yes" chosen and A pressed to start a game resumed it)
+    if (!interrupted_game_asked) {
+        interrupted_game_check_pending = true;
+    }
+}
+
 static void check_interrupted_game() {
-    static bool checked = false;
+    bool &checked = interrupted_game_checked;
     if (checked || popup != nullptr || !gui_events.empty() || gui_util_str.show_config_window) {
         return;
     }
@@ -396,7 +411,114 @@ static void check_interrupted_game() {
     Log(LOG_INFO) << "Interrupted game: " << interrupted_game_path;
     std::stringstream message;
     message << "Resume the game interrupted when the app was closed?\n\n" << roms_list_struct.list[index].game_name;
+    interrupted_game_asked = true;
     add_question_popup("Resume game", message.str().c_str(), answer_interrupted_game);
+}
+
+// 3.0.6 (asked by a user): the combo box at the top of the list chooses the games of one subfolder of the first level of
+// the roms folder (its deeper subfolders too), or of the roms folder itself, or all of them. It filters the list only
+// (load_roms, main.cpp): the roms folder, the BIOS and the paths stay the same. Shown with "Include subfolders" and at
+// least one subfolder with games. A mouse or a finger opens it; a game controller, which moves in the list with its own
+// keys (get_key_pressed), changes it with its top button (the next entry), with no list opened
+static bool subfolder_combo_open = false;   // the list of the combo box was open in the last frame: the keys of the list wait
+
+// 3.0.1: in portrait a game tapped starts a moment later (draw_left_child): the game and when it was tapped. 3.0.3: here
+// (they were in draw_left_child), so that opening the Options takes it away: the game started at once when they closed.
+// 3.0.6: before the combo box of the subfolders, which takes it away too (the list made again: another game at its index)
+static int pending_launch_index = -1;
+static long pending_launch_millis = 0;
+
+static bool subfolder_filter_shown() {
+    return !roms_list_struct.subfolders.empty();
+}
+
+// A name of a folder as Dear ImGui shows it: "##" would hide what follows it (a label with "##" is an id), so "# #"
+static string subfolder_label(const string &name) {
+    string label = name;
+    for (size_t pos = label.find("##"); pos != string::npos; pos = label.find("##", pos + 2)) {
+        label.insert(pos + 1, " ");
+    }
+    return label;
+}
+
+// The entries of the combo box: value (as in the ini) and label
+static vector<std::pair<string, string>> subfolder_filter_entries() {
+    vector<std::pair<string, string>> entries;
+    entries.emplace_back("", "All");
+    if (roms_list_struct.root_has_games) {
+        entries.emplace_back(ROMS_FILTER_ROOT, "(Roms folder)");
+    }
+    for (const string &folder : roms_list_struct.subfolders) {
+        entries.emplace_back(folder, subfolder_label(folder));
+    }
+    return entries;
+}
+
+static void set_subfolder_filter(const string &value) {
+    if (value == app_config_struct.roms_subfolder_filter) {
+        return;
+    }
+    Log(LOG_INFO) << "Subfolder filter: '" << value << "'";
+    free(app_config_struct.roms_subfolder_filter);
+    app_config_struct.roms_subfolder_filter = strdup(value.c_str());
+    pending_launch_index = -1; // a game tapped just before (portrait) does not start: the list is made again
+    save_config_file();
+    request_for_scroll(RELOAD_ROMS_AND_RECOMPILE_MODE); // made again from the database, as for "Hide unavailable games"
+    interrupted_game_check_after_reload();
+}
+
+// A game controller: the next entry, round
+static void step_subfolder_filter() {
+    if (!subfolder_filter_shown()) {
+        return;
+    }
+    const vector<std::pair<string, string>> entries = subfolder_filter_entries();
+    int current = 0;
+    for (int i = 0; i < (int) entries.size(); i++) {
+        if (entries[i].first == roms_list_struct.subfolder_filter) {
+            current = i;
+        }
+    }
+    const int n = (int) entries.size();
+    set_subfolder_filter(entries[(current + 1) % n].first);
+}
+
+static void draw_subfolder_filter(float width) {
+    const vector<std::pair<string, string>> entries = subfolder_filter_entries();
+    const char *preview = entries[0].second.c_str();
+    for (const std::pair<string, string> &entry : entries) {
+        if (entry.first == roms_list_struct.subfolder_filter) {
+            preview = entry.second.c_str();
+        }
+    }
+    Push_buttons_size(true); // as high as the "Options" button
+    ImGui::SetNextItemWidth(width);
+    // Not reached by the navigation of Dear ImGui (a game controller on Android and on the Switch): A, which launches the
+    // game of the list, would open it too
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    string choice;
+    bool chosen = false;
+    subfolder_combo_open = ImGui::BeginCombo("##subfolders", preview, ImGuiComboFlags_HeightLarge);
+    if (subfolder_combo_open) {
+        for (int i = 0; i < (int) entries.size(); i++) {
+            const std::pair<string, string> &entry = entries[i];
+            const bool selected = entry.first == roms_list_struct.subfolder_filter;
+            // its index as id: a folder called "All" or "(Roms folder)" is another entry
+            if (ImGui::Selectable((entry.second + "##" + std::to_string(i)).c_str(), selected)) {
+                choice = entry.first;
+                chosen = true;
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopItemFlag();
+    Pop_buttons_size();
+    if (chosen) {
+        set_subfolder_filter(choice);
+    }
 }
 
 // The files of the Intellivision Sprint next to the ROMs (3.0.1, utils/sprint_files.cpp): at the start, when the list is
@@ -458,6 +580,9 @@ void manage_key_pressed_main(bool any_popup_visible) {
         int num_jump = 0;
         bool scroll_before = false;
         int pressed = get_key_pressed();
+        if (subfolder_combo_open) {
+            pressed = 0; // 3.0.6: the list of the combo box of the subfolders is open: the keys of the list wait
+        }
         // Tab and Options work with an empty list too (Options = where the roms folder is chosen)
         if (pressed == TAB_KEY_INDEX || pressed == TAB_BACK_KEY_INDEX || pressed == OPTIONS_KEY_INDEX ||
             roms_list_struct.total_roms_num > 0) {
@@ -466,6 +591,9 @@ void manage_key_pressed_main(bool any_popup_visible) {
                     switch (pressed) {
                         case OPTIONS_KEY_INDEX:
                             open_config_window();
+                            break;
+                        case FILTER_NEXT_KEY_INDEX:
+                            step_subfolder_filter(); // 3.0.6
                             break;
                         case RIGHT_KEY_INDEX:
                             // Right
@@ -594,10 +722,6 @@ static void get_center_rom_index(int *dest_rom_index, float *dest_rom_scroll_off
     Log(LOG_INFO) << "Computed center for size " << app_config_struct.window_width << "x" << app_config_struct.window_height << " ---> " << *dest_rom_index;
 }
 
-// 3.0.1: in portrait a game tapped starts a moment later (draw_left_child): the game and when it was tapped. 3.0.3: here
-// (they were in draw_left_child), so that opening the Options takes it away: the game started at once when they closed
-static int pending_launch_index = -1;
-static long pending_launch_millis = 0;
 
 // "Options" button, or Start / + of a game controller (with gamepad navigation the button, below the list of the
 // games, could be reached only after the last game)
@@ -1151,9 +1275,19 @@ static void draw_left_child() {
     if (list_is_dirty() || gui_util_str.update_graphic_child) {
         int width = gui_util_str.left_child_size.x - (2 * (float) gui_util_str.border.x);
         int height = gui_util_str.left_child_size.y - title_bar_size.y - app_config_struct.buttons_size - gui_util_str.border.y - 2 * MY_FAVOURITE_BORDER;
+        if (subfolder_filter_shown()) { // 3.0.6: the combo box of the subfolders above the list
+            height -= app_config_struct.buttons_size + (int) ImGui::GetStyle().ItemSpacing.y;
+        }
         gui_util_str.roms_child_size.x = width;
         gui_util_str.roms_child_size.y = height;
         gui_util_str.title_bar_size = title_bar_size;
+    }
+
+    // 3.0.6: the combo box of the subfolders, as wide as the list
+    if (subfolder_filter_shown()) {
+        draw_subfolder_filter(gui_util_str.roms_child_size.x);
+    } else {
+        subfolder_combo_open = false;
     }
 
     /////////////// Roms child  ////////////////////
@@ -1816,6 +1950,10 @@ void check_for_update_list() {
             if (sprint_files_check_pending) { // 3.0.6: the files of the Sprint counted again in the new list
                 sprint_files_check_pending = false;
                 sprint_files_checked = false;
+            }
+            if (interrupted_game_check_pending) { // 3.0.6: the interrupted games looked for again in the new list
+                interrupted_game_check_pending = false;
+                interrupted_game_checked = false;
             }
             parInt = USE_CURRENT_ROM_INDEX;
             parFloat = NOT_NEEDED;
