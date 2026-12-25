@@ -267,9 +267,11 @@ void create_folder(string folder) {
 
 std::string get_formatted_path(const char* path, bool keep_final_slash) {
 #ifdef WIN32
-    // Full path in the short 8.3 form (no spaces, for the command line of jzintv), from the Windows API: the same as
-    // "%~sf" of cmd. Before, cmd was started with popen() for every path ("for %f in (...) do @echo %~sf") and an empty
-    // output was read before its start. A path that does not exist keeps its long form.
+    // Full path for the command line of jzintv, from the Windows API: the folder in the short 8.3 form (as "%~sf" of cmd ;
+    // a folder that does not exist keeps its long form), and the name of the file as it is.
+    // 3.0.6: until 3.0.5 the name of the file was in the short form too. But jzintv looks for the .cfg of a .bin with the name
+    // of the ROM it is given, and the short names of the two files can be different ("FRANK_~2.BIN" and "FRANK_~1.CFG", when
+    // another ROM begins in the same way and has no .cfg): the .cfg was not found, and the game did not work
     string res = path;
     std::replace(res.begin(), res.end(), '/', '\\');
     DWORD len = GetFullPathNameA(res.c_str(), 0, NULL, NULL);
@@ -279,6 +281,9 @@ std::string get_formatted_path(const char* path, bool keep_final_slash) {
             res = full.data();
         }
     }
+    const size_t name = res.rfind('\\') + 1; // 0 without a folder (npos + 1)
+    const string file_name = res.substr(name);
+    res.erase(name);
     len = GetShortPathNameA(res.c_str(), NULL, 0);
     if (len > 0) {
         std::vector<char> short_path(len);
@@ -286,6 +291,7 @@ std::string get_formatted_path(const char* path, bool keep_final_slash) {
             res = short_path.data();
         }
     }
+    res += file_name;
     if (!keep_final_slash) {
         while (!res.empty() && res.back() == '\\') {
             res.pop_back();

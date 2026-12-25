@@ -1290,6 +1290,28 @@ static void add_style() {
     apply_style();
 }
 
+// 3.0.6: a path of the command line of an external jzIntv, that is read by a shell (system()): in quotes, or a space splits
+// the path, and a parenthesis ("jlp_Frank_the_Grower_(v_1.1).jlp") is an error of the shell of Linux and the game does not
+// start. The embedded jzIntv takes its arguments directly, without a shell: the path as it is
+static string for_external_jzintv(const string &path) {
+    if (!app_config_struct.use_external_jzintv) {
+        return path;
+    }
+#ifdef WIN32
+    return "\"" + path + "\""; // no quotes inside: a name of Windows cannot have them
+#else
+    string quoted = "'";
+    for (const char c : path) {
+        if (c == '\'') {
+            quoted += "'\\''"; // the quote is closed, written and opened again
+        } else {
+            quoted += c;
+        }
+    }
+    return quoted + "'";
+#endif
+}
+
 static void add_jzintv_command(vector<string> *commands_list, const char* option, bool option_needs_space, std::basic_ostream<char, std::char_traits<char>> &argument, bool is_argument_path) {
     std::stringstream ss;
     ss << argument.rdbuf();
@@ -1305,33 +1327,13 @@ static void add_jzintv_command(vector<string> *commands_list, const char* option
     if (strcmp(argument_str.c_str(), "")) {
         string final_argument = argument_str.c_str();
         if (is_argument_path) {
-            final_argument = get_formatted_path(argument_str.c_str());
+            final_argument = for_external_jzintv(get_formatted_path(argument_str.c_str()));
         }
         final_command.append(final_argument);
     }
 
     std::cout << final_command.c_str() << std::endl;
     commands_list->push_back(final_command.c_str());
-}
-
-// 3.0.6: a path of the command line of an external jzIntv. On Linux it is read by a shell (system()): in single quotes, or
-// a parenthesis ("jlp_Frank_the_Grower_(v_1.1).jlp") is an error of the shell and the game does not start, and a space
-// splits the path. On Windows the paths are in the short form, without spaces (get_formatted_path)
-static string for_external_jzintv(const string &path) {
-#ifndef WIN32
-    if (app_config_struct.use_external_jzintv) {
-        string quoted = "'";
-        for (const char c : path) {
-            if (c == '\'') {
-                quoted += "'\\''"; // the quote is closed, written and opened again
-            } else {
-                quoted += c;
-            }
-        }
-        return quoted + "'";
-    }
-#endif
-    return path;
 }
 
 static bool check_file_presence(const char *main_message, char *fileName) {
@@ -1695,9 +1697,9 @@ bool start_emulation(int index) {
     if (roms_list_struct.list[index].use_tutorvision_gram) {
         ADD_JZINTV_COMMAND(&commands, "-G2", false, "", false);
     }
-    ADD_JZINTV_COMMAND(&commands, "-p", app_config_struct.use_external_jzintv, for_external_jzintv(app_config_struct.roms_folder_absolute_path), true);
-    ADD_JZINTV_COMMAND(&commands, "-e", app_config_struct.use_external_jzintv, for_external_jzintv(string(app_config_struct.roms_folder_absolute_path) + execBinFileName), true);
-    ADD_JZINTV_COMMAND(&commands, "-g", app_config_struct.use_external_jzintv, for_external_jzintv(string(app_config_struct.roms_folder_absolute_path) + gromBinFileName), true);
+    ADD_JZINTV_COMMAND(&commands, "-p", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path, true);
+    ADD_JZINTV_COMMAND(&commands, "-e", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path << execBinFileName, true);
+    ADD_JZINTV_COMMAND(&commands, "-g", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path << gromBinFileName, true);
 
     ostringstream resolutionOss;
     resolutionOss << "-z" << app_config_struct.jzintv_resolution_index;
@@ -1708,7 +1710,7 @@ bool start_emulation(int index) {
     }
 
     // The ROM: in the roms folder, or anywhere for a game started from the command line (get_rom_path())
-    ADD_JZINTV_COMMAND(&commands, "", false, for_external_jzintv(get_rom_path(index)), true);
+    ADD_JZINTV_COMMAND(&commands, "", false, get_rom_path(index), true);
 
     bool ecs_tape_auto = roms_list_struct.list[index].ecs_tape_name_auto;
     bool jlp_save_file_auto = roms_list_struct.list[index].jlp_save_file_auto;
@@ -1885,7 +1887,7 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find specified hack file:\n\n" << file_hack << "\n\nCheck resources path or fix property file.");
                 return false;
             }
-            ADD_JZINTV_COMMAND(&commands, "--kbdhackfile=", false, for_external_jzintv(file_hack), true);
+            ADD_JZINTV_COMMAND(&commands, "--kbdhackfile=", false, file_hack, true);
         }
         free(data);
 
@@ -1898,7 +1900,7 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find specified palette file:\n\n" << file_palette << "\n\nCheck resources path or fix property file.");
                 return false;
             }
-            ADD_JZINTV_COMMAND(&commands, "--gfx-palette=", false, for_external_jzintv(file_palette), true);
+            ADD_JZINTV_COMMAND(&commands, "--gfx-palette=", false, file_palette, true);
         }
         free(data);
     }
@@ -1919,12 +1921,17 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find external jzIntv:\n\n" << external_jzintv_complete_filename << "\n\n");
                 return false;
             }
-            string external_jzintv_dos_complete_filename = for_external_jzintv(get_formatted_path(external_jzintv_complete_filename.c_str()));
-            string external_jzintv_command = external_jzintv_dos_complete_filename.c_str();
+            string external_jzintv_quoted_filename = for_external_jzintv(get_formatted_path(external_jzintv_complete_filename.c_str()));
+            string external_jzintv_command = external_jzintv_quoted_filename.c_str();
             for (int i=1; i < argc; i++) {
                 external_jzintv_command.append(" ");
                 external_jzintv_command.append(argv[i]);
             }
+#ifdef WIN32
+            // "cmd /c" removes the first and the last quote of the command: a pair more around it, or the quotes of the
+            // paths would not match
+            external_jzintv_command = "\"" + external_jzintv_command + "\"";
+#endif
             system(external_jzintv_command.c_str());
 
         } else {
