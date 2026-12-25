@@ -634,7 +634,10 @@ ImGuiWindow *lastChild = NULL;
     "needed, ecs.bin for the ECS games.\n\n" \
     "With \"" INCLUDE_SUBFOLDERS_TEXT "\" the roms of its subfolders are in the list too."
 #define INCLUDE_SUBFOLDERS_INFO_TEXT "The roms in the subfolders of the roms folder are in the list too, down to 8 levels " \
-    "(for example \"Sports/Game.bin\"), all together, as if they were in one folder. The BIOS are looked for only in the " \
+    "(for example \"Sports/Game.bin\"), all together, as if they were in one folder. When there are some, a list at the " \
+    "top of the games chooses which ones are shown: all of them, only those of the roms folder, or only those of one " \
+    "subfolder, with its own subfolders.\n\n" \
+    "The BIOS are looked for only in the " \
     "roms folder, not in its subfolders. The Sprint files of a game are looked for next to its rom, in its subfolder.\n\n" \
     "In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of " \
     "other systems), files and folders whose name starts with a dot, and folders whose name starts with $ are not " \

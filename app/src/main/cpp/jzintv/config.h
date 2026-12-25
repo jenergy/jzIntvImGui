@@ -456,9 +456,11 @@
 /*  If we're compiling with GCC, and it's 4.8 or newer, we can use the      */
 /*  target_clones facility to specify multiple optimization points for      */
 /*  certain functions.  This is mainly a win in the scaler.                 */
+/*  Only with glibc: it needs "ifunc", which musl does not have (GCC stops  */
+/*  with an error there).  __GLIBC__ comes from the #includes above.        */
 /* ======================================================================== */
 
-#if !PLAT_MACOS && !defined(__MINGW32__) && \
+#if !PLAT_MACOS && !defined(__MINGW32__) && defined(__GLIBC__) && \
     ((__GNUC__+0 == 4 && __GNUC_MINOR__+0 >= 8) || (__GNUC__+0 > 4))
 /* For now, just do this on x86. */
 # if (defined(i386)    || defined(__i386)     || defined(__i386__)    || \

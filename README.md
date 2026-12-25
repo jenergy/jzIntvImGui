@@ -35,7 +35,7 @@ While in portrait mode you'll have only the list of games: a tap starts a game, 
 ![image](https://user-images.githubusercontent.com/57037540/140434219-e99a8593-47e6-497f-82e0-be5e0d2ce4bf.png)
 
 Obviously, you have to choose the folder containing roms (and bioses) of your collection: exec.bin and grom.bin are always needed, ecs.bin for the ECS games. By default, the program will search them in the "Roms" folder located in the resources folder, but you can change it by browsing your file system.
-With the option "Include subfolders" (off by default), the roms in its subfolders are in the list too, down to 8 levels (for example "Sports/Game.bin"), all together, as if they were in one folder; the BIOS are looked for only in the roms folder itself, and the Sprint files of a game next to its rom, in its subfolder. In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of other systems), files and folders whose name starts with a dot, and folders whose name starts with $ are not read. The same rom in more than one folder appears once in the list: the copy with its .cfg next to it, else the one less deep. Leave it off if the roms folder holds the folders of other systems too.
+With the option "Include subfolders" (off by default), the roms in its subfolders are in the list too, down to 8 levels (for example "Sports/Game.bin"), all together, as if they were in one folder. When there are some, a list at the top of the games chooses which ones are shown: all of them, only those of the roms folder, or only those of one subfolder, with its own subfolders. The BIOS are looked for only in the roms folder itself, and the Sprint files of a game next to its rom, in its subfolder. In the subfolders, files larger than 4 MB (no Intellivision rom is that big: they are often the CD images of other systems), files and folders whose name starts with a dot, and folders whose name starts with $ are not read. The same rom in more than one folder appears once in the list: the copy with its .cfg next to it, else the one less deep. Leave it off if the roms folder holds the folders of other systems too.
 You can change this and other configurations in the "General options" section
 ![image](https://user-images.githubusercontent.com/57037540/167163743-79e2f43b-1768-48ec-b872-3dd370688c8e.png)
 
@@ -566,6 +566,10 @@ To send it to the console and read the output of the program, open the Homebrew 
 - Desert Bus plays at the normal speed: the database ran it 8 times faster ("-r8"); to go faster now there is the turbo. A configuration of an earlier version keeps "-r8": to remove it, empty "Parameter 1" in the "Game" tab of the Options of the game
 - The "?" of "Sprint files..." tells to turn on "Include subfolders" when the files are in a subfolder
 - Android: the popup of a game that cannot start shows only what jzIntv wrote while it was starting; before, rarely, also a line written just before it
+
+###### 26/12/2026 3.0.7
+- The "?" of "Include subfolders" (and the README) tells about the list at the top of the games that chooses which subfolder is shown
+- Compiling on Linux with the musl C library: the "target_clones" of jzIntv, which GCC accepts only with glibc, are not used there
 <br/><br/>
 Have fun! <br/>
 ###### Daniele Moglia (jenergy@tiscali.it)
