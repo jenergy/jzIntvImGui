@@ -41,6 +41,11 @@ uint32_t speed_tk(periph_t *p, uint32_t len)
     double   sec, elapsed;
     double   now, then;
 
+    /* -------------------------------------------------------------------- */
+    /*  jzIntvImGui 3.0.6: turbo: all the time asked for goes by at once.   */
+    /* -------------------------------------------------------------------- */
+    if (speed->turbo)
+        return len;
 
     /* -------------------------------------------------------------------- */
     /*  The value of 'len' says how long we've gone w/out a tick.  We       */
@@ -178,6 +183,18 @@ void speed_resync(speed_t *speed)
 
 /*
  * ============================================================================
+ *  SPEED_TURBO      -- jzIntvImGui 3.0.6: turns the limit off / on again.
+ *                      The time spent without it does not count.
+ * ============================================================================
+ */
+void speed_turbo(speed_t *speed, int on)
+{
+    speed->turbo = on != 0;
+    speed_resync(speed);
+}
+
+/*
+ * ============================================================================
  *  SPEED_INIT       -- Initializes a speed-control object.
  * ============================================================================
  */
@@ -209,6 +226,7 @@ int speed_init(speed_t *speed, gfx_t *gfx, stic_t *stic,
     speed->threshold        = 0;
     speed->warmup           = 10;
     speed->busywaits_ok     = busywaits;
+    speed->turbo            = 0;
 
     return 0;
 }

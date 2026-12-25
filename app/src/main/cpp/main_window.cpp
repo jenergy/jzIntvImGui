@@ -432,11 +432,16 @@ static bool subfolder_filter_shown() {
     return !roms_list_struct.subfolders.empty();
 }
 
-// A name of a folder as Dear ImGui shows it: "##" would hide what follows it (a label with "##" is an id), so "# #"
+// A name of a folder as Dear ImGui shows it: "##" would hide what follows it (a label with "##" is an id), so "# #";
+// and a name that ends with '#' gets a space after it, or its '#' would make a "##" with the id added to the label in
+// the list ("Games#" + "##3": "Games" shown)
 static string subfolder_label(const string &name) {
     string label = name;
     for (size_t pos = label.find("##"); pos != string::npos; pos = label.find("##", pos + 2)) {
         label.insert(pos + 1, " ");
+    }
+    if (!label.empty() && label.back() == '#') {
+        label += ' ';
     }
     return label;
 }
@@ -620,6 +625,9 @@ void manage_key_pressed_main(bool any_popup_visible) {
                             if (roms_list_struct.list[rom_index_sel].available_status == ROM_AVAILABLE_STATUS_NOT_FOUND) {
                                 ADD_POPUP("Game not found", "Unable to start, game is not in roms path");
                             } else {
+                                // 3.0.6: the game started is the chosen one (the first game of a subfolder, chosen
+                                // at once while the one chosen before is hidden by the list of the subfolders)
+                                app_config_struct.last_crc32 = roms_list_struct.list[rom_index_sel].crc32;
                                 send_linux_fake_event();
                                 submit_gui_event(PREPARE_FOR_LAUNCH_GAME_EVENT, rom_index_sel, 0);
                             }
@@ -1338,7 +1346,17 @@ static void draw_left_child() {
             }
             if (gui_util_str.rom_index_selected == -1) {
                 gui_util_str.rom_index_selected = 0;
-                app_config_struct.last_crc32 = roms_list_struct.list[gui_util_str.rom_index_selected].crc32;
+                // 3.0.6: a game only hidden by the list of the subfolders stays the chosen one (last_crc32), chosen
+                // again when it is shown (back to "All"); before, the first game of the subfolder took its place
+                bool hidden_by_filter = false;
+                if (!roms_list_struct.subfolder_filter.empty()) {
+                    for (const listed_rom_t &rom : roms_list_struct.all_roms) {
+                        hidden_by_filter |= rom.crc32 == app_config_struct.last_crc32;
+                    }
+                }
+                if (!hidden_by_filter) {
+                    app_config_struct.last_crc32 = roms_list_struct.list[gui_util_str.rom_index_selected].crc32;
+                }
             }
             selected_rom = &(roms_list_struct.list[gui_util_str.rom_index_selected]);
         }

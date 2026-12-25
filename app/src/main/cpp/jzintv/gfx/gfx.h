@@ -222,12 +222,23 @@ void gfx_aviupd(gfx_t *const gfx);
 /*                      expires).  Never in the screenshots: they are made  */
 /*                      from the picture of the game, the OSD is drawn over */
 /*                      it on the display only.                             */
+/*  GFX_OSD_TURBO    -- jzIntvImGui 3.0.6: the same with "TURBO", while the */
+/*                      game goes without speed limit (in a pause: "PAUSED")*/
 /* ======================================================================== */
 #define GFX_OSD_SECONDS (2.0)
 void        gfx_osd_message(const char *msg, const uint16_t *grom_font);
 void        gfx_osd_paused(bool paused, const uint16_t *grom_font);
+void        gfx_osd_turbo(bool on, const uint16_t *grom_font);
 bool        gfx_osd_pending(void);
 const char *gfx_osd_text(const uint16_t **grom_font);
+
+/* ======================================================================== */
+/*  GFX_SKIP_EXTRA_SET -- jzIntvImGui 3.0.6: GFX_SKIP_EXTRA turned on / off */
+/*                      during the game (turbo: at most 60 of the frames    */
+/*                      made in a second are shown, or the display would    */
+/*                      limit the speed).                                   */
+/* ======================================================================== */
+void gfx_skip_extra_set(gfx_t *const gfx, bool on);
 
 #endif /* GFX_H_ */
 

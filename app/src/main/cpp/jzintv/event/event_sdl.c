@@ -250,9 +250,9 @@ bool event_plat_tick(evt_pvt_t *const evt_pvt, void *const void_plat_pvt)
 #endif /* ADD_JZINTV_MENU */
 #endif /* JZINTV_SPRINT */
                 /* jzIntvImGui 3.0.5: a key held down is repeated by SDL: */
-                /* an ONSCREEN_* action shows / hides once per press      */
+                /* an ONSCREEN_* action or TURBO: once per press          */
                 if (event.type == SDL_KEYDOWN && event.key.repeat &&
-                    event_is_onscreen_action(evt_pvt, event_num))
+                    event_is_toggle_action(evt_pvt, event_num))
                     continue;
 
                 /* jzIntvImGui: pause is handled by the GUI */

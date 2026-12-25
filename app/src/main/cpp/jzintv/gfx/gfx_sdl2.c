@@ -1048,7 +1048,9 @@ bool gfx_toggle_windowed(gfx_t *gfx, int quiet)
     const uint32_t new_flags = pvt->flags ^ GFX_FULLSC;
     const uint32_t wind_flags =
         new_flags & GFX_FULLSC ? JZINTVIMGUI_FULLSCREEN : 0;  /* jzIntvImGui */
-    const bool new_fullsc = new_flags != 0;
+    /* jzIntvImGui 3.0.6: only the full screen bit (was new_flags != 0): with    */
+    /* GFX_SKIP_EXTRA (turbo, -r0, -r2...) a window was taken for a full screen */
+    const bool new_fullsc = (new_flags & GFX_FULLSC) != 0;
     const int toggle = gfx->toggle;
     bool flipped = false;
     gfx->toggle = 0;
@@ -1231,6 +1233,17 @@ void gfx_refresh(gfx_t *const gfx)
 LOCAL double bm_max = 0, bm_min = 1e30, bm_tot = 0;
 LOCAL int bm_cnt = 0;
 #endif
+/* ======================================================================== */
+/*  GFX_SKIP_EXTRA_SET -- jzIntvImGui 3.0.6: see gfx.h.                     */
+/* ======================================================================== */
+void gfx_skip_extra_set(gfx_t *const gfx, bool on)
+{
+    if (on)
+        gfx->pvt->flags |=  GFX_SKIP_EXTRA;
+    else
+        gfx->pvt->flags &= ~GFX_SKIP_EXTRA;
+}
+
 /* ======================================================================== */
 /*  GFX_STIC_TICK    -- Get ticked directly by STIC to fix gfx pipeline.    */
 /* ======================================================================== */

@@ -39,6 +39,7 @@
 #define RESET "RESET"
 #define SAVE_STATE "SAVE"   // jzintv actions: save / load the state (F2 / F3 in jzintv's default map)
 #define LOAD_STATE "LOAD"
+#define TURBO "TURBO"       // jzintv action (3.0.6): the speed limit off / on again (TAB in jzintv's default map)
 #define DISC_KEY "DISC"
 #define CHANGE_PLAYER "CHANGE_PLAYER"
 #define KEYBOARD "KEYBOARD"

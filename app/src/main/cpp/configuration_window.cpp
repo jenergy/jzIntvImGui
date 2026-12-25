@@ -10,8 +10,8 @@ extern void request_for_scroll(int mode);
 extern gui_util_struct_t gui_util_str;
 
 // One per link of the About tab (index of add_section_info_thanks())
-bool old_held[7] = {false, false, false, false, false, false, false};
-bool new_held[7] = {false, false, false, false, false, false, false};
+bool old_held[8] = {false, false, false, false, false, false, false, false};
+bool new_held[8] = {false, false, false, false, false, false, false, false};
 
 static bool is_in_folder(string full_file_path, const char *folder) {
     bool res = false;
@@ -273,7 +273,13 @@ static void add_section_info_thanks(string title, string description, string url
         bool found = false;
         bool res = false;
         for (int i = 0; i < tmp.size(); i++) {
+            // 3.0.6: an id of its own for every piece of every link (the id is made from the text): on a narrow screen two
+            // links to the same site begin with the same piece, and a touch on the second one did nothing
+            ImGui::PushID(index);
+            ImGui::PushID(i);
             res |= clickableTextUrl(tmp[i].c_str(), url.c_str(), col, col, col, &(old_held[index]), &(new_held[index]));
+            ImGui::PopID();
+            ImGui::PopID();
             if (new_held[index]) {
                 found = true;
                 old_held[index] = true;
@@ -361,7 +367,8 @@ static void show_info_and_thanks() {
 
     // 3.0.1: thanks to the friends of AtariAge for version 3
     // (written as the other entries: the tab says thanks already)
-    add_section_info_thanks("All the friends of AtariAge", "For their support, feedback and tests for version 3!", "", false, -1);
+    // 3.0.6: with the topic of jzIntvImGui
+    add_section_info_thanks("All the friends of AtariAge", "For their support, feedback and tests for version 3!", ATARIAGE_URL, false, 7);
 
 //    show_messages(&roms_list_struct);
 }
@@ -616,6 +623,8 @@ ImGuiWindow *lastChild = NULL;
     "The easiest way: copy all the files of the Sprint folder of the game, its ROM included, into the roms folder (or " \
     "into a subfolder of it, with \"" INCLUDE_SUBFOLDERS_TEXT "\"), so that the ROM and its Sprint files have the same " \
     "name.\n\n" \
+    "If the files are in a subfolder and jzIntvImGui does not see them, turn on \"" INCLUDE_SUBFOLDERS_TEXT "\" (General " \
+    "tab): when it is off the subfolders are not read.\n\n" \
     "jzIntvImGui imports them by itself: when it finds something new to import it asks, and with Yes it copies the " \
     "images into the folders of the resources and fills what each game is missing: an empty field, or an image whose " \
     "file is not in its folder (nothing else is replaced). This button " \
@@ -644,7 +653,8 @@ ImGuiWindow *lastChild = NULL;
 // 3.0.5: with the example of the README (it is not in the maps of the app: on Android a new version replaces a map that
 // changed, also one changed by hand, so a map is changed only when it must)
 #define ON_SCREEN_CONTROLS_INFO_TEXT "The controls drawn on the screen during a game, to play with the fingers: the disc, " \
-    "the actions (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot), the keypad and the side buttons.\n\n" \
+    "the actions (pause, quit, reset, save, load, P1/P2, ECS keyboard, screenshot, and turbo with \"" SHOW_TURBO_TEXT "\"), " \
+    "the keypad and the side buttons.\n\n" \
     "The button at the top right of the game shows or hides each of these 4 groups (option \"" SHOW_GROUPS_BUTTON_TEXT \
     "\"). Below, the same choice for every game; in the Game tab, for one game only.\n\n" \
     "With a game controller the keyboard hack file can do it too, for example with a COMBO: ONSCREEN_CONTROLS shows or " \
@@ -664,6 +674,10 @@ ImGuiWindow *lastChild = NULL;
     "Without it there is nothing more on the screen: the groups are chosen here and in the Game tab, and with a game " \
     "controller also with ONSCREEN_KEYPAD and ONSCREEN_CONTROLS of the keyboard hack file (the \"?\" of \"" \
     SHOW_ON_SCREEN_CONTROLS_TEXT "\")."
+#define TURBO_INFO_TEXT "The button TURBO, above PAUSE: the game runs as fast as possible, without sound, and goes " \
+    "back to its speed when it is pressed again. For example, while the computer thinks in USCF Chess.\n\n" \
+    "It is one of the actions: without \"" SHOW_ACTIONS_TEXT "\" it is hidden with them. With a game controller, give the " \
+    "action TURBO to a button in the keyboard hack file: that works also without this button."
 #define CONFIGURATION_CONTROLS_INFO_TEXT "The gear at the top right of the game: it opens the configuration of the " \
     "on-screen controls, to move them, resize them or hide them, for every game or only for one.\n\n" \
     "It needs the on-screen controls: turning it on turns them on too."
@@ -695,12 +709,15 @@ ImGuiWindow *lastChild = NULL;
     "(event_diag.rom, by the author of jzIntv) shows the name of every key and button that jzIntv sees. For the games " \
     "with one player, a file can give the same actions to the buttons of JS0, JS1 and JS2: then the order does not " \
     "matter.\n\n" \
+    "TURBO is an action of jzIntvImGui: the game runs as fast as possible, without sound, and goes back to its speed " \
+    "when it is pressed again (Tab on a keyboard). For example, for a button of the first controller that the file does " \
+    "not use: JS0_BTN_06 TURBO\n\n" \
     "The file of the General tab is used by every game; a game can have one of its own in its Game tab (untick " \
     "\"Use global\")." \
     ON_SCREEN_ACTIONS_HACK_TEXT
 // 3.0.3: the actions of jzIntvImGui for the on-screen controls (only where they are)
 #ifdef __ANDROID__
-#define ON_SCREEN_ACTIONS_HACK_TEXT "\n\nThree more actions of jzIntvImGui for the on-screen controls: " \
+#define ON_SCREEN_ACTIONS_HACK_TEXT "\n\nThree more actions of jzIntvImGui, for the on-screen controls: " \
     "ONSCREEN_CONTROLS, ONSCREEN_KEYPAD, ONSCREEN_ECS_KEYBOARD (the \"?\" of \"" SHOW_ON_SCREEN_CONTROLS_TEXT "\" " \
     "explains them)."
 #else
@@ -1427,6 +1444,7 @@ static void draw_section_content(string section, int start_x, int end_x, int zin
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_actions, SHOW_ACTIONS_TEXT, start_x, end_x, res);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_keypad, SHOW_KEYPAD_TEXT, start_x, end_x, res);
                 draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_side_buttons, SHOW_SIDE_BUTTONS_TEXT, start_x, end_x, res);
+                draw_checkbox(&gui_util_str.backup.app_flags.mobile_show_turbo, SHOW_TURBO_TEXT, start_x, end_x, res, TURBO_INFO_TEXT); // 3.0.6
                 ImGui::EndDisabled();
                 draw_checkbox(&gui_util_str.backup.reset_custom_controls, RESET_CUSTOM_CONTROLS, start_x, end_x, res);
 #ifdef __ANDROID__
@@ -1709,6 +1727,7 @@ void reset_backup_data() {
     gui_util_str.backup.app_flags.mobile_show_actions = app_config_struct.mobile_show_actions;
     gui_util_str.backup.app_flags.mobile_show_keypad = app_config_struct.mobile_show_keypad;
     gui_util_str.backup.app_flags.mobile_show_side_buttons = app_config_struct.mobile_show_side_buttons;
+    gui_util_str.backup.app_flags.mobile_show_turbo = app_config_struct.mobile_show_turbo;
     gui_util_str.backup.app_flags.mobile_show_overlays = app_config_struct.mobile_show_overlays;
     gui_util_str.backup.app_flags.jzintv_fullscreen = app_config_struct.jzintv_fullscreen;
     gui_util_str.backup.app_flags.use_external_jzintv = app_config_struct.use_external_jzintv;
@@ -1927,6 +1946,7 @@ static bool manage_backup_data_on_save(bool *refresh_for_text) {
     app_config_struct.mobile_show_actions = gui_util_str.backup.app_flags.mobile_show_actions;
     app_config_struct.mobile_show_keypad = gui_util_str.backup.app_flags.mobile_show_keypad;
     app_config_struct.mobile_show_side_buttons = gui_util_str.backup.app_flags.mobile_show_side_buttons;
+    app_config_struct.mobile_show_turbo = gui_util_str.backup.app_flags.mobile_show_turbo;
     app_config_struct.mobile_show_overlays = gui_util_str.backup.app_flags.mobile_show_overlays;
     app_config_struct.jzintv_fullscreen = gui_util_str.backup.app_flags.jzintv_fullscreen;
     app_config_struct.use_external_jzintv = gui_util_str.backup.app_flags.use_external_jzintv;
@@ -2525,8 +2545,13 @@ void show_configuration_window(bool *refresh_for_text) {
     // 3.0.4: not while a popup is over the Options: there up and down scroll the text of the popup
     // (keys_of_popup_over_options), and the Options under it went back to the top
     const bool popup_over_options = popup != nullptr;
-    const bool up_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp);
-    const bool down_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickDown);
+    // The D-pad with the same repeat as the navigation of Dear ImGui (RepeatRateNavMove, imgui.cpp NavUpdate): held
+    // down, with the default repeat (later and slower) a press could come between two moves of the focus, and the
+    // options scrolled by 3 lines while the focus was moving (seen above 60 frames a second, phones at 90/120 Hz). The
+    // left stick does not move the focus in Dear ImGui 1.93: its repeat scrolls by 3 lines, as the default one
+    const ImGuiInputFlags nav_repeat = ImGuiInputFlags_Repeat | (ImGuiInputFlags) ImGuiInputFlags_RepeatRateNavMove;
+    const bool up_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, nav_repeat) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp);
+    const bool down_pressed = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, nav_repeat) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickDown);
     if (popup_over_options || g.ActiveId != 0 || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
         frames_since_press = -1;
     } else if (up_pressed || down_pressed) {

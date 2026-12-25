@@ -22,6 +22,7 @@ typedef struct speed_t
     uint32_t        warmup;
     uint8_t         busywaits_ok;
     uint8_t         pal;
+    uint8_t         turbo;      /* jzIntvImGui 3.0.6: no limit for now  */
     gfx_t          *gfx;
     stic_t         *stic;
 } speed_t;
@@ -31,12 +32,14 @@ typedef struct speed_t
  *  SPEED_TK         -- Main throttling agent.
  *  SPEED_INIT       -- Initializes a speed-control object.
  *  SPEED_RESYNC     -- Slips time to resync speed-control
+ *  SPEED_TURBO      -- jzIntvImGui 3.0.6: turns the limit off / on again
  * ============================================================================
  */
 uint32_t speed_tk    (periph_t *p, uint32_t len);
 int      speed_init  (speed_t *speed, gfx_t *gfx, stic_t *stic,
                       int busywaits, double target, int pal_mode);
 void     speed_resync(speed_t *speed);
+void     speed_turbo (speed_t *speed, int on);
 
 #endif
 

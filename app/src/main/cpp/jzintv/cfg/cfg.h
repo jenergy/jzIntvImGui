@@ -117,6 +117,7 @@ typedef struct cfg_t
     uint32_t  do_reload;        /* Signal we'd like to reload jzIntv        */
     uint32_t  do_evt_map_chgd;  /* Signal that active event map changed.    */
     uint32_t  do_onscreen;      /* jzIntvImGui 3.0.3: ONSCREEN_* actions    */
+    uint32_t  do_turbo;         /* jzIntvImGui 3.0.6: TURBO action          */
 
     /* -------------------------------------------------------------------- */
     /*  Key bindings                                                        */

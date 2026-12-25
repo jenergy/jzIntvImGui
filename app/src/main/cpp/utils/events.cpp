@@ -137,7 +137,11 @@ extern "C" bool consume_special_event(int map, SDL_Event *event) {
     switch (event->type) {
         case SDL_KEYDOWN:
             if (event->key.keysym.sym == SDLK_AC_BACK) {
-                // Android back key
+                // Android back key. 3.0.6: not its repeats: Back held down closed the groups or the configuration of the
+                // on-screen controls, and with its repeats the game too
+                if (event->key.repeat) {
+                    return true;
+                }
                 if (!check_switch_mode()) {
                     // Quitting
                     new_event.type = SDL_QUIT;

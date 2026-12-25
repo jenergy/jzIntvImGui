@@ -101,10 +101,10 @@ int event_keypad_digit(evt_pvt_t *const pvt, event_num_t event_num);
 #endif /* JZINTV_SPRINT */
 
 /* ======================================================================== */
-/*  EVENT_IS_ONSCREEN_ACTION -- jzIntvImGui 3.0.5: whether the event is     */
-/*  mapped, in the active map, to an ONSCREEN_* action.                     */
+/*  EVENT_IS_TOGGLE_ACTION -- jzIntvImGui 3.0.5: whether the event is       */
+/*  mapped, in the active map, to an ONSCREEN_* action or to TURBO.         */
 /* ======================================================================== */
-bool event_is_onscreen_action(evt_pvt_t *const pvt, event_num_t event_num);
+bool event_is_toggle_action(evt_pvt_t *const pvt, event_num_t event_num);
 
 /* ======================================================================== */
 /*  EVENT_NUM_OFS    -- Compute an event_num_t as an offset from a base.    */

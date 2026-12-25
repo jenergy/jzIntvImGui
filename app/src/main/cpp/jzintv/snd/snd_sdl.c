@@ -434,6 +434,10 @@ LOCAL void snd_fill(void *udata, uint8_t *stream, int len)
         /* ---------------------------------------------------------------- */
         /*  Write out the audio stream PRONTO!                              */
         /* ---------------------------------------------------------------- */
+        if (snd->turbo)     /* jzIntvImGui 3.0.6: see snd_turbo */
+            memset(snd->mixbuf.dirty[0], 0,
+                   snd->buf_size * sizeof(snd->mixbuf.dirty[0][0]));
+
         if (snd->atten > 0)
         {
             int a = (snd->atten + 1) >> 1;
@@ -887,6 +891,39 @@ void snd_play_silence(snd_t *const snd)
 
         snd->src[i]->num_dirty = 0;
     }
+}
+
+/*
+ * ============================================================================
+ *  SND_TURBO       -- jzIntvImGui 3.0.6: the sound does not limit the speed
+ *                     of the game and is not heard, or again as before.
+ * ============================================================================
+ */
+void snd_turbo(snd_t *const snd, int on, double time_scale)
+{
+    if (!snd->rate)                 /* No sound (-a0): nothing to do        */
+        return;
+
+    SDL_LockAudio();
+    snd->turbo      = on != 0;
+    snd->time_scale = on ? 0. : time_scale;
+
+    if (!on)
+    {
+        /* ---------------------------------------------------------------- */
+        /*  The pieces of sound still waiting are not heard either, and the */
+        /*  samples are counted from now: snd_tick gives the time from      */
+        /*  their number, which stays behind when they are not all made.    */
+        /* ---------------------------------------------------------------- */
+        for (int i = 0; i < snd->mixbuf.num_dirty; i++)
+            memset(snd->mixbuf.dirty[i], 0,
+                   snd->buf_size * sizeof(snd->mixbuf.dirty[i][0]));
+
+        if (time_scale > 0)
+            snd->samples = ceil((double)snd->periph.now * snd->rate /
+                                (snd->cyc_per_sec * time_scale));
+    }
+    SDL_UnlockAudio();
 }
 
 /* ======================================================================== */

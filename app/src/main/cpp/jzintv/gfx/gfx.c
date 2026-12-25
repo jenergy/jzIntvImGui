@@ -297,17 +297,35 @@ void gfx_osd_paused(bool paused, const uint16_t *grom_font)
 }
 
 /* ======================================================================== */
+/*  GFX_OSD_TURBO    -- jzIntvImGui 3.0.6: "TURBO" while the game goes      */
+/*                      without speed limit, as "PAUSED" above.             */
+/* ======================================================================== */
+LOCAL bool            osd_turbo        = false;
+LOCAL bool            osd_turbo_erase  = false;
+LOCAL const uint16_t *osd_turbo_font   = NULL;
+
+void gfx_osd_turbo(bool on, const uint16_t *grom_font)
+{
+    if (osd_turbo && !on)
+        osd_turbo_erase = true;
+    osd_turbo      = on;
+    osd_turbo_font = grom_font;
+}
+
+/* ======================================================================== */
 /*  GFX_OSD_PENDING  -- True while the screen must be redrawn for the OSD.  */
 /* ======================================================================== */
 bool gfx_osd_pending(void)
 {
-    return osd_shown || osd_paused || osd_paused_erase;
+    return osd_shown || osd_paused || osd_paused_erase ||
+           osd_turbo || osd_turbo_erase;
 }
 
 /* ======================================================================== */
 /*  GFX_OSD_TEXT     -- The message to draw now, or NULL.  Once expired,    */
 /*                      the redraw that gets NULL erases it.  A message     */
-/*                      goes first; then "PAUSED" while paused (3.0.1).     */
+/*                      goes first; then "PAUSED" while paused (3.0.1),     */
+/*                      then "TURBO" (3.0.6).                               */
 /* ======================================================================== */
 const char *gfx_osd_text(const uint16_t **grom_font)
 {
@@ -326,6 +344,12 @@ const char *gfx_osd_text(const uint16_t **grom_font)
         return "PAUSED";
     }
     osd_paused_erase = false;
+    if (osd_turbo && osd_turbo_font)
+    {
+        *grom_font = osd_turbo_font;
+        return "TURBO";
+    }
+    osd_turbo_erase = false;
     return NULL;
 }
 

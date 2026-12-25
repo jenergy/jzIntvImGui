@@ -85,6 +85,8 @@ int  jzintv_autosave_pending(void) { return autosave_requested; }
 /* at its end).                                                              */
 extern void jzintvimgui_pause_changed(int paused);  /* the app              */
 extern void jzintvimgui_onscreen_action(uint32_t actions); /* 3.0.3, the app */
+extern int jzintvimgui_turbo;                      /* 3.0.6, below         */
+static void set_turbo(bool on);
 extern void jzintvimgui_stderr_capture(int on);     /* the app (main.cpp)  */
 void jzintvimgui_request_pause(int on) { intv.do_pause = on ? PAUSE_ON : PAUSE_OFF; }
 
@@ -381,6 +383,8 @@ reload:
     /* jzIntvImGui 3.0.4: no "PAUSED" kept from a game ended while paused:  */
     /* gfx_init draws a first frame inside cfg_init, before the main loop.  */
     gfx_osd_paused(false, NULL);
+    jzintvimgui_turbo = 0;  /* 3.0.6: every game starts at its speed        */
+    gfx_osd_turbo(false, NULL);
     /* jzIntvImGui: a configuration error goes back to the GUI (was exit). */
     /* 3.0.1: what is written on stderr meanwhile is also kept by the app,  */
     /* for its popup (the reason of the error; main.cpp).                   */
@@ -471,6 +475,7 @@ restart:
     was_paused  = false;
     jzintvimgui_pause_changed(0);       /* jzIntvImGui                      */
     intv.do_onscreen = 0;               /* jzIntvImGui 3.0.3                */
+    intv.do_turbo = 0;                  /* jzIntvImGui 3.0.6                */
     curr_time   = get_time();
     disp_time   = curr_time;
     pause_until = curr_time;
@@ -509,6 +514,13 @@ restart:
             const uint32_t onscreen = intv.do_onscreen;
             intv.do_onscreen = 0;
             jzintvimgui_onscreen_action(onscreen);
+        }
+
+        /* jzIntvImGui 3.0.6: TURBO of the map (cfg/mapping.c)              */
+        if (intv.do_turbo)
+        {
+            intv.do_turbo = 0;
+            set_turbo(!jzintvimgui_turbo);
         }
 
         /* jzIntvImGui: the app goes in background / the game is resumed    */
@@ -1830,11 +1842,36 @@ static void resume_autosave(void)
     remove(savestate_path(SAVESTATE_AUTO));
 }
 
-/* jzIntvImGui 3.0.5: the word of the ONSCREEN_* actions (cfg/mapping.c),   */
-/* for event.c (a key held down does not repeat them)                       */
-const void *jzintvimgui_onscreen_word(void)
+/* jzIntvImGui 3.0.5: the words of the actions toggled by each press        */
+/* (cfg/mapping.c: ONSCREEN_* ; 3.0.6: TURBO), for event.c (a key held down */
+/* does not repeat them)                                                    */
+extern bool jzintvimgui_is_toggle_word(const void *word);   /* event.c      */
+bool jzintvimgui_is_toggle_word(const void *word)
 {
-    return (const void *)&intv.do_onscreen;
+    return word == (const void *)&intv.do_onscreen ||
+           word == (const void *)&intv.do_turbo;
+}
+
+/* jzIntvImGui 3.0.6: TURBO (cfg/mapping.c): the game as fast as the device */
+/* can, without sound, until the next press. The three things that keep the */
+/* game at its speed: the clock (speed.c), the sound (it waits for the room */
+/* in its buffers) and the display (it waits for the screen: at most 60     */
+/* frames a second are shown). The game itself does not know anything of it.*/
+int jzintvimgui_turbo = 0;          /* The on-screen button is lit with it  */
+
+static void set_turbo(bool on)
+{
+    if (intv.rate_ctl <= 0.0)       /* -r0: there is no limit to turn off   */
+        return;
+
+    jzintvimgui_turbo = on;
+    speed_turbo(&(intv.speed), on);
+    snd_turbo(&(intv.snd), on, intv.rate_ctl);
+    gfx_skip_extra_set(&(intv.gfx),
+                       on || (intv.gfx_flags & GFX_SKIP_EXTRA) != 0);
+
+    jzp_printf("\nTurbo %s.\n", on ? "on" : "off");
+    gfx_osd_turbo(on, intv.grom_img);   /* "TURBO" as long as it is on      */
 }
 
 static const char *const osd_top[] =

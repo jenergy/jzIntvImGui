@@ -82,6 +82,7 @@
 #define MOBILE_SHOW_ACTIONS_OPTION "mobile_show_actions"
 #define MOBILE_SHOW_KEYPAD_OPTION "mobile_show_keypad"
 #define MOBILE_SHOW_SIDE_BUTTONS_OPTION "mobile_show_side_buttons"
+#define MOBILE_SHOW_TURBO_OPTION "mobile_show_turbo" // 3.0.6, [General] only
 #define MOBILE_USE_INVERTED_CONTROLS_OPTION "mobile_use_inverted_controls"
 #define MOBILE_SCREEN_PORTRAIT_S_PERC_OPTION "mobile_screen_portrait_s_perc"
 #define MOBILE_SCREEN_LANDSCAPE_S_PERC_OPTION "mobile_screen_landscape_s_perc"

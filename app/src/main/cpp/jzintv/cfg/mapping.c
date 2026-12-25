@@ -98,6 +98,13 @@ cfg_evtact_t  cfg_event_action[] =
     { "ONSCREEN_ECS_KEYBOARD", W(do_onscreen),  { ~0U, ~0U },   { 0,   4   } },
 
     /* -------------------------------------------------------------------- */
+    /*  jzIntvImGui 3.0.6: each press turns the speed limit off / on again  */
+    /*  (as fast as the device can, without sound), e.g. while the computer */
+    /*  is thinking in a game of chess.                                     */
+    /* -------------------------------------------------------------------- */
+    { "TURBO",      W(do_turbo),  { ~0U, ~0U },   { 0,   1   } },
+
+    /* -------------------------------------------------------------------- */
     /*  A rich set of pause actions, so we can tie them to things such as   */
     /*  a window gaining/losing focus, or getting hidden/unhidden.          */
     /* -------------------------------------------------------------------- */
@@ -682,6 +689,7 @@ cfg_kbd_t  cfg_key_bind[] =
 { "F3",     {   "LOAD",         "LOAD",         "LOAD",         "LOAD"      }},
 #endif
 { "F4",     {   "BREAK",        "BREAK",        "BREAK",        "BREAK"     }},
+{ "TAB",    {   "TURBO",        "TURBO",        "TURBO",        "TURBO"     }},
 { "F5",     {   "KBD0",         "KBD0",         "KBD0",         "KBD0"      }},
 { "F6",     {   "KBD1",         "KBD1",         "KBD1",         "KBD1"      }},
 { "F7",     {   "KBD2",         "KBD2",         "KBD2",         "KBD2"      }},

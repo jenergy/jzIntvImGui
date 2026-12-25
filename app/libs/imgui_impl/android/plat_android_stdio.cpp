@@ -146,21 +146,23 @@ void android_stdio_log_file(const char *path) {
     pthread_mutex_unlock(&log_pipes_mutex);
 }
 
-// 3.0.1: on = the stderr lines from now on are also kept in *captured (emptied first); off = the pipes are emptied first
-// (the lines written until now are all there), then nothing more is kept.
+// 3.0.1: on = the stderr lines from now on are also kept in *captured (emptied first); off = nothing more is kept. Both
+// empty the pipes first, so the lines written until now are where they belong: with off they are all in the capture, and
+// 3.0.6, with on none of them is (before, a line written just before the capture and not yet read by the thread of the
+// pipes was kept too, and shown in the popup of a game that could not start).
 void android_stdio_capture(bool on, std::string *captured) {
     fflush(stdout);
     fflush(stderr);
     pthread_mutex_lock(&log_pipes_mutex);
+    for (log_pipe_t &p: log_pipes) {
+        if (p.fd >= 0) {
+            drain_pipe(&p);
+        }
+    }
     if (on) {
         captured->clear();
         capture_target = captured;
     } else {
-        for (log_pipe_t &p: log_pipes) {
-            if (p.fd >= 0) {
-                drain_pipe(&p);
-            }
-        }
         capture_target = nullptr;
     }
     pthread_mutex_unlock(&log_pipes_mutex);

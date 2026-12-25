@@ -252,6 +252,7 @@ static void apply_default_settings() {
     app_conf->mobile_show_actions = true;
     app_conf->mobile_show_keypad = true;
     app_conf->mobile_show_side_buttons = true;
+    app_conf->mobile_show_turbo = false; // 3.0.6
     app_conf->mobile_default_portrait_controls_size = 4;
     app_conf->mobile_default_landscape_controls_size = 2;
     app_conf->jzintv_fullscreen = false;
@@ -1007,17 +1008,26 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
     }
     // 3.0.6: two different roms not in the database with the same file name in two folders ("A/Game.bin", "B/Game.bin",
     // with "Include subfolders") had the same name, "Game.bin": two entries of the list that look the same, and the same
-    // file of the flash memory of the JLP and of the ECS tape (made from the name), each game writing over the other one.
-    // Then their names keep their folders ("A/Game.bin"), which are different
+    // file of the flash memory of the JLP (made from the name: jlp_Game.bin.jlp), each game writing over the other one.
+    // Then their names keep their folders ("A/Game.bin"), which are different. The names are compared without the case:
+    // "A/Game.bin" and "B/GAME.BIN" had the same file of the JLP where the case does not count (Windows, the memory
+    // cards of Android)
+    auto name_key = [](const char *name) {
+        string key = name;
+        for (char &c : key) {
+            c = (char) tolower((unsigned char) c);
+        }
+        return key;
+    };
     std::map<string, int> unknown_names;
     for (int i = 0; i < found_roms.size(); i++) {
         if (found_roms[i].available_status != ROM_AVAILABLE_STATUS_FOUND && !is_memory_empty(found_roms[i].game_name)) {
-            unknown_names[found_roms[i].game_name]++;
+            unknown_names[name_key(found_roms[i].game_name)]++;
         }
     }
     for (int i = 0; i < found_roms.size(); i++) {
         if (found_roms[i].available_status != ROM_AVAILABLE_STATUS_FOUND && !is_memory_empty(found_roms[i].game_name) &&
-            unknown_names[found_roms[i].game_name] > 1) {
+            unknown_names[name_key(found_roms[i].game_name)] > 1) {
             free(found_roms[i].game_name);
             found_roms[i].game_name = strdup(found_roms[i].file_name);
         }
@@ -1048,8 +1058,15 @@ static void load_roms(struct app_config_struct_t *app_conf, struct roms_list_str
         for (const string &folder : game_folders(cfg)) {
             if (folder.empty()) {
                 root_has_games = true;
-            } else if (folder.find_first_of("\r\n") == string::npos) {
-                folders.insert(folder); // a name with a line break would break its line of the ini: only with all the games
+            } else {
+                // Only with all the games: a name with a line break would break its line of the ini, and one that
+                // starts or ends with a space would lose it there (the values of the ini are trimmed) and not be found
+                // at the next start
+                string trimmed = folder;
+                trim(trimmed);
+                if (folder.find_first_of("\r\n") == string::npos && trimmed == folder) {
+                    folders.insert(folder);
+                }
             }
         }
     };
@@ -1295,6 +1312,26 @@ static void add_jzintv_command(vector<string> *commands_list, const char* option
 
     std::cout << final_command.c_str() << std::endl;
     commands_list->push_back(final_command.c_str());
+}
+
+// 3.0.6: a path of the command line of an external jzIntv. On Linux it is read by a shell (system()): in single quotes, or
+// a parenthesis ("jlp_Frank_the_Grower_(v_1.1).jlp") is an error of the shell and the game does not start, and a space
+// splits the path. On Windows the paths are in the short form, without spaces (get_formatted_path)
+static string for_external_jzintv(const string &path) {
+#ifndef WIN32
+    if (app_config_struct.use_external_jzintv) {
+        string quoted = "'";
+        for (const char c : path) {
+            if (c == '\'') {
+                quoted += "'\\''"; // the quote is closed, written and opened again
+            } else {
+                quoted += c;
+            }
+        }
+        return quoted + "'";
+    }
+#endif
+    return path;
 }
 
 static bool check_file_presence(const char *main_message, char *fileName) {
@@ -1658,9 +1695,9 @@ bool start_emulation(int index) {
     if (roms_list_struct.list[index].use_tutorvision_gram) {
         ADD_JZINTV_COMMAND(&commands, "-G2", false, "", false);
     }
-    ADD_JZINTV_COMMAND(&commands, "-p", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path, true);
-    ADD_JZINTV_COMMAND(&commands, "-e", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path << execBinFileName, true);
-    ADD_JZINTV_COMMAND(&commands, "-g", app_config_struct.use_external_jzintv, app_config_struct.roms_folder_absolute_path << gromBinFileName, true);
+    ADD_JZINTV_COMMAND(&commands, "-p", app_config_struct.use_external_jzintv, for_external_jzintv(app_config_struct.roms_folder_absolute_path), true);
+    ADD_JZINTV_COMMAND(&commands, "-e", app_config_struct.use_external_jzintv, for_external_jzintv(string(app_config_struct.roms_folder_absolute_path) + execBinFileName), true);
+    ADD_JZINTV_COMMAND(&commands, "-g", app_config_struct.use_external_jzintv, for_external_jzintv(string(app_config_struct.roms_folder_absolute_path) + gromBinFileName), true);
 
     ostringstream resolutionOss;
     resolutionOss << "-z" << app_config_struct.jzintv_resolution_index;
@@ -1671,15 +1708,7 @@ bool start_emulation(int index) {
     }
 
     // The ROM: in the roms folder, or anywhere for a game started from the command line (get_rom_path())
-    if (app_config_struct.use_external_jzintv) {
-#ifdef WIN32
-        ADD_JZINTV_COMMAND(&commands, "", false, get_rom_path(index), true);
-#else
-        ADD_JZINTV_COMMAND(&commands, "", false, "\"" << get_rom_path(index) << "\"", true);
-#endif
-    } else {
-        ADD_JZINTV_COMMAND(&commands, "", false, get_rom_path(index), true);
-    }
+    ADD_JZINTV_COMMAND(&commands, "", false, for_external_jzintv(get_rom_path(index)), true);
 
     bool ecs_tape_auto = roms_list_struct.list[index].ecs_tape_name_auto;
     bool jlp_save_file_auto = roms_list_struct.list[index].jlp_save_file_auto;
@@ -1766,7 +1795,6 @@ bool start_emulation(int index) {
             oss_command << "--ecs-tape=";
             oss_folder << app_config_struct.resource_folder_absolute_path << "Ecs/";
             create_folder(oss_folder.str());
-            oss_command << get_formatted_path(oss_folder.str().c_str(), true);
             ostringstream oss_file;
             switch (crc32) {
                 case 0xCE8FC699:
@@ -1789,7 +1817,7 @@ bool start_emulation(int index) {
                 default:
                     oss_file << "ecs_tape_" << gameName.substr(0, 4) << ".ecs";
             }
-            oss_command << oss_file.str();
+            oss_command << for_external_jzintv(get_formatted_path(oss_folder.str().c_str(), true) + oss_file.str());
             msg << "\nEcs tape file: " << oss_file.str() << "\n";
             Log(LOG_INFO) << "Automatic Ecs tape command:" << oss_command.str();
             ADD_JZINTV_COMMAND(&commands, oss_command.str().c_str(), false, "" , false);
@@ -1806,10 +1834,9 @@ bool start_emulation(int index) {
             oss_command << "--jlp-savegame=";
             oss_folder << app_config_struct.resource_folder_absolute_path << "Jlp/";
             create_folder(oss_folder.str());
-            oss_command << get_formatted_path(oss_folder.str().c_str(), true);
             ostringstream oss_file;
             oss_file << "jlp_" << gameName << ".jlp";
-            oss_command << oss_file.str();
+            oss_command << for_external_jzintv(get_formatted_path(oss_folder.str().c_str(), true) + oss_file.str());
             msg << "\nJlp save file: " << oss_file.str() << "\n";
             Log(LOG_INFO) << "Automatic Jlp save command:" << oss_command.str();
             ADD_JZINTV_COMMAND(&commands, oss_command.str().c_str(), false, "" , false);
@@ -1858,7 +1885,7 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find specified hack file:\n\n" << file_hack << "\n\nCheck resources path or fix property file.");
                 return false;
             }
-            ADD_JZINTV_COMMAND(&commands, "--kbdhackfile=", false, file_hack, true);
+            ADD_JZINTV_COMMAND(&commands, "--kbdhackfile=", false, for_external_jzintv(file_hack), true);
         }
         free(data);
 
@@ -1871,7 +1898,7 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find specified palette file:\n\n" << file_palette << "\n\nCheck resources path or fix property file.");
                 return false;
             }
-            ADD_JZINTV_COMMAND(&commands, "--gfx-palette=", false, file_palette, true);
+            ADD_JZINTV_COMMAND(&commands, "--gfx-palette=", false, for_external_jzintv(file_palette), true);
         }
         free(data);
     }
@@ -1892,7 +1919,7 @@ bool start_emulation(int index) {
                 ADD_POPUP("File not found", "Cannot find external jzIntv:\n\n" << external_jzintv_complete_filename << "\n\n");
                 return false;
             }
-            string external_jzintv_dos_complete_filename = get_formatted_path(external_jzintv_complete_filename.c_str());
+            string external_jzintv_dos_complete_filename = for_external_jzintv(get_formatted_path(external_jzintv_complete_filename.c_str()));
             string external_jzintv_command = external_jzintv_dos_complete_filename.c_str();
             for (int i=1; i < argc; i++) {
                 external_jzintv_command.append(" ");
@@ -2026,6 +2053,7 @@ int find_roms_config_index(int index) {
 // when the list was read is looked for again there (only the roms folder, as load_roms(); the list is not read again).
 // Before, a BIOS copied into the roms folder with the app already open was found only at the next start or reading of the
 // list ("Bios not found"). False if nothing was missing
+#define BIOS_MAX_BYTES (64 * 1024) // the largest BIOS, ecs.bin, is 24 KB
 bool find_bios_again(int index) {
     const rom_config_struct_t &rom = roms_list_struct.list[index];
     const char *exec_name = rom.use_tutorvision_exec ? roms_list_struct.tutorvision_exec_bin_file_name : roms_list_struct.exec_bin_file_name;
@@ -2062,6 +2090,12 @@ bool find_bios_again(int index) {
         }
         char complete_filename[FILENAME_MAX];
         snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct.folder, entry->d_name);
+        // Not the larger files (a game of another system, a video...): read byte by byte at every start of a game while
+        // a BIOS is missing, with the program waiting (no loading screen here)
+        struct stat st;
+        if (stat(complete_filename, &st) != 0 || st.st_size > BIOS_MAX_BYTES) {
+            continue;
+        }
         note_bios_file(&roms_list_struct, &app_config_struct, entry->d_name, file_crc32(complete_filename));
     }
     closedir(dir);

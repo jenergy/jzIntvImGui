@@ -224,6 +224,12 @@ static void update_configuration_mode_controls() {
 
 bool is_compatible_with_act_configuration(Control *c);
 
+// 3.0.6: the button TURBO is shown only with its option (off by default), in configuration mode too: who does not want it
+// never sees it
+static bool is_turbo_off(Control *c) {
+    return !app_config_struct.mobile_show_turbo && !c->original_event.compare(TURBO);
+}
+
 static bool is_ok_selection_control_index(int new_index) {
     if (new_index == -3) {
         return true;
@@ -232,7 +238,7 @@ static bool is_ok_selection_control_index(int new_index) {
         return false;
     }
     Control *eff_control = effective_game_controls[app_config_struct.mobile_use_inverted_controls ? 1 : 0][new_index];
-    if (!is_compatible_with_act_configuration(eff_control)) {
+    if (!is_compatible_with_act_configuration(eff_control) || is_turbo_off(eff_control)) {
         return false;
     }
     return eff_control->is_configurable;
@@ -346,7 +352,7 @@ static int control_group(const string &ev) {
     if (startsWith(e, "PD0L_A_") || startsWith(e, "PD0R_A_")) {
         return GROUP_SIDE_BUTTONS;
     }
-    if (!ev.compare(PAUSE) || !ev.compare(QUIT) || !ev.compare(RESET) || !ev.compare(SAVE_STATE) || !ev.compare(LOAD_STATE) ||
+    if (!ev.compare(PAUSE) || !ev.compare(QUIT) || !ev.compare(RESET) || !ev.compare(SAVE_STATE) || !ev.compare(LOAD_STATE) || !ev.compare(TURBO) ||
         !ev.compare(CHANGE_PLAYER) || !ev.compare(KEYBOARD) || !ev.compare(SHOT) || !ev.compare(PLAYER_SELECTED) ||
         !ev.compare(PLAYER_NOT_SELECTED)) {
         return GROUP_ACTIONS;
@@ -398,8 +404,11 @@ static bool group_shown(int group) {
     return flag == nullptr || *flag;
 }
 
-// The control belongs to a group turned off: not drawn, no touches (never in configuration mode)
+// The control belongs to a group turned off: not drawn, no touches (a group: never in configuration mode)
 static bool is_hidden_by_group(Control *c) {
+    if (is_turbo_off(c)) {
+        return true;
+    }
     if (configuration_mode) {
         return false;
     }
@@ -1563,6 +1572,10 @@ void Control::set_default_position_and_size(int hand_index) {
         // Below SHOT (2, 1) (2026-11-11)
         compute_position_and_size(&portrait_frect, 2, 2, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 2, 2, false, true, hand_index, false);
+    } else if (!original_event.compare(TURBO)) {
+        // Alone above PAUSE (3.0.6): not between SAVE and LOAD, where a touch next to it would save or load
+        compute_position_and_size(&portrait_frect, 0, -1, false, true, hand_index, true);
+        compute_position_and_size(&landscape_frect, 0, -1, false, true, hand_index, false);
     } else if (!original_event.compare(QUIT)) {
         compute_position_and_size(&portrait_frect, 0, 1, false, true, hand_index, true);
         compute_position_and_size(&landscape_frect, 0, 1, false, true, hand_index, false);
@@ -2385,6 +2398,9 @@ void init_files_default_map() {
 
     files_map.insert({LOAD_STATE, "button_load.png"});
     files_pressed_map.insert({LOAD_STATE, "button_load_pressed.png"});
+
+    files_map.insert({TURBO, "button_turbo.png"});
+    files_pressed_map.insert({TURBO, "button_turbo_pressed.png"});
 
     files_map.insert({QUIT, "button_quit.png"});
     files_pressed_map.insert({QUIT, "button_quit_pressed.png"});
@@ -3380,6 +3396,7 @@ static void init_default_game_controls() {
     device_default_keys.push_back(RESET);
     device_default_keys.push_back(SAVE_STATE);
     device_default_keys.push_back(LOAD_STATE);
+    device_default_keys.push_back(TURBO);
     device_default_keys.push_back(KEYBOARD);
     device_default_keys.push_back(QUIT);
     device_default_keys.push_back(CHANGE_PLAYER);
@@ -4225,7 +4242,8 @@ void draw_control(Control *c, SDL_Renderer *renderer) {
             // the button as hidden, also after the image came back
             c->is_drawn = false;
         } else {
-            if (c->is_pressed) {
+            // 3.0.6: TURBO stays lit as long as the game goes without speed limit (jzintvimgui_turbo, jzintv.c)
+            if (c->is_pressed || (jzintvimgui_turbo && !c->original_event.compare(TURBO))) {
                 SDL_RenderCopy(renderer, c->tx_pressed, nullptr, &pixels_rect);
             } else {
                 SDL_RenderCopy(renderer, c->tx_released, nullptr, &pixels_rect);

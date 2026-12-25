@@ -36,6 +36,7 @@
 #define VERSION "3.0.6"
 #define JZINTV_URL "http://spatula-city.org/~im14u2c/intv/"
 #define ZENDOCON_URL "https://atariage.com/forums/profile/31886-zendocon/"
+#define ATARIAGE_URL "https://forums.atariage.com/topic/308545-jzintv-imgui/"
 #define LARRYVGS_URL "https://atariage.com/forums/profile/79111-larryvgs/"
 #define DEAR_IMGUI_VERSION IMGUI_VERSION // from imgui.h (was a fixed "1.84")
 #define DEAR_IMGUI_URL "https://github.com/ocornut/imgui"
@@ -59,6 +60,7 @@
 #define SHOW_ACTIONS_TEXT "Show actions"
 #define SHOW_KEYPAD_TEXT "Show keypad"
 #define SHOW_SIDE_BUTTONS_TEXT "Show side buttons"
+#define SHOW_TURBO_TEXT "Show turbo button" // 3.0.6
 #define RESET_CUSTOM_CONTROLS "Reset controls to default"
 #define FULLSCREEN_TEXT "Fullscreen"
 #define USE_EXTERNAL_JZINTV_TEXT "Use external jzIntv"
@@ -178,6 +180,7 @@ struct app_config_struct_t {
     bool mobile_show_actions;      // PAUSE, QUIT, RESET, SAVE, LOAD, P1/P2, ECS keyboard, screenshot
     bool mobile_show_keypad;
     bool mobile_show_side_buttons;
+    bool mobile_show_turbo; // 3.0.6: the button TURBO of the actions, off by default
     bool mobile_use_inverted_controls;
     bool mobile_show_overlays; // the keys of the on-screen keypad show their piece of the overlay of the game (Android)
     bool use_external_jzintv;
@@ -456,6 +459,7 @@ extern int jzintv_entry_point(int argc, char *argv[]);
 extern char jzintvimgui_window_title[128]; // jzintv/jzintv.c
 extern int jzintvimgui_window_display;     // jzintv/jzintv.c: screen of the window of the app (desktop), -1 = not known
 extern int jzintvimgui_resume_state;       // jzintv/jzintv.c
+extern int jzintvimgui_turbo;              // jzintv/jzintv.c: the game goes without speed limit (action TURBO)
 extern void jzintv_request_autosave(void);
 extern void jzintvimgui_request_pause(int on);  // jzintv/jzintv.c: the GUI asks for the pause on / off
 extern void event_enqueue_custom(int press_status, const char *ev_name);

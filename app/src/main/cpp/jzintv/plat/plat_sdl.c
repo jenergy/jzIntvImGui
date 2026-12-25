@@ -94,6 +94,18 @@ int plat_init(void)
     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 
+#ifdef _WIN32
+    /* jzIntvImGui 3.0.6: the joysticks numbered as with the SDL2 of jzIntv */
+    /* until 2.3.7: first the ones of DirectInput (USB adapters of the      */
+    /* Intellivision controllers), then the Xbox pads (XInput). With RAW    */
+    /* INPUT, on by default in the SDL2 of today, the Xbox pads came first  */
+    /* and the JS0, JS1... of the maps went to the wrong controller. The    */
+    /* same names in the environment still win (e.g. SDL_JOYSTICK_RAWINPUT  */
+    /* = 1 for more than 4 Xbox pads).                                      */
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX, "0");
+#endif
+
     /* -------------------------------------------------------------------- */
     /*  Call SDL_Init and ask for Audio and Video.   This call is made      */
     /*  before we drop elevated privs (if we have any), so this should      */

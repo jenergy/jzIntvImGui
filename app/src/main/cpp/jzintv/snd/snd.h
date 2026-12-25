@@ -63,6 +63,7 @@ typedef struct snd_t
 
     uint32_t    change_vol;     /* Requests to change volume            */
     int         atten;          /* Attenuation. 0=full blast, 16=mute   */
+    int         turbo;          /* jzIntvImGui 3.0.6: see snd_turbo     */
 
     FILE       *raw_file;       /* Raw audio data dump file.            */
     int         raw_start;      /* FLAG: To suppress silence @ start    */
@@ -104,6 +105,16 @@ void snd_play_silence(snd_t *const snd);
  * ============================================================================
  */
 void snd_play_static(snd_t *const snd);
+
+/*
+ * ============================================================================
+ *  SND_TURBO       -- jzIntvImGui 3.0.6: while on, the sound does not limit
+ *                     the speed of the game (as with a rate of 0: what is too
+ *                     much is dropped) and nothing is heard, since only pieces
+ *                     of it would be.  time_scale: the one to use after it.
+ * ============================================================================
+ */
+void snd_turbo(snd_t *const snd, int on, double time_scale);
 
 
 #endif

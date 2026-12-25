@@ -313,6 +313,7 @@ static ini_option_t ini_options_general[] =
                 {MOBILE_SHOW_ACTIONS_OPTION,                    BOOL_T,           GENERAL(mobile_show_actions),                    NULL, NULL},
                 {MOBILE_SHOW_KEYPAD_OPTION,                     BOOL_T,           GENERAL(mobile_show_keypad),                     NULL, NULL},
                 {MOBILE_SHOW_SIDE_BUTTONS_OPTION,               BOOL_T,           GENERAL(mobile_show_side_buttons),               NULL, NULL},
+                {MOBILE_SHOW_TURBO_OPTION,                      BOOL_T,           GENERAL(mobile_show_turbo),                      NULL, NULL},
                 {MOBILE_USE_INVERTED_CONTROLS_OPTION,           BOOL_T,           GENERAL(mobile_use_inverted_controls),           NULL, NULL},
                 {MOBILE_SHOW_OVERLAYS_OPTION,                   BOOL_T,           GENERAL(mobile_show_overlays),                   NULL, NULL},
                 {USE_EXTERNAL_JZINTV_OPTION,                    BOOL_T,           GENERAL(use_external_jzintv),                    NULL, NULL},
@@ -718,6 +719,8 @@ static bool set_general_value(char *key, char *value, struct app_config_struct_t
         app_conf->mobile_show_keypad = string_to_bool(value);
     } else if (!strcmp(key, MOBILE_SHOW_SIDE_BUTTONS_OPTION)) {
         app_conf->mobile_show_side_buttons = string_to_bool(value);
+    } else if (!strcmp(key, MOBILE_SHOW_TURBO_OPTION)) {
+        app_conf->mobile_show_turbo = string_to_bool(value);
     } else if (!strcmp(key, JZINTV_FULLSCREEN_OPTION)) {
         app_conf->jzintv_fullscreen = string_to_bool(value);
     } else if (!strcmp(key, USE_EXTERNAL_JZINTV_OPTION)) {
