@@ -80,7 +80,7 @@ During a game, the turbo runs it as fast as the device can, for example while th
   - Android: TURBO button on the screen, above PAUSE, if "Show turbo button" is on in the General options (it is off by default); its text is green while the turbo is on
   - With a game controller, also on the Nintendo Switch: give the action TURBO to a button or to a COMBO in the keyboard hack file, for example "JS0_BTN_06 TURBO" (the files of the program don't have it: choose a button that your file does not use, or a COMBO)
 
-There is no sound while the turbo is on. "TURBO" is written on the game screen as long as it is on, like "PAUSED" during a pause; every game starts at its normal speed. It does nothing in a game that already runs without a speed limit ("-r0").
+There is no sound while the turbo is on. What is recorded in the meantime (the video of the "AVI" event, or the sound with "--audiofile") is complete, with its sound, and plays at the normal speed of the game: the turbo only makes the recording take less time. "TURBO" is written on the game screen as long as it is on, like "PAUSED" during a pause; every game starts at its normal speed. It does nothing in a game that already runs without a speed limit ("-r0").
 
 ### Start a game directly
 On Windows, Linux and Nintendo Switch, the program starts a game at once, without the list, when it gets the rom file as argument:

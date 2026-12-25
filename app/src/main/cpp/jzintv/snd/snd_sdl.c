@@ -148,6 +148,25 @@ LOCAL uint32_t snd_tick(periph_t *const periph, uint32_t len)
     /*  progress.  If we're uncontrolled, try to drop incoming audio.       */
     /* -------------------------------------------------------------------- */
     SDL_LockAudio();
+
+    /* -------------------------------------------------------------------- */
+    /*  jzIntvImGui 3.0.6: in turbo a recording (audio file or AVI) must    */
+    /*  get every buffer, but it does not have to wait until the device     */
+    /*  has played the ones before: they are played as silence anyway (see  */
+    /*  snd_fill) and are already in the file, so take them back.           */
+    /* -------------------------------------------------------------------- */
+    if (snd->turbo && (snd->raw_file || avi_active))
+    {
+        while (snd->mixbuf.num_dirty > 0 &&
+               snd->mixbuf.num_clean < snd->src[0]->num_dirty)
+        {
+            const int last = --snd->mixbuf.num_dirty;
+            snd->mixbuf.clean[snd->mixbuf.num_clean++] =
+                snd->mixbuf.dirty[last];
+            snd->mixbuf.dirty[last] = NULL;
+        }
+    }
+
     if (snd->mixbuf.num_clean == 0)
     {
         if (snd->time_scale > 0)

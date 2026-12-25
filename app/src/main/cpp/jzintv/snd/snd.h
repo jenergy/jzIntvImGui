@@ -111,7 +111,8 @@ void snd_play_static(snd_t *const snd);
  *  SND_TURBO       -- jzIntvImGui 3.0.6: while on, the sound does not limit
  *                     the speed of the game (as with a rate of 0: what is too
  *                     much is dropped) and nothing is heard, since only pieces
- *                     of it would be.  time_scale: the one to use after it.
+ *                     of it would be.  A recording (audio file, AVI) gets all
+ *                     of it.  time_scale: the one to use after it.
  * ============================================================================
  */
 void snd_turbo(snd_t *const snd, int on, double time_scale);
