@@ -1,4 +1,4 @@
-﻿/*
+/*
 Mit license
 Copyright 2021 Daniele Moglia
 
@@ -662,7 +662,7 @@ static void load_roms_of_subfolder(const string &roms_folder, const string &rela
         clear_sdl_frect(&config.mobile_portrait_rect);
         found_roms->push_back(config);
     }
-    closedir(dir);
+    if (dir != nullptr) { closedir(dir); }
     for (const string &subfolder : subfolders) {
         if (level < ROMS_SUBFOLDER_LEVELS) {
             load_roms_of_subfolder(roms_folder, subfolder, level + 1, app_conf, found_roms, w, h, skips);
@@ -2003,7 +2003,7 @@ bool find_bios_again(int index) {
         snprintf(complete_filename, sizeof(complete_filename), "%s/%s", roms_list_struct.folder, entry->d_name);
         note_bios_file(&roms_list_struct, &app_config_struct, entry->d_name, file_crc32(complete_filename));
     }
-    closedir(dir);
+    if (dir != nullptr) { closedir(dir); }
     Log(LOG_INFO) << "BIOS looked for again in " << roms_list_struct.folder << ": exec.bin '" << roms_list_struct.exec_bin_file_name
                   << "', grom.bin '" << roms_list_struct.grom_bin_file_name << "'";
     return true;
